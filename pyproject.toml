@@ -1,0 +1,24 @@
+[project]
+name = "nme-small"
+version = "0.1.0"
+description = "NME (Neural Mod Engine): verifier-gated, idle-sleep LoRA self-editing for Qwen2.5-Coder-14B"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+]
+
+[project.optional-dependencies]
+# Torch/ROCm (or CUDA) wheels are installed separately; see README.
+hybrid = [
+    "transformers==5.27.1",
+    "bitsandbytes==0.51.0",
+]
+figures = ["matplotlib>=3.11"]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

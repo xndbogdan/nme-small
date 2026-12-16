@@ -1,0 +1,207 @@
+{
+  "suite_rows": [
+    {
+      "label": "Frozen zero-shot",
+      "pass": 0.40625,
+      "score": 0.86875,
+      "checks": 0.875,
+      "capability": 46,
+      "cap_nll": 0.06037802966147865,
+      "heldout": 2.6094195867708216,
+      "kind": "frozen",
+      "pass_count": 13,
+      "check_count": 161
+    },
+    {
+      "label": "Retrieval / retry",
+      "pass": 0.875,
+      "score": 0.9580357142857143,
+      "checks": 0.9619565217391305,
+      "capability": 46,
+      "cap_nll": 0.06037802966147865,
+      "heldout": 2.6094195867708216,
+      "kind": "retrieval",
+      "pass_count": 28,
+      "check_count": 177
+    },
+    {
+      "label": "Static sequential LoRA",
+      "pass": 0.34375,
+      "score": 0.7205357142857143,
+      "checks": 0.8035714285714286,
+      "capability": 46,
+      "cap_nll": 0.05430691038251704,
+      "heldout": 2.5980066828702757,
+      "kind": "baseline",
+      "pass_count": 11,
+      "check_count": 148
+    },
+    {
+      "label": "Static joint LoRA",
+      "pass": 0.59375,
+      "score": 0.8866071428571429,
+      "checks": 0.8858695652173914,
+      "capability": 46,
+      "cap_nll": 0.08232636762765348,
+      "heldout": 2.5413316569403204,
+      "kind": "baseline",
+      "pass_count": 19,
+      "check_count": 163
+    },
+    {
+      "label": "Static joint + Replay/Anchor",
+      "pass": 0.34375,
+      "score": 0.7866071428571428,
+      "checks": 0.7989130434782609,
+      "capability": 46,
+      "cap_nll": 0.08476008960133186,
+      "heldout": 1.3176899748946984,
+      "kind": "ablation_bad",
+      "pass_count": 11,
+      "check_count": 147
+    },
+    {
+      "label": "Stage-wise + Replay/Anchor, ungated",
+      "pass": 0.75,
+      "score": 0.9223214285714286,
+      "checks": 0.9293478260869565,
+      "capability": 48,
+      "cap_nll": 0.018890879328144667,
+      "heldout": 1.727063287615152,
+      "kind": "ablation_good",
+      "pass_count": 24,
+      "check_count": 171
+    },
+    {
+      "label": "NME sleep distillation",
+      "pass": 0.78125,
+      "score": 0.9410714285714286,
+      "checks": 0.9456521739130435,
+      "capability": 48,
+      "cap_nll": 0.015085966893821023,
+      "heldout": 1.5787745963840585,
+      "kind": "nme",
+      "pass_count": 25,
+      "check_count": 174
+    }
+  ],
+  "figures": {
+    "fig1_suite_leaderboard": [
+      "figures/fig1_suite_leaderboard.png",
+      "figures/fig1_suite_leaderboard.svg"
+    ],
+    "fig2_ablation_decomposition": [
+      "figures/fig2_ablation_decomposition.png",
+      "figures/fig2_ablation_decomposition.svg"
+    ],
+    "fig3_gate_bwt": [
+      "figures/fig3_gate_bwt.png",
+      "figures/fig3_gate_bwt.svg"
+    ],
+    "fig4_realworld": [
+      "figures/fig4_realworld.png",
+      "figures/fig4_realworld.svg"
+    ]
+  },
+  "bwt_trajectory": {
+    "stage_0": [
+      8,
+      5,
+      6,
+      7
+    ],
+    "stage_1": [
+      NaN,
+      2,
+      4,
+      5
+    ],
+    "stage_2": [
+      NaN,
+      NaN,
+      7,
+      6
+    ],
+    "stage_3": [
+      NaN,
+      NaN,
+      NaN,
+      7
+    ]
+  },
+  "final_family_pass": {
+    "clamp_value": {
+      "frozen": 4,
+      "static_joint": 4,
+      "nme": 4
+    },
+    "merge_intervals": {
+      "frozen": 4,
+      "static_joint": 3,
+      "nme": 3
+    },
+    "parse_duration": {
+      "frozen": 0,
+      "static_joint": 3,
+      "nme": 4
+    },
+    "rle_encode": {
+      "frozen": 1,
+      "static_joint": 1,
+      "nme": 1
+    },
+    "rotate_list": {
+      "frozen": 1,
+      "static_joint": 3,
+      "nme": 4
+    },
+    "word_counts": {
+      "frozen": 1,
+      "static_joint": 1,
+      "nme": 2
+    },
+    "eval_rpn": {
+      "frozen": 1,
+      "static_joint": 4,
+      "nme": 4
+    },
+    "flatten_dict": {
+      "frozen": 1,
+      "static_joint": 0,
+      "nme": 3
+    }
+  },
+  "realworld": {
+    "realworld_calibration": {
+      "frozen": [
+        0.25,
+        0.8145833333333334,
+        0.8095238095238095
+      ],
+      "static_joint": [
+        0.125,
+        0.7020833333333334,
+        0.7142857142857143
+      ],
+      "nme": [
+        0.25,
+        0.8145833333333334,
+        0.8095238095238095
+      ]
+    },
+    "repo_api_locked": {
+      "frozen": {
+        "pass": 0.0,
+        "checks": 0.125,
+        "passed_checks": 3,
+        "total_checks": 24
+      },
+      "nme_v1": {
+        "pass": 0.3333333333333333,
+        "checks": 0.3333333333333333,
+        "passed_checks": 8,
+        "total_checks": 24
+      }
+    }
+  }
+}

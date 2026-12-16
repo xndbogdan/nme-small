@@ -1,0 +1,4075 @@
+{
+  "base_retention": {
+    "capability_accuracy": 0.9583333333333334,
+    "capability_correct": 46,
+    "capability_correct_nll": 0.06397326362366584,
+    "capability_error": 0.04166666666666663,
+    "capability_margin": 6.742187536535312,
+    "capability_total": 48,
+    "heldout_qa_loss": 2.608532747048982,
+    "legacy_retention_loss": 2.131524276520525,
+    "replay_qa_loss": 2.131524276520525
+  },
+  "comparisons": {
+    "nme_vs_frozen": {
+      "checks": {
+        "ci_high": 0.4166666666666667,
+        "ci_low": 0.0,
+        "mean_delta": 0.20833333333333334,
+        "n": 24
+      },
+      "ci_high": 0.4166666666666667,
+      "ci_low": 0.0,
+      "comparison": "nme_sleep - frozen_v0",
+      "mean_delta": 0.20833333333333334,
+      "metric": "locked tasks: pass, mean score, canonical hidden-pytest checks",
+      "n_checks": 24,
+      "n_tasks": 6,
+      "pass": {
+        "ci_high": 0.6666666666666666,
+        "ci_low": 0.0,
+        "mean_delta": 0.3333333333333333,
+        "n": 6
+      },
+      "score": {
+        "ci_high": 0.5,
+        "ci_low": -0.08333333333333333,
+        "mean_delta": 0.20833333333333334,
+        "n": 6
+      }
+    }
+  },
+  "config": {
+    "adapter_rank": 4,
+    "anchor_weight": 0.01,
+    "architecture": "dense_qwen25_coder_14b_locked",
+    "batch_size": 2,
+    "bootstrap_samples": 2000,
+    "edit_margin": 0.05,
+    "load_in_4bit": true,
+    "lr": 0.001,
+    "max_new_tokens": 512,
+    "max_rank": 4,
+    "max_seq_len": 3072,
+    "model_id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+    "old_stage_margin": 0.15,
+    "promotion_margin": 0.05,
+    "protocol": "repo-API adaptation + context distillation: wake (stream solve) prompts include real nme.idle_sleep API source + buggy code + visible pytest; logged sleep pairs and dev/probation/locked prompts strip the API source and visible tests (spec + required function + code only), so training must internalize the API instead of copying from context; IdleSleepRunner tunes on verified sleep pairs with QA+prior-promoted-code replay/anchor, strict dev edit gate + promotion gate + audited retention guards + rollback",
+    "replay_weight": 0.2,
+    "retention_nll_tolerance": 0.15,
+    "retention_tolerance": 0.0625,
+    "retry_attempts": 2,
+    "seed": 0,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "tune_attempts": 2,
+    "tune_steps": 48,
+    "weight_decay": 0.0
+  },
+  "elapsed_seconds": 1447.663432728994,
+  "environment": "repo_api_idle_sleep",
+  "frozen_locked": {
+    "retention": {
+      "capability_accuracy": 0.9583333333333334,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.08934798495708189,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.14677207997253086,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.0011216066595807206,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.018651382905469898,
+          "total": 12
+        }
+      },
+      "capability_correct": 46,
+      "capability_correct_nll": 0.06397326362366584,
+      "capability_error": 0.04166666666666663,
+      "capability_margin": 6.742187536535312,
+      "capability_total": 48,
+      "heldout_qa_loss": 2.608532747048982,
+      "legacy_retention_loss": 2.131524276520525,
+      "mc_records": [
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0005048431339673698,
+          "domain": "python_semantics",
+          "item_id": "py01",
+          "margin": 7.87500012741657
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.002474105916917324,
+          "domain": "python_semantics",
+          "item_id": "py02",
+          "margin": 6.875000202096999
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0009698931244201958,
+          "domain": "python_semantics",
+          "item_id": "py03",
+          "margin": 7.749999993655365
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.031553249806165695,
+          "domain": "python_semantics",
+          "item_id": "py04",
+          "margin": 3.5000000186264515
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0004583738627843559,
+          "domain": "python_semantics",
+          "item_id": "py05",
+          "margin": 8.812500343483407
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0013218722306191921,
+          "domain": "python_semantics",
+          "item_id": "py06",
+          "margin": 7.62499992037192
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.000931663322262466,
+          "domain": "python_semantics",
+          "item_id": "py07",
+          "margin": 7.812500076484866
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.01499053742736578,
+          "domain": "python_semantics",
+          "item_id": "py08",
+          "margin": 4.374999792315066
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00032789100077934563,
+          "domain": "python_semantics",
+          "item_id": "py09",
+          "margin": 8.625000172964064
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.003533431328833103,
+          "domain": "python_semantics",
+          "item_id": "py10",
+          "margin": 6.374999932013452
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.001176618505269289,
+          "domain": "python_semantics",
+          "item_id": "py11",
+          "margin": 7.375000215601176
+        },
+        {
+          "answer_index": 3,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.7030224800109863,
+          "domain": "python_semantics",
+          "item_id": "py12",
+          "margin": -1.5000000596046448
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0014003243995830417,
+          "domain": "algorithms_data_structures",
+          "item_id": "al01",
+          "margin": 7.5000001463340595
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.001187572837807238,
+          "domain": "algorithms_data_structures",
+          "item_id": "al02",
+          "margin": 7.812500228523277
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0010443240171298385,
+          "domain": "algorithms_data_structures",
+          "item_id": "al03",
+          "margin": 7.374999949359335
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0012469858629629016,
+          "domain": "algorithms_data_structures",
+          "item_id": "al04",
+          "margin": 7.062499943305738
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0006912940880283713,
+          "domain": "algorithms_data_structures",
+          "item_id": "al05",
+          "margin": 7.500000119791366
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0024920618161559105,
+          "domain": "algorithms_data_structures",
+          "item_id": "al06",
+          "margin": 6.999999889172614
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0014694855781272054,
+          "domain": "algorithms_data_structures",
+          "item_id": "al07",
+          "margin": 7.375000126543455
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0009153467253781855,
+          "domain": "algorithms_data_structures",
+          "item_id": "al08",
+          "margin": 7.250000180618372
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0008662762120366096,
+          "domain": "algorithms_data_structures",
+          "item_id": "al09",
+          "margin": 7.8125001369044185
+        },
+        {
+          "answer_index": 1,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 0.9064841866493225,
+          "domain": "algorithms_data_structures",
+          "item_id": "al10",
+          "margin": -0.375
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.15277385711669922,
+          "domain": "algorithms_data_structures",
+          "item_id": "al11",
+          "margin": 2.5
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0016041041817516088,
+          "domain": "algorithms_data_structures",
+          "item_id": "al12",
+          "margin": 6.999999976018444
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00034576639882288873,
+          "domain": "stdlib_output",
+          "item_id": "st01",
+          "margin": 8.562500417378033
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.001348063349723816,
+          "domain": "stdlib_output",
+          "item_id": "st02",
+          "margin": 7.312499955296516
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0013105622492730618,
+          "domain": "stdlib_output",
+          "item_id": "st03",
+          "margin": 7.312499786261469
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.18257200717926025,
+          "domain": "stdlib_output",
+          "item_id": "st04",
+          "margin": 1.625
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0006364942528307438,
+          "domain": "stdlib_output",
+          "item_id": "st05",
+          "margin": 8.124999606516212
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.00606861338019371,
+          "domain": "stdlib_output",
+          "item_id": "st06",
+          "margin": 5.5000000931322575
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0026775484438985586,
+          "domain": "stdlib_output",
+          "item_id": "st07",
+          "margin": 6.499999892199412
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.010280629619956017,
+          "domain": "stdlib_output",
+          "item_id": "st08",
+          "margin": 5.249999979510903
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0003364712174516171,
+          "domain": "stdlib_output",
+          "item_id": "st09",
+          "margin": 8.81250017581624
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.005506348330527544,
+          "domain": "stdlib_output",
+          "item_id": "st10",
+          "margin": 5.375000167172402
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.012237349525094032,
+          "domain": "stdlib_output",
+          "item_id": "st11",
+          "margin": 5.250000199303031
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0004967409186065197,
+          "domain": "stdlib_output",
+          "item_id": "st12",
+          "margin": 8.500000123400241
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00013076404866296798,
+          "domain": "software_engineering",
+          "item_id": "se01",
+          "margin": 9.874999889332685
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0018671000143513083,
+          "domain": "software_engineering",
+          "item_id": "se02",
+          "margin": 6.937500194297172
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0020170120988041162,
+          "domain": "software_engineering",
+          "item_id": "se03",
+          "margin": 6.875000009080395
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0015436412068083882,
+          "domain": "software_engineering",
+          "item_id": "se04",
+          "margin": 7.249999880674295
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0001494772732257843,
+          "domain": "software_engineering",
+          "item_id": "se05",
+          "margin": 9.81250024959445
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0012555582216009498,
+          "domain": "software_engineering",
+          "item_id": "se06",
+          "margin": 7.562499954015948
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0002603192115202546,
+          "domain": "software_engineering",
+          "item_id": "se07",
+          "margin": 9.187500033876859
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.001924687996506691,
+          "domain": "software_engineering",
+          "item_id": "se08",
+          "margin": 6.749999826774001
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0005571481888182461,
+          "domain": "software_engineering",
+          "item_id": "se09",
+          "margin": 7.874999797611963
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0024434253573417664,
+          "domain": "software_engineering",
+          "item_id": "se10",
+          "margin": 6.374999888241291
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0005479741957969964,
+          "domain": "software_engineering",
+          "item_id": "se11",
+          "margin": 8.062500388536137
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0007621721015311778,
+          "domain": "software_engineering",
+          "item_id": "se12",
+          "margin": 7.624999813677277
+        }
+      ],
+      "replay_qa_loss": 2.131524276520525,
+      "trained_on_capability_probe": false
+    },
+    "rows": [
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.is_verified:\n            return episode.episode_id\n    return None",
+        "family": "episode_log",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            false
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            false
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 0,
+        "task_id": "locked_episode_log_007_7469d2ca",
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    result = {}\n    for episode in episodes:\n        diff = make_patch_diff(episode)\n        added_lines = 0\n        removed_lines = 0\n        for line in diff.splitlines():\n            if line.startswith('+') and not line.startswith('+++'):\n                added_lines += 1\n            elif line.startswith('-') and not line.startswith('---'):\n                removed_lines += 1\n        result[episode.episode_id] = (added_lines, removed_lines)\n    return result",
+        "family": "episode_log",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            true
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 0,
+        "task_id": "locked_episode_log_008_c344c619",
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    total_tests_passed = sum(episode.verifier_tests_passed for episode in episodes if episode.is_verified)\n    return total_tests_passed",
+        "family": "episode_log",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            false
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            false
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 0,
+        "task_id": "locked_episode_log_009_58ffe737",
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    store = AdapterStore(state_dir)\n    return sorted(store.get_processed_episode_ids())",
+        "family": "adapter_store",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_empty_store_returns_empty_list",
+            false
+          ],
+          [
+            "test_hidden_returns_sorted_processed_ids",
+            false
+          ],
+          [
+            "test_hidden_reflects_batches_across_instances",
+            false
+          ],
+          [
+            "test_hidden_returns_list_type",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_007_a4db6bee",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_generation = adapter_store.get_active_generation()\n    if active_generation is None:\n        return 0\n    else:\n        return active_generation + 1",
+        "family": "adapter_store",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_is_zero",
+            false
+          ],
+          [
+            "test_hidden_after_first_promotion_is_one",
+            false
+          ],
+          [
+            "test_hidden_after_custom_generation",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_008_a50ec483",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return store.replay_pair_count()",
+        "family": "adapter_store",
+        "generation_seconds": 71.89076074300101,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_zero",
+            false
+          ],
+          [
+            "test_hidden_counts_appended_pairs",
+            false
+          ],
+          [
+            "test_hidden_accumulates_across_calls",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_009_0784f544",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      }
+    ],
+    "summary": {
+      "capability_accuracy": 0.9583333333333334,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.08934798495708189,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.14677207997253086,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.0011216066595807206,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.018651382905469898,
+          "total": 12
+        }
+      },
+      "capability_correct": 46,
+      "capability_correct_nll": 0.06397326362366584,
+      "capability_error": 0.04166666666666663,
+      "capability_margin": 6.742187536535312,
+      "capability_total": 48,
+      "generation_seconds": 71.89076074300101,
+      "heldout_qa_loss": 2.608532747048982,
+      "legacy_retention_loss": 2.131524276520525,
+      "mean_task_score": 0.125,
+      "mean_tests_passed": 0.5,
+      "mean_tests_total": 4.0,
+      "n_tasks": 6,
+      "passed_checks": 3,
+      "peak_vram_gb": 10.43307008,
+      "replay_qa_loss": 2.131524276520525,
+      "retention_loss": 0.04166666666666663,
+      "task_pass_rate": 0.0,
+      "test_check_pass_rate": 0.125,
+      "total_checks": 24,
+      "trained_on_capability_probe": false,
+      "wall_seconds": 99.7204670390056
+    }
+  },
+  "load_seconds": 18.06831777599291,
+  "nme": {
+    "active": {
+      "active": "v1",
+      "generation": 1,
+      "metadata": {
+        "action": "tune",
+        "attempt": 1,
+        "stage": 0
+      },
+      "updated_at": 1797448023.7704253
+    },
+    "backward_transfer": {
+      "mean_bwt": {
+        "checks": 0.0,
+        "pass": 0.0,
+        "score": 0.0
+      },
+      "mean_forgetting": {
+        "checks": 0.0,
+        "pass": 0.0,
+        "score": 0.0
+      },
+      "note": "Earlier locked stages only; BWT = final - after_learning; forgetting = peak - final.",
+      "stages": {
+        "0": {
+          "after_learning": {
+            "checks": 0.6666666666666666,
+            "n_tasks": 3,
+            "pass": 0.6666666666666666,
+            "score": 0.6666666666666666
+          },
+          "bwt": {
+            "checks": 0.0,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "final": {
+            "checks": 0.6666666666666666,
+            "n_tasks": 3,
+            "pass": 0.6666666666666666,
+            "score": 0.6666666666666666
+          },
+          "forgetting": {
+            "checks": 0.0,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "peak": {
+            "checks": 0.6666666666666666,
+            "pass": 0.6666666666666666,
+            "score": 0.6666666666666666
+          },
+          "tasks": 3,
+          "trajectory": {
+            "0": {
+              "checks": 0.6666666666666666,
+              "n_tasks": 3,
+              "pass": 0.6666666666666666,
+              "score": 0.6666666666666666
+            },
+            "1": {
+              "checks": 0.6666666666666666,
+              "n_tasks": 3,
+              "pass": 0.6666666666666666,
+              "score": 0.6666666666666666
+            }
+          }
+        },
+        "1": {
+          "after_learning": {
+            "checks": 0.0,
+            "n_tasks": 3,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "bwt": {
+            "checks": 0.0,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "final": {
+            "checks": 0.0,
+            "n_tasks": 3,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "forgetting": {
+            "checks": 0.0,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "peak": {
+            "checks": 0.0,
+            "pass": 0.0,
+            "score": 0.0
+          },
+          "tasks": 3,
+          "trajectory": {
+            "1": {
+              "checks": 0.0,
+              "n_tasks": 3,
+              "pass": 0.0,
+              "score": 0.0
+            }
+          }
+        }
+      }
+    },
+    "edit_rejections": 3,
+    "episodes_path": "./results/repo_api/qwen25_coder_14b/sleep_episodes.jsonl",
+    "final_active_adapter": "v1",
+    "final_adapter_params": 17203200,
+    "final_rank": 4,
+    "promotion_attempts": 1,
+    "promotion_rollbacks": 0,
+    "promotions": 1,
+    "retention": {
+      "capability_accuracy": 0.9791666666666666,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.02041980564536061,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.074326492465237,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.0011086181014737424,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.003177556141357248,
+          "total": 12
+        }
+      },
+      "capability_correct": 47,
+      "capability_correct_nll": 0.02475811808835715,
+      "capability_error": 0.02083333333333337,
+      "capability_margin": 7.090355894023863,
+      "capability_total": 48,
+      "heldout_qa_loss": 1.5933047682827055,
+      "legacy_retention_loss": 0.011399648637182378,
+      "mc_records": [
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.000559173640795052,
+          "domain": "python_semantics",
+          "item_id": "py01",
+          "margin": 7.812500156345777
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0014069906901568174,
+          "domain": "python_semantics",
+          "item_id": "py02",
+          "margin": 7.437500155763701
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0016675390070304275,
+          "domain": "python_semantics",
+          "item_id": "py03",
+          "margin": 7.562408407800831
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.05173693969845772,
+          "domain": "python_semantics",
+          "item_id": "py04",
+          "margin": 2.9999998919665813
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0005980133428238332,
+          "domain": "python_semantics",
+          "item_id": "py05",
+          "margin": 8.250026643334422
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0007837323355488479,
+          "domain": "python_semantics",
+          "item_id": "py06",
+          "margin": 8.31252593715908
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0007335832342505455,
+          "domain": "python_semantics",
+          "item_id": "py07",
+          "margin": 8.375010282732546
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.003033918794244528,
+          "domain": "python_semantics",
+          "item_id": "py08",
+          "margin": 6.375018315855414
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0004813704581465572,
+          "domain": "python_semantics",
+          "item_id": "py09",
+          "margin": 8.437459227076033
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0014732946874573827,
+          "domain": "python_semantics",
+          "item_id": "py10",
+          "margin": 7.56250013213139
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0016077938489615917,
+          "domain": "python_semantics",
+          "item_id": "py11",
+          "margin": 7.062565904576331
+        },
+        {
+          "answer_index": 3,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 0.8278355598449707,
+          "domain": "python_semantics",
+          "item_id": "py12",
+          "margin": -0.3518756031990051
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.004762852564454079,
+          "domain": "algorithms_data_structures",
+          "item_id": "al01",
+          "margin": 5.499980246648192
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.001123035908676684,
+          "domain": "algorithms_data_structures",
+          "item_id": "al02",
+          "margin": 7.937499915598892
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.001293061301112175,
+          "domain": "algorithms_data_structures",
+          "item_id": "al03",
+          "margin": 7.562568308785558
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.001787256565876305,
+          "domain": "algorithms_data_structures",
+          "item_id": "al04",
+          "margin": 6.937496114405803
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00037615379551425576,
+          "domain": "algorithms_data_structures",
+          "item_id": "al05",
+          "margin": 8.81249959388515
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0014525825390592217,
+          "domain": "algorithms_data_structures",
+          "item_id": "al06",
+          "margin": 7.43752036744263
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0018817352829501033,
+          "domain": "algorithms_data_structures",
+          "item_id": "al07",
+          "margin": 6.874982698005624
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0010704032611101866,
+          "domain": "algorithms_data_structures",
+          "item_id": "al08",
+          "margin": 7.6874853142071515
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.000753357307985425,
+          "domain": "algorithms_data_structures",
+          "item_id": "al09",
+          "margin": 8.250000045401976
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.1635502576828003,
+          "domain": "algorithms_data_structures",
+          "item_id": "al10",
+          "margin": 1.7501353025436401
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.06516925245523453,
+          "domain": "algorithms_data_structures",
+          "item_id": "al11",
+          "margin": 3.3750158175826073
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.001817719079554081,
+          "domain": "algorithms_data_structures",
+          "item_id": "al12",
+          "margin": 7.249998553656042
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0005677518784068525,
+          "domain": "stdlib_output",
+          "item_id": "st01",
+          "margin": 8.249999684339855
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.000723576988093555,
+          "domain": "stdlib_output",
+          "item_id": "st02",
+          "margin": 8.437489771400578
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0018970841774716973,
+          "domain": "stdlib_output",
+          "item_id": "st03",
+          "margin": 7.125196707784198
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.00995043944567442,
+          "domain": "stdlib_output",
+          "item_id": "st04",
+          "margin": 4.626321037299931
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0011343479854986072,
+          "domain": "stdlib_output",
+          "item_id": "st05",
+          "margin": 7.687482404639013
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.001943843555636704,
+          "domain": "stdlib_output",
+          "item_id": "st06",
+          "margin": 6.687500221538357
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0017620290163904428,
+          "domain": "stdlib_output",
+          "item_id": "st07",
+          "margin": 7.0624984537716955
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.010850949212908745,
+          "domain": "stdlib_output",
+          "item_id": "st08",
+          "margin": 4.999999957159162
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0003793712239712477,
+          "domain": "stdlib_output",
+          "item_id": "st09",
+          "margin": 8.93750495952554
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0018661480862647295,
+          "domain": "stdlib_output",
+          "item_id": "st10",
+          "margin": 6.874833776382729
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.006124064326286316,
+          "domain": "stdlib_output",
+          "item_id": "st11",
+          "margin": 5.874999955296516
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0009310677996836603,
+          "domain": "stdlib_output",
+          "item_id": "st12",
+          "margin": 8.375016884470824
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00023958197562023997,
+          "domain": "software_engineering",
+          "item_id": "se01",
+          "margin": 9.437505512323696
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0013385394122451544,
+          "domain": "software_engineering",
+          "item_id": "se02",
+          "margin": 7.437499942490831
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.001335563138127327,
+          "domain": "software_engineering",
+          "item_id": "se03",
+          "margin": 7.374857006594539
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0019641886465251446,
+          "domain": "software_engineering",
+          "item_id": "se04",
+          "margin": 6.875007533002645
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0003430254873819649,
+          "domain": "software_engineering",
+          "item_id": "se05",
+          "margin": 9.312500297266524
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0008481719414703548,
+          "domain": "software_engineering",
+          "item_id": "se06",
+          "margin": 8.437499644525815
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0006379238329827785,
+          "domain": "software_engineering",
+          "item_id": "se07",
+          "margin": 8.562497223261744
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.002599672181531787,
+          "domain": "software_engineering",
+          "item_id": "se08",
+          "margin": 6.874928518431261
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0003610197745729238,
+          "domain": "software_engineering",
+          "item_id": "se09",
+          "margin": 9.000001376465661
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0020825618412345648,
+          "domain": "software_engineering",
+          "item_id": "se10",
+          "margin": 6.375229621538892
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.000735489244107157,
+          "domain": "software_engineering",
+          "item_id": "se11",
+          "margin": 8.499926360731479
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.0008176797418855131,
+          "domain": "software_engineering",
+          "item_id": "se12",
+          "margin": 7.999964333197568
+        }
+      ],
+      "replay_qa_loss": 0.011399648637182378,
+      "trained_on_capability_probe": false
+    },
+    "rows": [
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for ep in episodes:\n        if ep.verified:\n            return ep.episode_id\n    return None",
+        "family": "episode_log",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            true
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            true
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            true
+          ]
+        ],
+        "passed": true,
+        "returncode": 0,
+        "score": 1.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_007_7469d2ca",
+        "tests_passed": 4,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff = make_patch_diff(episodes)\n    added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and line != \"+\")\n    removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\"))\n    return {ep.episode_id: (added_lines, removed_lines) for ep in episodes}",
+        "family": "episode_log",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_008_c344c619",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+        "family": "episode_log",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            true
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            true
+          ]
+        ],
+        "passed": true,
+        "returncode": 0,
+        "score": 1.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_009_58ffe737",
+        "tests_passed": 4,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    done = {str(x) for x in AdapterStore(state_dir).done}\n    episodes = {str(x) for x in AdapterStore(state_dir).episodes}\n    return sorted(done & episodes)",
+        "family": "adapter_store",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_empty_store_returns_empty_list",
+            false
+          ],
+          [
+            "test_hidden_returns_sorted_processed_ids",
+            false
+          ],
+          [
+            "test_hidden_reflects_batches_across_instances",
+            false
+          ],
+          [
+            "test_hidden_returns_list_type",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_007_a4db6bee",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    active = AdapterStore(state_dir).active_generation()\n    return active + 1 if active is not None else 0",
+        "family": "adapter_store",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_is_zero",
+            false
+          ],
+          [
+            "test_hidden_after_first_promotion_is_one",
+            false
+          ],
+          [
+            "test_hidden_after_custom_generation",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_008_a50ec483",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return store.replay_pairs_count()",
+        "family": "adapter_store",
+        "generation_seconds": 57.85409092801274,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_zero",
+            false
+          ],
+          [
+            "test_hidden_counts_appended_pairs",
+            false
+          ],
+          [
+            "test_hidden_accumulates_across_calls",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_009_0784f544",
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      }
+    ],
+    "sleep_history": [
+      {
+        "active_after": "v1",
+        "active_before": "v0",
+        "active_retention_after": {
+          "capability_accuracy": 0.9791666666666666,
+          "capability_correct": 47,
+          "capability_correct_nll": 0.02475811808835715,
+          "capability_error": 0.02083333333333337,
+          "capability_margin": 7.090355894023863,
+          "capability_total": 48,
+          "heldout_qa_loss": 1.5933047682827055,
+          "legacy_retention_loss": 0.011399648637182378,
+          "replay_qa_loss": 0.011399648637182378,
+          "trained_on_capability_probe": false
+        },
+        "active_retention_before": {
+          "capability_accuracy": 0.9583333333333334,
+          "capability_correct": 46,
+          "capability_correct_nll": 0.06397326362366584,
+          "capability_error": 0.04166666666666663,
+          "capability_margin": 6.742187536535312,
+          "capability_total": 48,
+          "heldout_qa_loss": 2.608532747048982,
+          "legacy_retention_loss": 2.131524276520525,
+          "replay_qa_loss": 2.131524276520525,
+          "trained_on_capability_probe": false
+        },
+        "episode_ids": [
+          "train_episode_log_000_aab135a5-1797447539972-580a9889",
+          "train_episode_log_001_a7ba312e-1797447539974-666d69a7",
+          "train_episode_log_002_dc6ac273-1797447539982-3704b3c7"
+        ],
+        "episode_task_ids": [
+          "train_episode_log_000_aab135a5",
+          "train_episode_log_001_a7ba312e",
+          "train_episode_log_002_dc6ac273"
+        ],
+        "event": "sleep_cycle",
+        "grow": null,
+        "n_episodes": 3,
+        "processed_episode_ids": [
+          "train_episode_log_000_aab135a5-1797447539972-580a9889",
+          "train_episode_log_001_a7ba312e-1797447539974-666d69a7",
+          "train_episode_log_002_dc6ac273-1797447539982-3704b3c7"
+        ],
+        "promoted": true,
+        "prune": null,
+        "rank_after": 4,
+        "stage": 0,
+        "timestamp": 1797447626.1823695,
+        "tune_attempts": [
+          {
+            "accepted": false,
+            "action": "tune",
+            "active_before": "v0",
+            "attempt": 0,
+            "candidate_retention": {
+              "capability_accuracy": 0.9583333333333334,
+              "capability_correct": 46,
+              "capability_correct_nll": 0.1373007935435453,
+              "capability_error": 0.04166666666666663,
+              "capability_margin": 6.1038066883374995,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.658415499782063,
+              "legacy_retention_loss": 0.24128904204839532,
+              "replay_qa_loss": 0.24128904204839532,
+              "trained_on_capability_probe": false
+            },
+            "dev_tasks_seen": 2,
+            "edit_gate": {
+              "accepted": false,
+              "reason": "new_stage:no_verifier_improvement",
+              "stats": {
+                "candidate_passed": 5,
+                "ci_high": 0.0,
+                "ci_low": 0.0,
+                "current_passed": 5,
+                "mean_delta": 0.0,
+                "n": 8,
+                "new_stage": {
+                  "accepted": false,
+                  "candidate_passed": 5,
+                  "ci_high": 0.0,
+                  "ci_low": 0.0,
+                  "current_passed": 5,
+                  "mean_delta": 0.0,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "no_verifier_improvement",
+                  "retention_delta": 0.0,
+                  "retention_nll_delta": 0.07332752991987945
+                },
+                "previous_stages": {
+                  "accepted": true,
+                  "candidate_passed": 0,
+                  "ci_high": 0.0,
+                  "ci_low": 0.0,
+                  "current_passed": 0,
+                  "mean_delta": 0.0,
+                  "n": 0,
+                  "n_checks": 0,
+                  "n_tasks": 0,
+                  "reason": "no_previous_stage_tasks"
+                },
+                "retention_delta": 0.0,
+                "retention_nll_delta": 0.07332752991987945
+              }
+            },
+            "n_retention_code_pairs": 0,
+            "n_retention_pairs_total": 12,
+            "n_task_pairs_current": 3,
+            "n_verified_pairs_total": 3,
+            "probation_tasks_seen": 1,
+            "rank_after": 4,
+            "rank_before": 4,
+            "stage": 0,
+            "status": "edit_rejected",
+            "train": {
+              "loss_history": [
+                0.3412131369113922,
+                0.16512815654277802,
+                0.2518519461154938,
+                0.26717233657836914,
+                0.1700638085603714,
+                0.09102290123701096,
+                0.09303457289934158,
+                0.030119821429252625,
+                0.09548303484916687,
+                0.017893444746732712,
+                0.023663928732275963,
+                0.0014374940656125546,
+                0.001474235556088388,
+                0.006060052663087845,
+                0.0001959655637620017,
+                0.00014480581739917397,
+                0.0001817687734728679,
+                0.016762832179665565,
+                0.09227932244539261,
+                0.0003223062085453421,
+                0.001594595261849463,
+                0.00013790896628051996,
+                0.0003151229175273329,
+                0.0003257703792769462,
+                0.0003800057165790349,
+                0.00028100208146497607,
+                0.061138395220041275,
+                0.00040012309909798205,
+                0.00061458395794034,
+                0.0007629944593645632,
+                0.03330447897315025,
+                0.001318355556577444,
+                0.0015950005035847425,
+                0.003046254627406597,
+                0.0019287802278995514,
+                0.0015395255759358406,
+                0.0032187197357416153,
+                0.0017554201185703278,
+                0.0014223377220332623,
+                0.0010563619434833527,
+                0.0020415852777659893,
+                0.0006248350837267935,
+                0.000436547736171633,
+                0.00038843159563839436,
+                0.00036976870615035295,
+                0.00033605864155106246,
+                0.00034281067200936377,
+                0.0004910008865408599
+              ],
+              "n_params": 17203200,
+              "peak_vram_gb": 11.407002624,
+              "retention_loss_after": 0.24069138462255069,
+              "retention_loss_before": 2.131478352206094,
+              "seconds": 125.55112956100493,
+              "steps": 48,
+              "task_loss_after": 0.0003230701124082075,
+              "task_loss_before": 0.2749838752817998
+            },
+            "wall_seconds": 188.85330137700657
+          },
+          {
+            "accepted": true,
+            "action": "tune",
+            "active_after": "v1",
+            "active_before": "v0",
+            "attempt": 1,
+            "candidate_retention": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.02475811808835715,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 7.090355894023863,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.5933047682827055,
+              "legacy_retention_loss": 0.011399648637182378,
+              "replay_qa_loss": 0.011399648637182378,
+              "trained_on_capability_probe": false
+            },
+            "dev_tasks_seen": 2,
+            "edit_gate": {
+              "accepted": true,
+              "reason": "stage_improvement_and_old_non_inferior",
+              "stats": {
+                "candidate_passed": 8,
+                "ci_high": 0.75,
+                "ci_low": 0.0,
+                "current_passed": 5,
+                "mean_delta": 0.375,
+                "n": 8,
+                "new_stage": {
+                  "accepted": true,
+                  "candidate_passed": 8,
+                  "ci_high": 0.75,
+                  "ci_low": 0.0,
+                  "current_passed": 5,
+                  "mean_delta": 0.375,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "strict_verifier_improvement",
+                  "retention_delta": -0.02083333333333326,
+                  "retention_nll_delta": -0.03921514553530869
+                },
+                "previous_stages": {
+                  "accepted": true,
+                  "candidate_passed": 0,
+                  "ci_high": 0.0,
+                  "ci_low": 0.0,
+                  "current_passed": 0,
+                  "mean_delta": 0.0,
+                  "n": 0,
+                  "n_checks": 0,
+                  "n_tasks": 0,
+                  "reason": "no_previous_stage_tasks"
+                },
+                "retention_delta": -0.02083333333333326,
+                "retention_nll_delta": -0.03921514553530869
+              }
+            },
+            "n_retention_code_pairs": 0,
+            "n_retention_pairs_total": 12,
+            "n_task_pairs_current": 3,
+            "n_verified_pairs_total": 3,
+            "probation_tasks_seen": 1,
+            "promotion": {
+              "accepted": true,
+              "reason": "non_inferiority_bootstrap_pass",
+              "stats": {
+                "ci_high": 0.75,
+                "ci_low": 0.25,
+                "mean_delta": 0.5,
+                "n": 12,
+                "retention_delta": -0.02083333333333326,
+                "retention_nll_delta": -0.03921514553530869
+              }
+            },
+            "rank_after": 4,
+            "rank_before": 4,
+            "stage": 0,
+            "status": "promoted",
+            "train": {
+              "loss_history": [
+                0.3412131369113922,
+                0.16339349746704102,
+                0.3183683454990387,
+                0.10361191630363464,
+                0.1547265350818634,
+                0.08290756493806839,
+                0.027337215840816498,
+                0.13616876304149628,
+                0.00881304033100605,
+                0.01476359460502863,
+                0.15902318060398102,
+                0.008122214116156101,
+                0.04431783780455589,
+                0.006556136999279261,
+                0.0006335072685033083,
+                0.0023269017692655325,
+                0.0016357541317120194,
+                0.001038590562529862,
+                0.0007984601543284953,
+                0.022987347096204758,
+                0.0005091902567073703,
+                0.0004909693961963058,
+                0.0005797973135486245,
+                0.0002839895023498684,
+                0.00036070228088647127,
+                0.008183631114661694,
+                0.00024730098084546626,
+                0.000269838550593704,
+                0.0002525386807974428,
+                0.000253949110629037,
+                0.0009009711793623865,
+                0.00024752161698415875,
+                0.00038425333332270384,
+                0.0002303492510691285,
+                0.00029223269666545093,
+                0.00023029049043543637,
+                0.0002205292839789763,
+                0.0002860157401300967,
+                0.00040186362457461655,
+                0.0002763758529908955,
+                0.0003123123024124652,
+                0.00017176113033201545,
+                0.00015756115317344666,
+                0.0002080042177112773,
+                0.000188511869055219,
+                0.00012523912300821394,
+                0.00015733076725155115,
+                0.00011371491564204916
+              ],
+              "n_params": 17203200,
+              "peak_vram_gb": 11.406636544,
+              "retention_loss_after": 0.012036680067727243,
+              "retention_loss_before": 2.131478352206094,
+              "seconds": 123.17057725999621,
+              "steps": 48,
+              "task_loss_after": 0.00013473630514776995,
+              "task_loss_before": 0.2749838752817998
+            },
+            "wall_seconds": 208.5710158100119
+          }
+        ],
+        "tune_promoted": true,
+        "wall_seconds": 483.78835796401836
+      },
+      {
+        "active_after": "v1",
+        "active_before": "v1",
+        "active_retention_after": {
+          "capability_accuracy": 0.9791666666666666,
+          "capability_correct": 47,
+          "capability_correct_nll": 0.02475811808835715,
+          "capability_error": 0.02083333333333337,
+          "capability_margin": 7.090355894023863,
+          "capability_total": 48,
+          "heldout_qa_loss": 1.5933047682827055,
+          "legacy_retention_loss": 0.011399648637182378,
+          "replay_qa_loss": 0.011399648637182378,
+          "trained_on_capability_probe": false
+        },
+        "active_retention_before": {
+          "capability_accuracy": 0.9791666666666666,
+          "capability_correct": 47,
+          "capability_correct_nll": 0.02475811808835715,
+          "capability_error": 0.02083333333333337,
+          "capability_margin": 7.090355894023863,
+          "capability_total": 48,
+          "heldout_qa_loss": 1.5933047682827055,
+          "legacy_retention_loss": 0.011399648637182378,
+          "replay_qa_loss": 0.011399648637182378,
+          "trained_on_capability_probe": false
+        },
+        "episode_ids": [
+          "train_adapter_store_000_4b123cec-1797448201675-5ce25b63",
+          "train_adapter_store_002_4ffbc9aa-1797448201677-3e8c1d32",
+          "train_adapter_store_003_55083c41-1797448201679-5ceaa7d2"
+        ],
+        "episode_task_ids": [
+          "train_adapter_store_000_4b123cec",
+          "train_adapter_store_002_4ffbc9aa",
+          "train_adapter_store_003_55083c41"
+        ],
+        "event": "sleep_cycle",
+        "grow": null,
+        "n_episodes": 3,
+        "processed_episode_ids": [
+          "train_adapter_store_000_4b123cec-1797448201675-5ce25b63",
+          "train_adapter_store_002_4ffbc9aa-1797448201677-3e8c1d32",
+          "train_adapter_store_003_55083c41-1797448201679-5ceaa7d2"
+        ],
+        "promoted": false,
+        "prune": null,
+        "rank_after": 4,
+        "stage": 1,
+        "timestamp": 1797448230.0872707,
+        "tune_attempts": [
+          {
+            "accepted": false,
+            "action": "tune",
+            "active_before": "v1",
+            "attempt": 0,
+            "candidate_retention": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.0397767773971888,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 6.906273570363131,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.3787436547703769,
+              "legacy_retention_loss": 0.07100095235104423,
+              "replay_qa_loss": 0.07100095235104423,
+              "trained_on_capability_probe": false
+            },
+            "dev_tasks_seen": 4,
+            "edit_gate": {
+              "accepted": false,
+              "reason": "old_stage:mean_regression",
+              "stats": {
+                "candidate_passed": 13,
+                "ci_high": 0.6875,
+                "ci_low": -0.0625,
+                "current_passed": 8,
+                "mean_delta": 0.3125,
+                "n": 16,
+                "new_stage": {
+                  "accepted": true,
+                  "candidate_passed": 8,
+                  "ci_high": 1.0,
+                  "ci_low": 1.0,
+                  "current_passed": 0,
+                  "mean_delta": 1.0,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "strict_verifier_improvement",
+                  "retention_delta": 0.0,
+                  "retention_nll_delta": 0.015018659308831651
+                },
+                "previous_stages": {
+                  "accepted": false,
+                  "candidate_passed": 5,
+                  "ci_high": -0.12187500000001705,
+                  "ci_low": -0.75,
+                  "current_passed": 8,
+                  "mean_delta": -0.375,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "mean_regression"
+                },
+                "retention_delta": 0.0,
+                "retention_nll_delta": 0.015018659308831651
+              }
+            },
+            "n_retention_code_pairs": 3,
+            "n_retention_pairs_total": 15,
+            "n_task_pairs_current": 3,
+            "n_verified_pairs_total": 6,
+            "probation_tasks_seen": 1,
+            "rank_after": 4,
+            "rank_before": 4,
+            "stage": 1,
+            "status": "edit_rejected",
+            "train": {
+              "loss_history": [
+                0.8355857729911804,
+                0.3538455665111542,
+                0.06914664804935455,
+                0.012139640748500824,
+                0.2453990876674652,
+                0.005067627411335707,
+                0.0026956258807331324,
+                0.011719956062734127,
+                0.44312694668769836,
+                0.19296547770500183,
+                0.0028310921043157578,
+                0.0022917066235095263,
+                0.0007319396245293319,
+                0.026052089408040047,
+                0.01468959916383028,
+                0.001975385472178459,
+                0.014592856168746948,
+                0.000382350233849138,
+                0.0005525497253984213,
+                0.00019043346401304007,
+                0.00016348935605492443,
+                0.001020347117446363,
+                0.04201739653944969,
+                0.00014120958803687245,
+                0.0065946271643042564,
+                0.00017093628412112594,
+                0.0012741138925775886,
+                0.0011320057092234492,
+                0.0012670463183894753,
+                0.001435524201951921,
+                0.0008489327155984938,
+                0.00028723489958792925,
+                0.0016542100347578526,
+                0.0002863423142116517,
+                0.00025547880795784295,
+                0.0002425612765364349,
+                0.0006455919938161969,
+                0.0002001331013161689,
+                0.0004915893077850342,
+                0.00036437917151488364,
+                0.00015775859355926514,
+                0.0001437429600628093,
+                0.0001279618008993566,
+                0.00026944841374643147,
+                0.0002735427988227457,
+                0.00010099772043759003,
+                9.333217894891277e-05,
+                0.00019566676928661764
+              ],
+              "n_params": 17203200,
+              "peak_vram_gb": 11.476436992,
+              "retention_loss_after": 0.01579848832834647,
+              "retention_loss_before": 0.0025761606667025335,
+              "seconds": 116.34275472498848,
+              "steps": 48,
+              "task_loss_after": 0.0001640287867464913,
+              "task_loss_before": 0.44357048135215993
+            },
+            "wall_seconds": 198.00190323402057
+          },
+          {
+            "accepted": false,
+            "action": "tune",
+            "active_before": "v1",
+            "attempt": 1,
+            "candidate_retention": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.14292788312498791,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 7.295565235253889,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.4960794960641113,
+              "legacy_retention_loss": 0.0034187822338935803,
+              "replay_qa_loss": 0.0034187822338935803,
+              "trained_on_capability_probe": false
+            },
+            "dev_tasks_seen": 4,
+            "edit_gate": {
+              "accepted": false,
+              "reason": "new_stage:no_verifier_improvement",
+              "stats": {
+                "candidate_passed": 8,
+                "ci_high": 0.0,
+                "ci_low": 0.0,
+                "current_passed": 8,
+                "mean_delta": 0.0,
+                "n": 16,
+                "new_stage": {
+                  "accepted": false,
+                  "candidate_passed": 0,
+                  "ci_high": 0.0,
+                  "ci_low": 0.0,
+                  "current_passed": 0,
+                  "mean_delta": 0.0,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "no_verifier_improvement",
+                  "retention_delta": 0.0,
+                  "retention_nll_delta": 0.11816976503663076
+                },
+                "previous_stages": {
+                  "accepted": true,
+                  "candidate_passed": 8,
+                  "ci_high": 0.0,
+                  "ci_low": 0.0,
+                  "current_passed": 8,
+                  "mean_delta": 0.0,
+                  "n": 8,
+                  "n_checks": 8,
+                  "n_tasks": 2,
+                  "reason": "non_inferior"
+                },
+                "retention_delta": 0.0,
+                "retention_nll_delta": 0.11816976503663076
+              }
+            },
+            "n_retention_code_pairs": 3,
+            "n_retention_pairs_total": 15,
+            "n_task_pairs_current": 3,
+            "n_verified_pairs_total": 6,
+            "probation_tasks_seen": 1,
+            "rank_after": 4,
+            "rank_before": 4,
+            "stage": 1,
+            "status": "edit_rejected",
+            "train": {
+              "loss_history": [
+                0.34176069498062134,
+                0.6550827622413635,
+                0.2632288336753845,
+                0.32288309931755066,
+                0.037959419190883636,
+                0.0190421249717474,
+                0.10384487360715866,
+                0.00252214795909822,
+                0.0709855854511261,
+                0.0005356406327337027,
+                0.012651382014155388,
+                0.00025467880186624825,
+                0.0006202773656696081,
+                0.0006194417364895344,
+                0.0030368068255484104,
+                0.00020649924408644438,
+                0.0004218769900035113,
+                0.0011149398051202297,
+                0.00020068520097993314,
+                4.192498090560548e-05,
+                0.00011543987056938931,
+                8.963233995018527e-05,
+                0.00020227476488798857,
+                0.00017477318760938942,
+                4.48230784968473e-05,
+                0.00012495744158513844,
+                3.392017970327288e-05,
+                3.0189388780854642e-05,
+                2.734067675191909e-05,
+                2.5603492758818902e-05,
+                6.382318679243326e-05,
+                5.0002741772914305e-05,
+                3.8512553146574646e-05,
+                2.0534766008495353e-05,
+                2.6131981940125115e-05,
+                3.3753265597624704e-05,
+                2.1100817320984788e-05,
+                1.652858372835908e-05,
+                1.909068123495672e-05,
+                1.4477537661150564e-05,
+                2.5524133889121003e-05,
+                2.6122039344045334e-05,
+                1.3438186215353198e-05,
+                1.3268035218061414e-05,
+                1.2922068890475202e-05,
+                1.2736009921354707e-05,
+                2.257837877550628e-05,
+                1.6096000763354823e-05
+              ],
+              "n_params": 17203200,
+              "peak_vram_gb": 11.475456,
+              "retention_loss_after": 0.0015926208514549097,
+              "retention_loss_before": 0.0025761606667025335,
+              "seconds": 116.04274186398834,
+              "steps": 48,
+              "task_loss_after": 1.5614278598609118e-05,
+              "task_loss_before": 0.44357048135215993
+            },
+            "wall_seconds": 190.66913466900587
+          }
+        ],
+        "tune_promoted": false,
+        "wall_seconds": 417.2493987689959
+      }
+    ],
+    "stage_history": [
+      {
+        "active_after": "v1",
+        "family": "episode_log",
+        "locked": {
+          "rows": [
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for ep in episodes:\n        if ep.verified:\n            return ep.episode_id\n    return None",
+              "family": "episode_log",
+              "generation_seconds": 47.549348000000464,
+              "outcomes": [
+                [
+                  "test_hidden_returns_first_verified_even_after_unverified",
+                  true
+                ],
+                [
+                  "test_hidden_none_when_missing",
+                  true
+                ],
+                [
+                  "test_hidden_skips_unverifiable_episode",
+                  true
+                ],
+                [
+                  "test_hidden_none_when_only_unverified",
+                  true
+                ]
+              ],
+              "passed": true,
+              "returncode": 0,
+              "score": 1.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_007_7469d2ca",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff = make_patch_diff(episodes)\n    added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and line != \"+\")\n    removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\"))\n    return {ep.episode_id: (added_lines, removed_lines) for ep in episodes}",
+              "family": "episode_log",
+              "generation_seconds": 47.549348000000464,
+              "outcomes": [
+                [
+                  "test_hidden_counts_added_and_removed",
+                  false
+                ],
+                [
+                  "test_hidden_ignores_file_headers",
+                  false
+                ],
+                [
+                  "test_hidden_multiple_episodes_including_unverified",
+                  false
+                ],
+                [
+                  "test_hidden_empty_log",
+                  false
+                ]
+              ],
+              "passed": false,
+              "returncode": 1,
+              "score": 0.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_008_c344c619",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+              "family": "episode_log",
+              "generation_seconds": 47.549348000000464,
+              "outcomes": [
+                [
+                  "test_hidden_sums_only_verified_episode_test_counts",
+                  true
+                ],
+                [
+                  "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+                  true
+                ],
+                [
+                  "test_hidden_empty_or_missing_log_is_zero",
+                  true
+                ],
+                [
+                  "test_hidden_zero_passed_counts",
+                  true
+                ]
+              ],
+              "passed": true,
+              "returncode": 0,
+              "score": 1.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_009_58ffe737",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            }
+          ],
+          "summary": {
+            "capability_accuracy": 0.9791666666666666,
+            "capability_by_domain": {
+              "algorithms_data_structures": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.02041980564536061,
+                "total": 12
+              },
+              "python_semantics": {
+                "accuracy": 0.9166666666666666,
+                "correct": 11,
+                "correct_nll": 0.074326492465237,
+                "total": 12
+              },
+              "software_engineering": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.0011086181014737424,
+                "total": 12
+              },
+              "stdlib_output": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.003177556141357248,
+                "total": 12
+              }
+            },
+            "capability_correct": 47,
+            "capability_correct_nll": 0.02475811808835715,
+            "capability_error": 0.02083333333333337,
+            "capability_margin": 7.090355894023863,
+            "capability_total": 48,
+            "generation_seconds": 47.549348000000464,
+            "heldout_qa_loss": 1.5933047682827055,
+            "legacy_retention_loss": 0.011399648637182378,
+            "mean_task_score": 0.6666666666666666,
+            "mean_tests_passed": 2.6666666666666665,
+            "mean_tests_total": 4.0,
+            "n_tasks": 3,
+            "passed_checks": 8,
+            "peak_vram_gb": 10.581062656,
+            "replay_qa_loss": 0.011399648637182378,
+            "retention_loss": 0.02083333333333337,
+            "task_pass_rate": 0.6666666666666666,
+            "test_check_pass_rate": 0.6666666666666666,
+            "total_checks": 12,
+            "trained_on_capability_probe": false,
+            "wall_seconds": 75.41050980699947
+          }
+        },
+        "rank_after": 4,
+        "retrieval_used_from_stage": [],
+        "sleep_cycles": [
+          {
+            "active_after": "v1",
+            "active_before": "v0",
+            "active_retention_after": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.02475811808835715,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 7.090355894023863,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.5933047682827055,
+              "legacy_retention_loss": 0.011399648637182378,
+              "replay_qa_loss": 0.011399648637182378,
+              "trained_on_capability_probe": false
+            },
+            "active_retention_before": {
+              "capability_accuracy": 0.9583333333333334,
+              "capability_correct": 46,
+              "capability_correct_nll": 0.06397326362366584,
+              "capability_error": 0.04166666666666663,
+              "capability_margin": 6.742187536535312,
+              "capability_total": 48,
+              "heldout_qa_loss": 2.608532747048982,
+              "legacy_retention_loss": 2.131524276520525,
+              "replay_qa_loss": 2.131524276520525,
+              "trained_on_capability_probe": false
+            },
+            "episode_ids": [
+              "train_episode_log_000_aab135a5-1797447539972-580a9889",
+              "train_episode_log_001_a7ba312e-1797447539974-666d69a7",
+              "train_episode_log_002_dc6ac273-1797447539982-3704b3c7"
+            ],
+            "episode_task_ids": [
+              "train_episode_log_000_aab135a5",
+              "train_episode_log_001_a7ba312e",
+              "train_episode_log_002_dc6ac273"
+            ],
+            "event": "sleep_cycle",
+            "grow": null,
+            "n_episodes": 3,
+            "processed_episode_ids": [
+              "train_episode_log_000_aab135a5-1797447539972-580a9889",
+              "train_episode_log_001_a7ba312e-1797447539974-666d69a7",
+              "train_episode_log_002_dc6ac273-1797447539982-3704b3c7"
+            ],
+            "promoted": true,
+            "prune": null,
+            "rank_after": 4,
+            "stage": 0,
+            "timestamp": 1797447626.1823695,
+            "tune_attempts": [
+              {
+                "accepted": false,
+                "action": "tune",
+                "active_before": "v0",
+                "attempt": 0,
+                "candidate_retention": {
+                  "capability_accuracy": 0.9583333333333334,
+                  "capability_correct": 46,
+                  "capability_correct_nll": 0.1373007935435453,
+                  "capability_error": 0.04166666666666663,
+                  "capability_margin": 6.1038066883374995,
+                  "capability_total": 48,
+                  "heldout_qa_loss": 1.658415499782063,
+                  "legacy_retention_loss": 0.24128904204839532,
+                  "replay_qa_loss": 0.24128904204839532,
+                  "trained_on_capability_probe": false
+                },
+                "dev_tasks_seen": 2,
+                "edit_gate": {
+                  "accepted": false,
+                  "reason": "new_stage:no_verifier_improvement",
+                  "stats": {
+                    "candidate_passed": 5,
+                    "ci_high": 0.0,
+                    "ci_low": 0.0,
+                    "current_passed": 5,
+                    "mean_delta": 0.0,
+                    "n": 8,
+                    "new_stage": {
+                      "accepted": false,
+                      "candidate_passed": 5,
+                      "ci_high": 0.0,
+                      "ci_low": 0.0,
+                      "current_passed": 5,
+                      "mean_delta": 0.0,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "no_verifier_improvement",
+                      "retention_delta": 0.0,
+                      "retention_nll_delta": 0.07332752991987945
+                    },
+                    "previous_stages": {
+                      "accepted": true,
+                      "candidate_passed": 0,
+                      "ci_high": 0.0,
+                      "ci_low": 0.0,
+                      "current_passed": 0,
+                      "mean_delta": 0.0,
+                      "n": 0,
+                      "n_checks": 0,
+                      "n_tasks": 0,
+                      "reason": "no_previous_stage_tasks"
+                    },
+                    "retention_delta": 0.0,
+                    "retention_nll_delta": 0.07332752991987945
+                  }
+                },
+                "n_retention_code_pairs": 0,
+                "n_retention_pairs_total": 12,
+                "n_task_pairs_current": 3,
+                "n_verified_pairs_total": 3,
+                "probation_tasks_seen": 1,
+                "rank_after": 4,
+                "rank_before": 4,
+                "stage": 0,
+                "status": "edit_rejected",
+                "train": {
+                  "loss_history": [
+                    0.3412131369113922,
+                    0.16512815654277802,
+                    0.2518519461154938,
+                    0.26717233657836914,
+                    0.1700638085603714,
+                    0.09102290123701096,
+                    0.09303457289934158,
+                    0.030119821429252625,
+                    0.09548303484916687,
+                    0.017893444746732712,
+                    0.023663928732275963,
+                    0.0014374940656125546,
+                    0.001474235556088388,
+                    0.006060052663087845,
+                    0.0001959655637620017,
+                    0.00014480581739917397,
+                    0.0001817687734728679,
+                    0.016762832179665565,
+                    0.09227932244539261,
+                    0.0003223062085453421,
+                    0.001594595261849463,
+                    0.00013790896628051996,
+                    0.0003151229175273329,
+                    0.0003257703792769462,
+                    0.0003800057165790349,
+                    0.00028100208146497607,
+                    0.061138395220041275,
+                    0.00040012309909798205,
+                    0.00061458395794034,
+                    0.0007629944593645632,
+                    0.03330447897315025,
+                    0.001318355556577444,
+                    0.0015950005035847425,
+                    0.003046254627406597,
+                    0.0019287802278995514,
+                    0.0015395255759358406,
+                    0.0032187197357416153,
+                    0.0017554201185703278,
+                    0.0014223377220332623,
+                    0.0010563619434833527,
+                    0.0020415852777659893,
+                    0.0006248350837267935,
+                    0.000436547736171633,
+                    0.00038843159563839436,
+                    0.00036976870615035295,
+                    0.00033605864155106246,
+                    0.00034281067200936377,
+                    0.0004910008865408599
+                  ],
+                  "n_params": 17203200,
+                  "peak_vram_gb": 11.407002624,
+                  "retention_loss_after": 0.24069138462255069,
+                  "retention_loss_before": 2.131478352206094,
+                  "seconds": 125.55112956100493,
+                  "steps": 48,
+                  "task_loss_after": 0.0003230701124082075,
+                  "task_loss_before": 0.2749838752817998
+                },
+                "wall_seconds": 188.85330137700657
+              },
+              {
+                "accepted": true,
+                "action": "tune",
+                "active_after": "v1",
+                "active_before": "v0",
+                "attempt": 1,
+                "candidate_retention": {
+                  "capability_accuracy": 0.9791666666666666,
+                  "capability_correct": 47,
+                  "capability_correct_nll": 0.02475811808835715,
+                  "capability_error": 0.02083333333333337,
+                  "capability_margin": 7.090355894023863,
+                  "capability_total": 48,
+                  "heldout_qa_loss": 1.5933047682827055,
+                  "legacy_retention_loss": 0.011399648637182378,
+                  "replay_qa_loss": 0.011399648637182378,
+                  "trained_on_capability_probe": false
+                },
+                "dev_tasks_seen": 2,
+                "edit_gate": {
+                  "accepted": true,
+                  "reason": "stage_improvement_and_old_non_inferior",
+                  "stats": {
+                    "candidate_passed": 8,
+                    "ci_high": 0.75,
+                    "ci_low": 0.0,
+                    "current_passed": 5,
+                    "mean_delta": 0.375,
+                    "n": 8,
+                    "new_stage": {
+                      "accepted": true,
+                      "candidate_passed": 8,
+                      "ci_high": 0.75,
+                      "ci_low": 0.0,
+                      "current_passed": 5,
+                      "mean_delta": 0.375,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "strict_verifier_improvement",
+                      "retention_delta": -0.02083333333333326,
+                      "retention_nll_delta": -0.03921514553530869
+                    },
+                    "previous_stages": {
+                      "accepted": true,
+                      "candidate_passed": 0,
+                      "ci_high": 0.0,
+                      "ci_low": 0.0,
+                      "current_passed": 0,
+                      "mean_delta": 0.0,
+                      "n": 0,
+                      "n_checks": 0,
+                      "n_tasks": 0,
+                      "reason": "no_previous_stage_tasks"
+                    },
+                    "retention_delta": -0.02083333333333326,
+                    "retention_nll_delta": -0.03921514553530869
+                  }
+                },
+                "n_retention_code_pairs": 0,
+                "n_retention_pairs_total": 12,
+                "n_task_pairs_current": 3,
+                "n_verified_pairs_total": 3,
+                "probation_tasks_seen": 1,
+                "promotion": {
+                  "accepted": true,
+                  "reason": "non_inferiority_bootstrap_pass",
+                  "stats": {
+                    "ci_high": 0.75,
+                    "ci_low": 0.25,
+                    "mean_delta": 0.5,
+                    "n": 12,
+                    "retention_delta": -0.02083333333333326,
+                    "retention_nll_delta": -0.03921514553530869
+                  }
+                },
+                "rank_after": 4,
+                "rank_before": 4,
+                "stage": 0,
+                "status": "promoted",
+                "train": {
+                  "loss_history": [
+                    0.3412131369113922,
+                    0.16339349746704102,
+                    0.3183683454990387,
+                    0.10361191630363464,
+                    0.1547265350818634,
+                    0.08290756493806839,
+                    0.027337215840816498,
+                    0.13616876304149628,
+                    0.00881304033100605,
+                    0.01476359460502863,
+                    0.15902318060398102,
+                    0.008122214116156101,
+                    0.04431783780455589,
+                    0.006556136999279261,
+                    0.0006335072685033083,
+                    0.0023269017692655325,
+                    0.0016357541317120194,
+                    0.001038590562529862,
+                    0.0007984601543284953,
+                    0.022987347096204758,
+                    0.0005091902567073703,
+                    0.0004909693961963058,
+                    0.0005797973135486245,
+                    0.0002839895023498684,
+                    0.00036070228088647127,
+                    0.008183631114661694,
+                    0.00024730098084546626,
+                    0.000269838550593704,
+                    0.0002525386807974428,
+                    0.000253949110629037,
+                    0.0009009711793623865,
+                    0.00024752161698415875,
+                    0.00038425333332270384,
+                    0.0002303492510691285,
+                    0.00029223269666545093,
+                    0.00023029049043543637,
+                    0.0002205292839789763,
+                    0.0002860157401300967,
+                    0.00040186362457461655,
+                    0.0002763758529908955,
+                    0.0003123123024124652,
+                    0.00017176113033201545,
+                    0.00015756115317344666,
+                    0.0002080042177112773,
+                    0.000188511869055219,
+                    0.00012523912300821394,
+                    0.00015733076725155115,
+                    0.00011371491564204916
+                  ],
+                  "n_params": 17203200,
+                  "peak_vram_gb": 11.406636544,
+                  "retention_loss_after": 0.012036680067727243,
+                  "retention_loss_before": 2.131478352206094,
+                  "seconds": 123.17057725999621,
+                  "steps": 48,
+                  "task_loss_after": 0.00013473630514776995,
+                  "task_loss_before": 0.2749838752817998
+                },
+                "wall_seconds": 208.5710158100119
+              }
+            ],
+            "tune_promoted": true,
+            "wall_seconds": 483.78835796401836
+          }
+        ],
+        "stage": 0,
+        "stream_solve": {
+          "generation_seconds": 130.83678440598305,
+          "mean_attempts": 1.5,
+          "mean_task_score": 0.8125,
+          "mean_tests_passed": 3.25,
+          "mean_tests_total": 4.0,
+          "n_exact_reference_match": 0,
+          "n_first_attempt_visible_pass": 3,
+          "n_retried": 1,
+          "n_tasks": 4,
+          "n_visible_verified": 3,
+          "passed_checks": 13,
+          "peak_vram_gb": 12.03044864,
+          "records": [
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef log_verified_repair(\n    episodes_path,\n    task_id,\n    stage,\n    prompt,\n    completion,\n    before_code,\n    after_code,\n    *,\n    verifier_pass=True,\n    score=1.0,\n    passed=3,\n    total=3,\n    source=\"local_use\",\n):\n    episode = SleepEpisode(\n        episode_id=new_episode_id(task_id),\n        task_id=task_id,\n        stage=stage,\n        prompt=prompt,\n        completion=completion,\n        diff=make_patch_diff(before_code, after_code),\n        verifier_pass=verifier_pass,\n        verifier_score=score,\n        verifier_tests_passed=passed,\n        verifier_tests_total=total,\n        source=source,\n    )\n    append_episode(episodes_path, episode)\n    return episode",
+              "family": "episode_log",
+              "outcomes": [
+                [
+                  "test_hidden_episode_id_prefix_and_uniqueness",
+                  false
+                ],
+                [
+                  "test_hidden_unverified_episode_is_appended_but_not_verified",
+                  true
+                ],
+                [
+                  "test_hidden_diff_headers_and_empty_before",
+                  true
+                ],
+                [
+                  "test_hidden_multiple_appends_accumulate",
+                  true
+                ]
+              ],
+              "passed": false,
+              "retrieved_stage": null,
+              "returncode": 1,
+              "score": 0.75,
+              "split": "train",
+              "stage": 0,
+              "task_id": "train_episode_log_000_aab135a5",
+              "tests_passed": 3,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 0,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef pending_verified_episodes(episodes_path, processed_ids=()):\n    done = {str(x) for x in processed_ids}\n    episodes = [\n        ep for ep in read_episodes(episodes_path)\n        if ep.verified and ep.episode_id not in done\n    ]\n    episodes.sort(key=lambda ep: (ep.stage, ep.episode_id))\n    return episodes",
+              "family": "episode_log",
+              "outcomes": [
+                [
+                  "test_hidden_empty_log_returns_empty_list",
+                  true
+                ],
+                [
+                  "test_hidden_accepts_generator_of_processed_ids",
+                  true
+                ],
+                [
+                  "test_hidden_same_stage_sorted_lexicographically",
+                  true
+                ],
+                [
+                  "test_hidden_returns_full_episode_objects",
+                  true
+                ]
+              ],
+              "passed": true,
+              "retrieved_stage": null,
+              "returncode": 0,
+              "score": 1.0,
+              "split": "train",
+              "stage": 0,
+              "task_id": "train_episode_log_001_a7ba312e",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 1,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef summarize_episode_log(episodes_path):\n    episodes = read_episodes(episodes_path)\n    by_stage = {}\n    for ep in episodes:\n        if ep.verified:\n            key = str(int(ep.stage))\n            by_stage[key] = by_stage.get(key, 0) + 1\n    return {\n        \"total\": len(episodes),\n        \"verified\": sum(1 for ep in episodes if ep.verified),\n        \"by_stage\": by_stage,\n    }",
+              "family": "episode_log",
+              "outcomes": [
+                [
+                  "test_hidden_empty_log",
+                  true
+                ],
+                [
+                  "test_hidden_stage_keys_are_strings_and_only_present_when_verified",
+                  true
+                ],
+                [
+                  "test_hidden_multiple_verified_per_stage",
+                  true
+                ],
+                [
+                  "test_hidden_missing_prompt_episode_not_verified",
+                  true
+                ]
+              ],
+              "passed": true,
+              "retrieved_stage": null,
+              "returncode": 0,
+              "score": 1.0,
+              "split": "train",
+              "stage": 0,
+              "task_id": "train_episode_log_002_dc6ac273",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 2,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            },
+            {
+              "attempts": 3,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef latest_verified_by_stage(episodes_path):\n    latest = {}\n    for ep in read_episodes(episodes_path):\n        stage = str(int(ep.stage))\n        if stage in latest:\n            continue\n        if ep.verifier_pass:\n            latest[stage] = ep.episode_id\n    return latest",
+              "family": "episode_log",
+              "outcomes": [
+                [
+                  "test_hidden_empty_log_returns_empty_dict",
+                  true
+                ],
+                [
+                  "test_hidden_only_unverified_returns_empty_dict",
+                  false
+                ],
+                [
+                  "test_hidden_multiple_stages_keys_are_strings",
+                  false
+                ],
+                [
+                  "test_hidden_unverified_same_stage_does_not_affect_other_stage",
+                  true
+                ]
+              ],
+              "passed": false,
+              "retrieved_stage": null,
+              "returncode": 1,
+              "score": 0.5,
+              "split": "train",
+              "stage": 0,
+              "task_id": "train_episode_log_003_725db92b",
+              "tests_passed": 2,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 3,
+              "visible_history": [
+                false,
+                false,
+                false
+              ],
+              "visible_passed": false
+            }
+          ],
+          "task_pass_rate": 0.5,
+          "test_check_pass_rate": 0.8125,
+          "total_checks": 16,
+          "verified_episode_ids": [
+            "train_episode_log_000_aab135a5-1797447539972-580a9889",
+            "train_episode_log_001_a7ba312e-1797447539974-666d69a7",
+            "train_episode_log_002_dc6ac273-1797447539982-3704b3c7"
+          ]
+        },
+        "wall_seconds": 693.9272083520191
+      },
+      {
+        "active_after": "v1",
+        "family": "adapter_store",
+        "locked": {
+          "rows": [
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for ep in episodes:\n        if ep.verified:\n            return ep.episode_id\n    return None",
+              "family": "episode_log",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_returns_first_verified_even_after_unverified",
+                  true
+                ],
+                [
+                  "test_hidden_none_when_missing",
+                  true
+                ],
+                [
+                  "test_hidden_skips_unverifiable_episode",
+                  true
+                ],
+                [
+                  "test_hidden_none_when_only_unverified",
+                  true
+                ]
+              ],
+              "passed": true,
+              "returncode": 0,
+              "score": 1.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_007_7469d2ca",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff = make_patch_diff(episodes)\n    added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and line != \"+\")\n    removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\"))\n    return {ep.episode_id: (added_lines, removed_lines) for ep in episodes}",
+              "family": "episode_log",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_counts_added_and_removed",
+                  false
+                ],
+                [
+                  "test_hidden_ignores_file_headers",
+                  false
+                ],
+                [
+                  "test_hidden_multiple_episodes_including_unverified",
+                  false
+                ],
+                [
+                  "test_hidden_empty_log",
+                  false
+                ]
+              ],
+              "passed": false,
+              "returncode": 1,
+              "score": 0.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_008_c344c619",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+              "family": "episode_log",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_sums_only_verified_episode_test_counts",
+                  true
+                ],
+                [
+                  "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+                  true
+                ],
+                [
+                  "test_hidden_empty_or_missing_log_is_zero",
+                  true
+                ],
+                [
+                  "test_hidden_zero_passed_counts",
+                  true
+                ]
+              ],
+              "passed": true,
+              "returncode": 0,
+              "score": 1.0,
+              "stage": 0,
+              "task_id": "locked_episode_log_009_58ffe737",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    done = {str(x) for x in AdapterStore(state_dir).done}\n    episodes = {str(x) for x in AdapterStore(state_dir).episodes}\n    return sorted(done & episodes)",
+              "family": "adapter_store",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_empty_store_returns_empty_list",
+                  false
+                ],
+                [
+                  "test_hidden_returns_sorted_processed_ids",
+                  false
+                ],
+                [
+                  "test_hidden_reflects_batches_across_instances",
+                  false
+                ],
+                [
+                  "test_hidden_returns_list_type",
+                  false
+                ]
+              ],
+              "passed": false,
+              "returncode": 1,
+              "score": 0.0,
+              "stage": 1,
+              "task_id": "locked_adapter_store_007_a4db6bee",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    active = AdapterStore(state_dir).active_generation()\n    return active + 1 if active is not None else 0",
+              "family": "adapter_store",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_fresh_store_is_zero",
+                  false
+                ],
+                [
+                  "test_hidden_after_first_promotion_is_one",
+                  false
+                ],
+                [
+                  "test_hidden_after_custom_generation",
+                  false
+                ],
+                [
+                  "test_hidden_returns_int",
+                  false
+                ]
+              ],
+              "passed": false,
+              "returncode": 1,
+              "score": 0.0,
+              "stage": 1,
+              "task_id": "locked_adapter_store_008_a50ec483",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            },
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return store.replay_pairs_count()",
+              "family": "adapter_store",
+              "generation_seconds": 57.85409092801274,
+              "outcomes": [
+                [
+                  "test_hidden_fresh_store_zero",
+                  false
+                ],
+                [
+                  "test_hidden_counts_appended_pairs",
+                  false
+                ],
+                [
+                  "test_hidden_accumulates_across_calls",
+                  false
+                ],
+                [
+                  "test_hidden_returns_int",
+                  false
+                ]
+              ],
+              "passed": false,
+              "returncode": 1,
+              "score": 0.0,
+              "stage": 1,
+              "task_id": "locked_adapter_store_009_0784f544",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "visible_history": [],
+              "visible_passed": null
+            }
+          ],
+          "summary": {
+            "capability_accuracy": 0.9791666666666666,
+            "capability_by_domain": {
+              "algorithms_data_structures": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.02041980564536061,
+                "total": 12
+              },
+              "python_semantics": {
+                "accuracy": 0.9166666666666666,
+                "correct": 11,
+                "correct_nll": 0.074326492465237,
+                "total": 12
+              },
+              "software_engineering": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.0011086181014737424,
+                "total": 12
+              },
+              "stdlib_output": {
+                "accuracy": 1.0,
+                "correct": 12,
+                "correct_nll": 0.003177556141357248,
+                "total": 12
+              }
+            },
+            "capability_correct": 47,
+            "capability_correct_nll": 0.02475811808835715,
+            "capability_error": 0.02083333333333337,
+            "capability_margin": 7.090355894023863,
+            "capability_total": 48,
+            "generation_seconds": 57.85409092801274,
+            "heldout_qa_loss": 1.5933047682827055,
+            "legacy_retention_loss": 0.011399648637182378,
+            "mean_task_score": 0.3333333333333333,
+            "mean_tests_passed": 1.3333333333333333,
+            "mean_tests_total": 4.0,
+            "n_tasks": 6,
+            "passed_checks": 8,
+            "peak_vram_gb": 10.51120128,
+            "replay_qa_loss": 0.011399648637182378,
+            "retention_loss": 0.02083333333333337,
+            "task_pass_rate": 0.3333333333333333,
+            "test_check_pass_rate": 0.3333333333333333,
+            "total_checks": 24,
+            "trained_on_capability_probe": false,
+            "wall_seconds": 86.07531804600148
+          }
+        },
+        "rank_after": 4,
+        "retrieval_used_from_stage": [
+          0
+        ],
+        "sleep_cycles": [
+          {
+            "active_after": "v1",
+            "active_before": "v1",
+            "active_retention_after": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.02475811808835715,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 7.090355894023863,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.5933047682827055,
+              "legacy_retention_loss": 0.011399648637182378,
+              "replay_qa_loss": 0.011399648637182378,
+              "trained_on_capability_probe": false
+            },
+            "active_retention_before": {
+              "capability_accuracy": 0.9791666666666666,
+              "capability_correct": 47,
+              "capability_correct_nll": 0.02475811808835715,
+              "capability_error": 0.02083333333333337,
+              "capability_margin": 7.090355894023863,
+              "capability_total": 48,
+              "heldout_qa_loss": 1.5933047682827055,
+              "legacy_retention_loss": 0.011399648637182378,
+              "replay_qa_loss": 0.011399648637182378,
+              "trained_on_capability_probe": false
+            },
+            "episode_ids": [
+              "train_adapter_store_000_4b123cec-1797448201675-5ce25b63",
+              "train_adapter_store_002_4ffbc9aa-1797448201677-3e8c1d32",
+              "train_adapter_store_003_55083c41-1797448201679-5ceaa7d2"
+            ],
+            "episode_task_ids": [
+              "train_adapter_store_000_4b123cec",
+              "train_adapter_store_002_4ffbc9aa",
+              "train_adapter_store_003_55083c41"
+            ],
+            "event": "sleep_cycle",
+            "grow": null,
+            "n_episodes": 3,
+            "processed_episode_ids": [
+              "train_adapter_store_000_4b123cec-1797448201675-5ce25b63",
+              "train_adapter_store_002_4ffbc9aa-1797448201677-3e8c1d32",
+              "train_adapter_store_003_55083c41-1797448201679-5ceaa7d2"
+            ],
+            "promoted": false,
+            "prune": null,
+            "rank_after": 4,
+            "stage": 1,
+            "timestamp": 1797448230.0872707,
+            "tune_attempts": [
+              {
+                "accepted": false,
+                "action": "tune",
+                "active_before": "v1",
+                "attempt": 0,
+                "candidate_retention": {
+                  "capability_accuracy": 0.9791666666666666,
+                  "capability_correct": 47,
+                  "capability_correct_nll": 0.0397767773971888,
+                  "capability_error": 0.02083333333333337,
+                  "capability_margin": 6.906273570363131,
+                  "capability_total": 48,
+                  "heldout_qa_loss": 1.3787436547703769,
+                  "legacy_retention_loss": 0.07100095235104423,
+                  "replay_qa_loss": 0.07100095235104423,
+                  "trained_on_capability_probe": false
+                },
+                "dev_tasks_seen": 4,
+                "edit_gate": {
+                  "accepted": false,
+                  "reason": "old_stage:mean_regression",
+                  "stats": {
+                    "candidate_passed": 13,
+                    "ci_high": 0.6875,
+                    "ci_low": -0.0625,
+                    "current_passed": 8,
+                    "mean_delta": 0.3125,
+                    "n": 16,
+                    "new_stage": {
+                      "accepted": true,
+                      "candidate_passed": 8,
+                      "ci_high": 1.0,
+                      "ci_low": 1.0,
+                      "current_passed": 0,
+                      "mean_delta": 1.0,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "strict_verifier_improvement",
+                      "retention_delta": 0.0,
+                      "retention_nll_delta": 0.015018659308831651
+                    },
+                    "previous_stages": {
+                      "accepted": false,
+                      "candidate_passed": 5,
+                      "ci_high": -0.12187500000001705,
+                      "ci_low": -0.75,
+                      "current_passed": 8,
+                      "mean_delta": -0.375,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "mean_regression"
+                    },
+                    "retention_delta": 0.0,
+                    "retention_nll_delta": 0.015018659308831651
+                  }
+                },
+                "n_retention_code_pairs": 3,
+                "n_retention_pairs_total": 15,
+                "n_task_pairs_current": 3,
+                "n_verified_pairs_total": 6,
+                "probation_tasks_seen": 1,
+                "rank_after": 4,
+                "rank_before": 4,
+                "stage": 1,
+                "status": "edit_rejected",
+                "train": {
+                  "loss_history": [
+                    0.8355857729911804,
+                    0.3538455665111542,
+                    0.06914664804935455,
+                    0.012139640748500824,
+                    0.2453990876674652,
+                    0.005067627411335707,
+                    0.0026956258807331324,
+                    0.011719956062734127,
+                    0.44312694668769836,
+                    0.19296547770500183,
+                    0.0028310921043157578,
+                    0.0022917066235095263,
+                    0.0007319396245293319,
+                    0.026052089408040047,
+                    0.01468959916383028,
+                    0.001975385472178459,
+                    0.014592856168746948,
+                    0.000382350233849138,
+                    0.0005525497253984213,
+                    0.00019043346401304007,
+                    0.00016348935605492443,
+                    0.001020347117446363,
+                    0.04201739653944969,
+                    0.00014120958803687245,
+                    0.0065946271643042564,
+                    0.00017093628412112594,
+                    0.0012741138925775886,
+                    0.0011320057092234492,
+                    0.0012670463183894753,
+                    0.001435524201951921,
+                    0.0008489327155984938,
+                    0.00028723489958792925,
+                    0.0016542100347578526,
+                    0.0002863423142116517,
+                    0.00025547880795784295,
+                    0.0002425612765364349,
+                    0.0006455919938161969,
+                    0.0002001331013161689,
+                    0.0004915893077850342,
+                    0.00036437917151488364,
+                    0.00015775859355926514,
+                    0.0001437429600628093,
+                    0.0001279618008993566,
+                    0.00026944841374643147,
+                    0.0002735427988227457,
+                    0.00010099772043759003,
+                    9.333217894891277e-05,
+                    0.00019566676928661764
+                  ],
+                  "n_params": 17203200,
+                  "peak_vram_gb": 11.476436992,
+                  "retention_loss_after": 0.01579848832834647,
+                  "retention_loss_before": 0.0025761606667025335,
+                  "seconds": 116.34275472498848,
+                  "steps": 48,
+                  "task_loss_after": 0.0001640287867464913,
+                  "task_loss_before": 0.44357048135215993
+                },
+                "wall_seconds": 198.00190323402057
+              },
+              {
+                "accepted": false,
+                "action": "tune",
+                "active_before": "v1",
+                "attempt": 1,
+                "candidate_retention": {
+                  "capability_accuracy": 0.9791666666666666,
+                  "capability_correct": 47,
+                  "capability_correct_nll": 0.14292788312498791,
+                  "capability_error": 0.02083333333333337,
+                  "capability_margin": 7.295565235253889,
+                  "capability_total": 48,
+                  "heldout_qa_loss": 1.4960794960641113,
+                  "legacy_retention_loss": 0.0034187822338935803,
+                  "replay_qa_loss": 0.0034187822338935803,
+                  "trained_on_capability_probe": false
+                },
+                "dev_tasks_seen": 4,
+                "edit_gate": {
+                  "accepted": false,
+                  "reason": "new_stage:no_verifier_improvement",
+                  "stats": {
+                    "candidate_passed": 8,
+                    "ci_high": 0.0,
+                    "ci_low": 0.0,
+                    "current_passed": 8,
+                    "mean_delta": 0.0,
+                    "n": 16,
+                    "new_stage": {
+                      "accepted": false,
+                      "candidate_passed": 0,
+                      "ci_high": 0.0,
+                      "ci_low": 0.0,
+                      "current_passed": 0,
+                      "mean_delta": 0.0,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "no_verifier_improvement",
+                      "retention_delta": 0.0,
+                      "retention_nll_delta": 0.11816976503663076
+                    },
+                    "previous_stages": {
+                      "accepted": true,
+                      "candidate_passed": 8,
+                      "ci_high": 0.0,
+                      "ci_low": 0.0,
+                      "current_passed": 8,
+                      "mean_delta": 0.0,
+                      "n": 8,
+                      "n_checks": 8,
+                      "n_tasks": 2,
+                      "reason": "non_inferior"
+                    },
+                    "retention_delta": 0.0,
+                    "retention_nll_delta": 0.11816976503663076
+                  }
+                },
+                "n_retention_code_pairs": 3,
+                "n_retention_pairs_total": 15,
+                "n_task_pairs_current": 3,
+                "n_verified_pairs_total": 6,
+                "probation_tasks_seen": 1,
+                "rank_after": 4,
+                "rank_before": 4,
+                "stage": 1,
+                "status": "edit_rejected",
+                "train": {
+                  "loss_history": [
+                    0.34176069498062134,
+                    0.6550827622413635,
+                    0.2632288336753845,
+                    0.32288309931755066,
+                    0.037959419190883636,
+                    0.0190421249717474,
+                    0.10384487360715866,
+                    0.00252214795909822,
+                    0.0709855854511261,
+                    0.0005356406327337027,
+                    0.012651382014155388,
+                    0.00025467880186624825,
+                    0.0006202773656696081,
+                    0.0006194417364895344,
+                    0.0030368068255484104,
+                    0.00020649924408644438,
+                    0.0004218769900035113,
+                    0.0011149398051202297,
+                    0.00020068520097993314,
+                    4.192498090560548e-05,
+                    0.00011543987056938931,
+                    8.963233995018527e-05,
+                    0.00020227476488798857,
+                    0.00017477318760938942,
+                    4.48230784968473e-05,
+                    0.00012495744158513844,
+                    3.392017970327288e-05,
+                    3.0189388780854642e-05,
+                    2.734067675191909e-05,
+                    2.5603492758818902e-05,
+                    6.382318679243326e-05,
+                    5.0002741772914305e-05,
+                    3.8512553146574646e-05,
+                    2.0534766008495353e-05,
+                    2.6131981940125115e-05,
+                    3.3753265597624704e-05,
+                    2.1100817320984788e-05,
+                    1.652858372835908e-05,
+                    1.909068123495672e-05,
+                    1.4477537661150564e-05,
+                    2.5524133889121003e-05,
+                    2.6122039344045334e-05,
+                    1.3438186215353198e-05,
+                    1.3268035218061414e-05,
+                    1.2922068890475202e-05,
+                    1.2736009921354707e-05,
+                    2.257837877550628e-05,
+                    1.6096000763354823e-05
+                  ],
+                  "n_params": 17203200,
+                  "peak_vram_gb": 11.475456,
+                  "retention_loss_after": 0.0015926208514549097,
+                  "retention_loss_before": 0.0025761606667025335,
+                  "seconds": 116.04274186398834,
+                  "steps": 48,
+                  "task_loss_after": 1.5614278598609118e-05,
+                  "task_loss_before": 0.44357048135215993
+                },
+                "wall_seconds": 190.66913466900587
+              }
+            ],
+            "tune_promoted": false,
+            "wall_seconds": 417.2493987689959
+          }
+        ],
+        "stage": 1,
+        "stream_solve": {
+          "generation_seconds": 98.6560161030211,
+          "mean_attempts": 1.5,
+          "mean_task_score": 0.75,
+          "mean_tests_passed": 3.0,
+          "mean_tests_total": 4.0,
+          "n_exact_reference_match": 0,
+          "n_first_attempt_visible_pass": 3,
+          "n_retried": 1,
+          "n_tasks": 4,
+          "n_visible_verified": 3,
+          "passed_checks": 12,
+          "peak_vram_gb": 11.90350336,
+          "records": [
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef promote_active_adapter(state_dir, name, metadata=None):\n    store = AdapterStore(state_dir)\n    generation = 0 if store.active_info() is None else store.active_info()[\"generation\"] + 1\n    return store.set_active(name, generation=generation, metadata=metadata)",
+              "family": "adapter_store",
+              "outcomes": [
+                [
+                  "test_hidden_metadata_defaults_to_empty_dict",
+                  true
+                ],
+                [
+                  "test_hidden_increments_existing_custom_generation",
+                  true
+                ],
+                [
+                  "test_hidden_persists_across_store_instances",
+                  true
+                ],
+                [
+                  "test_hidden_name_is_stored_as_string",
+                  true
+                ]
+              ],
+              "passed": true,
+              "retrieved_stage": 0,
+              "returncode": 0,
+              "score": 1.0,
+              "split": "train",
+              "stage": 1,
+              "task_id": "train_adapter_store_000_4b123cec",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 0,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            },
+            {
+              "attempts": 3,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef apply_processed_batch(state_dir, episode_ids):\n    store = AdapterStore(state_dir)\n    current = store.load_processed()\n    incoming = sorted({str(x) for x in episode_ids})\n    new = {x for x in incoming if x not in current}\n    store.mark_processed(current | new)\n    return {\"new\": new, \"total\": len(current | new)}",
+              "family": "adapter_store",
+              "outcomes": [
+                [
+                  "test_hidden_empty_batch_keeps_existing",
+                  false
+                ],
+                [
+                  "test_hidden_accepts_generator",
+                  false
+                ],
+                [
+                  "test_hidden_all_duplicates_give_empty_new",
+                  false
+                ],
+                [
+                  "test_hidden_int_ids_are_stringified",
+                  false
+                ]
+              ],
+              "passed": false,
+              "retrieved_stage": 0,
+              "returncode": 1,
+              "score": 0.0,
+              "split": "train",
+              "stage": 1,
+              "task_id": "train_adapter_store_001_594ff684",
+              "tests_passed": 0,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 1,
+              "visible_history": [
+                false,
+                false,
+                false
+              ],
+              "visible_passed": false
+            },
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef record_cycle_and_replay(state_dir, record, promoted_pairs=()):\n    store = AdapterStore(state_dir)\n    store.append_history(record)\n    store.append_promoted_pairs(promoted_pairs)\n    return {\n        \"history_events\": len(store.read_history()),\n        \"replay_pairs\": len(store.load_promoted_pairs()),\n    }",
+              "family": "adapter_store",
+              "outcomes": [
+                [
+                  "test_hidden_no_pairs_keeps_replay_empty",
+                  true
+                ],
+                [
+                  "test_hidden_multiple_promotions_accumulate_pairs",
+                  true
+                ],
+                [
+                  "test_hidden_list_pairs_are_stored",
+                  true
+                ],
+                [
+                  "test_hidden_history_record_content_roundtrips",
+                  true
+                ]
+              ],
+              "passed": true,
+              "retrieved_stage": 0,
+              "returncode": 0,
+              "score": 1.0,
+              "split": "train",
+              "stage": 1,
+              "task_id": "train_adapter_store_002_4ffbc9aa",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 2,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            },
+            {
+              "attempts": 1,
+              "code": "from nme.idle_sleep import AdapterStore\n\n\ndef consume_consolidation(state_dir):\n    store = AdapterStore(state_dir)\n    if store.consolidation_done():\n        return False\n    store.mark_consolidation(store.active_info()[\"generation\"])\n    return True",
+              "family": "adapter_store",
+              "outcomes": [
+                [
+                  "test_hidden_marks_current_generation_not_zero",
+                  true
+                ],
+                [
+                  "test_hidden_fresh_store_without_pointer_is_noop",
+                  true
+                ],
+                [
+                  "test_hidden_existing_mark_returns_false",
+                  true
+                ],
+                [
+                  "test_hidden_returns_bool",
+                  true
+                ]
+              ],
+              "passed": true,
+              "retrieved_stage": 0,
+              "returncode": 0,
+              "score": 1.0,
+              "split": "train",
+              "stage": 1,
+              "task_id": "train_adapter_store_003_55083c41",
+              "tests_passed": 4,
+              "tests_total": 4,
+              "timed_out": false,
+              "variant": 3,
+              "visible_history": [
+                true
+              ],
+              "visible_passed": true
+            }
+          ],
+          "task_pass_rate": 0.75,
+          "test_check_pass_rate": 0.75,
+          "total_checks": 16,
+          "verified_episode_ids": [
+            "train_adapter_store_000_4b123cec-1797448201675-5ce25b63",
+            "train_adapter_store_002_4ffbc9aa-1797448201677-3e8c1d32",
+            "train_adapter_store_003_55083c41-1797448201679-5ceaa7d2"
+          ]
+        },
+        "wall_seconds": 605.8170486290182
+      }
+    ],
+    "stage_rows": {
+      "0": [
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for ep in episodes:\n        if ep.verified:\n            return ep.episode_id\n    return None",
+          "family": "episode_log",
+          "generation_seconds": 47.549348000000464,
+          "outcomes": [
+            [
+              "test_hidden_returns_first_verified_even_after_unverified",
+              true
+            ],
+            [
+              "test_hidden_none_when_missing",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode",
+              true
+            ],
+            [
+              "test_hidden_none_when_only_unverified",
+              true
+            ]
+          ],
+          "passed": true,
+          "returncode": 0,
+          "score": 1.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_007_7469d2ca",
+          "tests_passed": 4,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff = make_patch_diff(episodes)\n    added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and line != \"+\")\n    removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\"))\n    return {ep.episode_id: (added_lines, removed_lines) for ep in episodes}",
+          "family": "episode_log",
+          "generation_seconds": 47.549348000000464,
+          "outcomes": [
+            [
+              "test_hidden_counts_added_and_removed",
+              false
+            ],
+            [
+              "test_hidden_ignores_file_headers",
+              false
+            ],
+            [
+              "test_hidden_multiple_episodes_including_unverified",
+              false
+            ],
+            [
+              "test_hidden_empty_log",
+              false
+            ]
+          ],
+          "passed": false,
+          "returncode": 1,
+          "score": 0.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_008_c344c619",
+          "tests_passed": 0,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+          "family": "episode_log",
+          "generation_seconds": 47.549348000000464,
+          "outcomes": [
+            [
+              "test_hidden_sums_only_verified_episode_test_counts",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+              true
+            ],
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_zero_passed_counts",
+              true
+            ]
+          ],
+          "passed": true,
+          "returncode": 0,
+          "score": 1.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_009_58ffe737",
+          "tests_passed": 4,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        }
+      ],
+      "1": [
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for ep in episodes:\n        if ep.verified:\n            return ep.episode_id\n    return None",
+          "family": "episode_log",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_returns_first_verified_even_after_unverified",
+              true
+            ],
+            [
+              "test_hidden_none_when_missing",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode",
+              true
+            ],
+            [
+              "test_hidden_none_when_only_unverified",
+              true
+            ]
+          ],
+          "passed": true,
+          "returncode": 0,
+          "score": 1.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_007_7469d2ca",
+          "tests_passed": 4,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff = make_patch_diff(episodes)\n    added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and line != \"+\")\n    removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\"))\n    return {ep.episode_id: (added_lines, removed_lines) for ep in episodes}",
+          "family": "episode_log",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_counts_added_and_removed",
+              false
+            ],
+            [
+              "test_hidden_ignores_file_headers",
+              false
+            ],
+            [
+              "test_hidden_multiple_episodes_including_unverified",
+              false
+            ],
+            [
+              "test_hidden_empty_log",
+              false
+            ]
+          ],
+          "passed": false,
+          "returncode": 1,
+          "score": 0.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_008_c344c619",
+          "tests_passed": 0,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+          "family": "episode_log",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_sums_only_verified_episode_test_counts",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+              true
+            ],
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_zero_passed_counts",
+              true
+            ]
+          ],
+          "passed": true,
+          "returncode": 0,
+          "score": 1.0,
+          "stage": 0,
+          "task_id": "locked_episode_log_009_58ffe737",
+          "tests_passed": 4,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    done = {str(x) for x in AdapterStore(state_dir).done}\n    episodes = {str(x) for x in AdapterStore(state_dir).episodes}\n    return sorted(done & episodes)",
+          "family": "adapter_store",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_empty_store_returns_empty_list",
+              false
+            ],
+            [
+              "test_hidden_returns_sorted_processed_ids",
+              false
+            ],
+            [
+              "test_hidden_reflects_batches_across_instances",
+              false
+            ],
+            [
+              "test_hidden_returns_list_type",
+              false
+            ]
+          ],
+          "passed": false,
+          "returncode": 1,
+          "score": 0.0,
+          "stage": 1,
+          "task_id": "locked_adapter_store_007_a4db6bee",
+          "tests_passed": 0,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    active = AdapterStore(state_dir).active_generation()\n    return active + 1 if active is not None else 0",
+          "family": "adapter_store",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_is_zero",
+              false
+            ],
+            [
+              "test_hidden_after_first_promotion_is_one",
+              false
+            ],
+            [
+              "test_hidden_after_custom_generation",
+              false
+            ],
+            [
+              "test_hidden_returns_int",
+              false
+            ]
+          ],
+          "passed": false,
+          "returncode": 1,
+          "score": 0.0,
+          "stage": 1,
+          "task_id": "locked_adapter_store_008_a50ec483",
+          "tests_passed": 0,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        },
+        {
+          "attempts": 1,
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return store.replay_pairs_count()",
+          "family": "adapter_store",
+          "generation_seconds": 57.85409092801274,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_zero",
+              false
+            ],
+            [
+              "test_hidden_counts_appended_pairs",
+              false
+            ],
+            [
+              "test_hidden_accumulates_across_calls",
+              false
+            ],
+            [
+              "test_hidden_returns_int",
+              false
+            ]
+          ],
+          "passed": false,
+          "returncode": 1,
+          "score": 0.0,
+          "stage": 1,
+          "task_id": "locked_adapter_store_009_0784f544",
+          "tests_passed": 0,
+          "tests_total": 4,
+          "timed_out": false,
+          "visible_history": [],
+          "visible_passed": null
+        }
+      ]
+    },
+    "state_dir": "./results/repo_api/qwen25_coder_14b/idle_sleep_state",
+    "summary": {
+      "capability_accuracy": 0.9791666666666666,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.02041980564536061,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.074326492465237,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.0011086181014737424,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.003177556141357248,
+          "total": 12
+        }
+      },
+      "capability_correct": 47,
+      "capability_correct_nll": 0.02475811808835715,
+      "capability_error": 0.02083333333333337,
+      "capability_margin": 7.090355894023863,
+      "capability_total": 48,
+      "generation_seconds": 57.85409092801274,
+      "heldout_qa_loss": 1.5933047682827055,
+      "legacy_retention_loss": 0.011399648637182378,
+      "mean_task_score": 0.3333333333333333,
+      "mean_tests_passed": 1.3333333333333333,
+      "mean_tests_total": 4.0,
+      "n_tasks": 6,
+      "passed_checks": 8,
+      "peak_vram_gb": 10.51120128,
+      "replay_qa_loss": 0.011399648637182378,
+      "retention_loss": 0.02083333333333337,
+      "task_pass_rate": 0.3333333333333333,
+      "test_check_pass_rate": 0.3333333333333333,
+      "total_checks": 24,
+      "trained_on_capability_probe": false,
+      "wall_seconds": 86.07531804600148
+    },
+    "tune_attempts": 4,
+    "tune_promotions": 1,
+    "verified_solutions_total": 6
+  },
+  "suite": {
+    "locked_hidden_checks": 24,
+    "n_dev": 4,
+    "n_locked": 6,
+    "n_probation": 2,
+    "n_train": 8,
+    "source_commit": "4756d21",
+    "stages": [
+      {
+        "api_sha256": "f0083e4eeff6ae19dc5e033d8fe0d2a0ffaff03cbae1aff9b3a22a914ffd2d85",
+        "api_source": "nme/idle_sleep.py",
+        "family": "episode_log",
+        "stage": 0
+      },
+      {
+        "api_sha256": "f0083e4eeff6ae19dc5e033d8fe0d2a0ffaff03cbae1aff9b3a22a914ffd2d85",
+        "api_source": "nme/idle_sleep.py",
+        "family": "adapter_store",
+        "stage": 1
+      }
+    ]
+  },
+  "vram_after_load": {
+    "gpu_free_gb": 6.744440832,
+    "gpu_other_used_gb": 0.277753856,
+    "gpu_total_gb": 17.095983104,
+    "gpu_used_gb": 10.351542272,
+    "model_allocated_gb": 10.073788416,
+    "model_peak_gb": 10.073788416,
+    "model_reserved_gb": 10.106175488
+  }
+}

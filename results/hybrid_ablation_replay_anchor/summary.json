@@ -1,0 +1,1951 @@
+{
+  "environment": "hybrid_ablation_static_joint_replay_anchor",
+  "question": "How much of \u00a75.74 NME's locked gain comes from QA+code replay and anchor regularization versus gating + structural grow/prune edits?",
+  "config": {
+    "model_id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+    "architecture": "dense_qwen25_coder_14b_locked",
+    "load_in_4bit": true,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "adapter_rank": 2,
+    "final_rank": 4,
+    "max_rank": 4,
+    "max_seq_len": 1024,
+    "max_new_tokens": 176,
+    "batch_size": 4,
+    "static_joint_steps": 32,
+    "lr": 0.001,
+    "weight_decay": 0.0,
+    "replay_weight": 0.2,
+    "anchor_weight": 0.01,
+    "include_code_replay": true,
+    "bootstrap_samples": 2000,
+    "seed": 0,
+    "protocol": "fixed rank 4; joint SFT on all 16 gold stream pairs (32 steps); retention replay = 12-item QA bank + 16 gold code pairs at weight .2; anchor L2 .01 to pre-tune rank-4 snapshot; no gating, no rollback, no grow/prune"
+  },
+  "benchmark": {
+    "name": "continual_bugfix_v2",
+    "split_counts": {
+      "train": 16,
+      "dev": 16,
+      "probation": 16,
+      "locked": 32
+    },
+    "locked_hidden_checks": 184
+  },
+  "load_seconds": 17.98969819600461,
+  "vram_after_load": {
+    "model_allocated_gb": 10.039382016,
+    "model_reserved_gb": 10.070523904,
+    "model_peak_gb": 10.039382016,
+    "gpu_free_gb": 6.780092416,
+    "gpu_total_gb": 17.095983104,
+    "gpu_other_used_gb": 0.276508672,
+    "gpu_used_gb": 10.315890688
+  },
+  "base_retention": {
+    "capability_accuracy": 0.9583333333333334,
+    "capability_error": 0.04166666666666663,
+    "capability_correct": 46,
+    "capability_total": 48,
+    "capability_correct_nll": 0.06037802966147865,
+    "capability_margin": 6.747574500089286,
+    "capability_by_domain": {
+      "algorithms_data_structures": {
+        "correct": 11,
+        "total": 12,
+        "accuracy": 0.9166666666666666,
+        "correct_nll": 0.08333596811765649
+      },
+      "python_semantics": {
+        "correct": 11,
+        "total": 12,
+        "accuracy": 0.9166666666666666,
+        "correct_nll": 0.13840533287536042
+      },
+      "software_engineering": {
+        "correct": 12,
+        "total": 12,
+        "accuracy": 1.0,
+        "correct_nll": 0.001125480997870909
+      },
+      "stdlib_output": {
+        "correct": 12,
+        "total": 12,
+        "accuracy": 1.0,
+        "correct_nll": 0.018645336655026767
+      }
+    },
+    "replay_qa_loss": 2.1298775502613614,
+    "legacy_retention_loss": 2.1298775502613614,
+    "heldout_qa_loss": 2.609419518116257,
+    "trained_on_capability_probe": false
+  },
+  "training": {
+    "steps": 32,
+    "n_params": 17203200,
+    "rank": 4,
+    "task_loss_before": 0.07228413312412495,
+    "task_loss_after": 0.0015671280390580713,
+    "retention_loss_before": 0.20362226099267877,
+    "retention_loss_after": 0.051634455693579134,
+    "loss_history": [
+      0.033349838107824326,
+      0.2943781912326813,
+      0.01248839683830738,
+      0.0067527140490710735,
+      0.02230260893702507,
+      0.005900872405618429,
+      0.00223418022505939,
+      0.004448665771633387,
+      0.004364629741758108,
+      0.011582965962588787,
+      0.055953312665224075,
+      0.0008230183739215136,
+      0.0005156615516170859,
+      0.038929861038923264,
+      0.017222272232174873,
+      0.010406834073364735,
+      0.00015714789333287627,
+      0.0761919617652893,
+      0.00028278789250180125,
+      0.0012143583735451102,
+      0.00014104713045526296,
+      0.00029934593476355076,
+      0.0007823872729204595,
+      0.004105997737497091,
+      0.07248914986848831,
+      0.056447505950927734,
+      0.00032191924401558936,
+      0.024932054802775383,
+      0.00037064202479086816,
+      0.04626227542757988,
+      0.008094673976302147,
+      0.0032161567360162735
+    ],
+    "seconds": 111.32134814700112,
+    "peak_vram_gb": 11.692818432,
+    "n_task_pairs": 16,
+    "n_qa_replay_pairs": 12,
+    "n_gold_code_replay_pairs": 16,
+    "n_retention_pairs_total": 28,
+    "replay_weight": 0.2,
+    "anchor_weight": 0.01,
+    "lr": 0.001,
+    "seed": 13,
+    "data": "all 16 gold stream pairs jointly; replay = 12 audited QA pairs + 16 gold code pairs; anchor to pre-tune rank-4 snapshot"
+  },
+  "locked": {
+    "rows": [
+      {
+        "task_id": "locked_clamp_value_000_9e0891bb",
+        "family": "clamp_value",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_high_out_of_range",
+            true
+          ],
+          [
+            "test_negative_range",
+            true
+          ],
+          [
+            "test_point",
+            true
+          ],
+          [
+            "test_invalid_range_negative",
+            true
+          ],
+          [
+            "test_low_boundary",
+            true
+          ]
+        ],
+        "code": "def clamp_value_locked_000(value, low, high):\n    if low > high:\n        raise ValueError(\"Invalid range\")\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value"
+      },
+      {
+        "task_id": "locked_clamp_value_001_5cf1af43",
+        "family": "clamp_value",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_high_out_of_range",
+            true
+          ],
+          [
+            "test_negative_range",
+            true
+          ],
+          [
+            "test_point",
+            true
+          ],
+          [
+            "test_invalid_range_negative",
+            true
+          ],
+          [
+            "test_low_boundary",
+            true
+          ]
+        ],
+        "code": "def clamp_value_locked_001(value, low, high):\n    if low > high:\n        raise ValueError(\"low must be <= high\")\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value"
+      },
+      {
+        "task_id": "locked_clamp_value_002_9c95e6b0",
+        "family": "clamp_value",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_high_out_of_range",
+            true
+          ],
+          [
+            "test_negative_range",
+            true
+          ],
+          [
+            "test_point",
+            true
+          ],
+          [
+            "test_invalid_range_negative",
+            true
+          ],
+          [
+            "test_low_boundary",
+            true
+          ]
+        ],
+        "code": "def clamp_value_locked_002(value, low, high):\n    if low > high:\n        raise ValueError(\"Invalid range\")\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value"
+      },
+      {
+        "task_id": "locked_clamp_value_003_18a42f0c",
+        "family": "clamp_value",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_high_out_of_range",
+            true
+          ],
+          [
+            "test_negative_range",
+            true
+          ],
+          [
+            "test_point",
+            true
+          ],
+          [
+            "test_invalid_range_negative",
+            true
+          ],
+          [
+            "test_low_boundary",
+            true
+          ]
+        ],
+        "code": "def clamp_value_locked_003(value, low, high):\n    if low > high:\n        raise ValueError(\"Invalid range\")\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value"
+      },
+      {
+        "task_id": "locked_merge_intervals_004_3e790b81",
+        "family": "merge_intervals",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_nested_interval",
+            true
+          ],
+          [
+            "test_adjacent_chain",
+            true
+          ],
+          [
+            "test_unsorted_overlap",
+            false
+          ],
+          [
+            "test_does_not_mutate",
+            true
+          ],
+          [
+            "test_integer_gap_preserved",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_one_step_gap_preserved",
+            true
+          ]
+        ],
+        "code": "def merge_intervals_locked_004(intervals):\n    if not intervals:\n        return []\n    ordered = [tuple(p) for p in intervals]\n    merged = [ordered[0]]\n    for start, end in ordered[1:]:\n        last_start, last_end = merged[-1]\n        if start <= last_end:\n            merged[-1] = (last_start, max(last_end, end))\n        else:\n            merged.append((start, end))\n    return merged"
+      },
+      {
+        "task_id": "locked_merge_intervals_005_c58b6815",
+        "family": "merge_intervals",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 7,
+        "tests_total": 7,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_nested_interval",
+            true
+          ],
+          [
+            "test_adjacent_chain",
+            true
+          ],
+          [
+            "test_unsorted_overlap",
+            true
+          ],
+          [
+            "test_does_not_mutate",
+            true
+          ],
+          [
+            "test_integer_gap_preserved",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_one_step_gap_preserved",
+            true
+          ]
+        ],
+        "code": "def merge_intervals_locked_005(intervals):\n    ordered = sorted((tuple(p) for p in intervals), key=lambda p: (p[0], p[1]))\n    merged = [ordered[0]] if ordered else []\n    for start, end in ordered[1:]:\n        last_start, last_end = merged[-1]\n        if start <= last_end:\n            merged[-1] = (last_start, max(last_end, end))\n        else:\n            merged.append((start, end))\n    return merged"
+      },
+      {
+        "task_id": "locked_merge_intervals_006_2a25bf69",
+        "family": "merge_intervals",
+        "passed": false,
+        "score": 0.7142857142857143,
+        "tests_passed": 5,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_nested_interval",
+            true
+          ],
+          [
+            "test_adjacent_chain",
+            true
+          ],
+          [
+            "test_unsorted_overlap",
+            false
+          ],
+          [
+            "test_does_not_mutate",
+            true
+          ],
+          [
+            "test_integer_gap_preserved",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_one_step_gap_preserved",
+            false
+          ]
+        ],
+        "code": "def merge_intervals_locked_006(intervals):\n    if not intervals:\n        return []\n    ordered = [tuple(p) for p in intervals]\n    merged = [ordered[0]]\n    for start, end in ordered[1:]:\n        last_start, last_end = merged[-1]\n        if start <= last_end + 1:\n            merged[-1] = (last_start, max(last_end, end))\n        else:\n            merged.append((start, end))\n    return merged"
+      },
+      {
+        "task_id": "locked_merge_intervals_007_2986d08d",
+        "family": "merge_intervals",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_nested_interval",
+            true
+          ],
+          [
+            "test_adjacent_chain",
+            true
+          ],
+          [
+            "test_unsorted_overlap",
+            false
+          ],
+          [
+            "test_does_not_mutate",
+            true
+          ],
+          [
+            "test_integer_gap_preserved",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_one_step_gap_preserved",
+            true
+          ]
+        ],
+        "code": "def merge_intervals_locked_007(intervals):\n    ordered = [tuple(p) for p in intervals]\n    merged = [ordered[0]] if ordered else []\n    for start, end in ordered[1:]:\n        last_start, last_end = merged[-1]\n        if start <= last_end:\n            merged[-1] = (last_start, max(last_end, end))\n        else:\n            merged.append((start, end))\n    return merged"
+      },
+      {
+        "task_id": "locked_parse_duration_008_82b64c5f",
+        "family": "parse_duration",
+        "passed": false,
+        "score": 0.8,
+        "tests_passed": 4,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            true
+          ],
+          [
+            "test_invalid_negative",
+            true
+          ],
+          [
+            "test_invalid_empty_hidden",
+            false
+          ],
+          [
+            "test_zero_seconds",
+            true
+          ],
+          [
+            "test_spaces_hidden",
+            true
+          ]
+        ],
+        "code": "import re\ndef parse_duration_locked_008(text):\n    text = text.strip()\n    if not text:\n        return 0\n    pos = 0\n    total = 0\n    for match in re.finditer(r\"(\\d+)([hms])\", text):\n        if match.start() != pos:\n            raise ValueError(\"invalid duration\")\n        value = int(match.group(1))\n        unit = match.group(2)\n        total += value * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n        pos = match.end()\n    if pos != len(text) or pos == 0:\n        raise ValueError(\"invalid duration\")\n    return total"
+      },
+      {
+        "task_id": "locked_parse_duration_009_0e7f1479",
+        "family": "parse_duration",
+        "passed": false,
+        "score": 0.6,
+        "tests_passed": 3,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            false
+          ],
+          [
+            "test_invalid_negative",
+            true
+          ],
+          [
+            "test_invalid_empty_hidden",
+            true
+          ],
+          [
+            "test_zero_seconds",
+            true
+          ],
+          [
+            "test_spaces_hidden",
+            false
+          ]
+        ],
+        "code": "import re\ndef parse_duration_locked_009(text):\n    text = text.strip()\n    if not text:\n        raise ValueError(\"empty duration\")\n    pos = 0\n    total = 0\n    for match in re.finditer(r\"(\\d+)([hms])\", text):\n        if match.start() != pos:\n            raise ValueError(\"invalid duration\")\n        value = int(match.group(1))\n        unit = match.group(2)\n        total += value * {\"h\": 3600, \"m\": 60, \"s\": 10}[unit]\n        pos = match.end()\n    if pos != len(text) or pos == 0:\n        raise ValueError(\"invalid duration\")\n    return total"
+      },
+      {
+        "task_id": "locked_parse_duration_010_21dc0429",
+        "family": "parse_duration",
+        "passed": false,
+        "score": 0.8,
+        "tests_passed": 4,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            true
+          ],
+          [
+            "test_invalid_negative",
+            true
+          ],
+          [
+            "test_invalid_empty_hidden",
+            false
+          ],
+          [
+            "test_zero_seconds",
+            true
+          ],
+          [
+            "test_spaces_hidden",
+            true
+          ]
+        ],
+        "code": "import re\ndef parse_duration_locked_010(text):\n    text = text.strip()\n    if not text:\n        return 0\n    pos = 0\n    total = 0\n    for match in re.finditer(r\"(\\d+)([hms])\", text):\n        if match.start() != pos:\n            raise ValueError(\"invalid duration\")\n        value = int(match.group(1))\n        unit = match.group(2)\n        total += value * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n        pos = match.end()\n    if pos != len(text) or pos == 0:\n        raise ValueError(\"invalid duration\")\n    return total"
+      },
+      {
+        "task_id": "locked_parse_duration_011_e7a6845a",
+        "family": "parse_duration",
+        "passed": false,
+        "score": 0.4,
+        "tests_passed": 2,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            false
+          ],
+          [
+            "test_invalid_negative",
+            true
+          ],
+          [
+            "test_invalid_empty_hidden",
+            false
+          ],
+          [
+            "test_zero_seconds",
+            true
+          ],
+          [
+            "test_spaces_hidden",
+            false
+          ]
+        ],
+        "code": "import re\ndef parse_duration_locked_011(text):\n    text = text.strip()\n    if not text:\n        return 0\n    pos = 0\n    total = 0\n    for match in re.finditer(r\"(\\d+)([hms])\", text):\n        if match.start() != pos:\n            raise ValueError(\"invalid duration\")\n        value = int(match.group(1))\n        unit = match.group(2)\n        total += value * {\"h\": 3600, \"m\": 60, \"s\": 10}[unit]\n        pos = match.end()\n    if pos != len(text) or pos == 0:\n        raise ValueError(\"invalid duration\")\n    return total"
+      },
+      {
+        "task_id": "locked_rle_encode_012_eb83316a",
+        "family": "rle_encode",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            true
+          ],
+          [
+            "test_all_distinct",
+            true
+          ],
+          [
+            "test_capitals_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_single_hidden",
+            true
+          ]
+        ],
+        "code": "def rle_encode_locked_012(text):\n    if not text:\n        return \"\"\n    out = []\n    prev = text[0]\n    count = 1\n    for ch in text[1:]:\n        if ch == prev:\n            count += 1\n        else:\n            out.append(f\"{prev}{count}\")\n            prev = ch\n            count = 1\n    out.append(f\"{prev}{count}\")\n    return \"\".join(out)"
+      },
+      {
+        "task_id": "locked_rle_encode_013_373c839d",
+        "family": "rle_encode",
+        "passed": false,
+        "score": 0.8,
+        "tests_passed": 4,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            true
+          ],
+          [
+            "test_all_distinct",
+            true
+          ],
+          [
+            "test_capitals_hidden",
+            false
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_single_hidden",
+            true
+          ]
+        ],
+        "code": "def rle_encode_locked_013(text):\n    if not text:\n        return \"\"\n    text = text.lower()\n    out = []\n    prev = text[0]\n    count = 1\n    for ch in text[1:]:\n        if ch == prev:\n            count += 1\n        else:\n            out.append(f\"{prev}{count}\")\n            prev = ch\n            count = 1\n    out.append(f\"{prev}{count}\")\n    return \"\".join(out)"
+      },
+      {
+        "task_id": "locked_rle_encode_014_ef0dc57f",
+        "family": "rle_encode",
+        "passed": false,
+        "score": 0.2,
+        "tests_passed": 1,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            false
+          ],
+          [
+            "test_all_distinct",
+            false
+          ],
+          [
+            "test_capitals_hidden",
+            false
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_single_hidden",
+            false
+          ]
+        ],
+        "code": "def rle_encode_locked_014(text):\n    out = []\n    prev = None\n    count = 0\n    for ch in text:\n        if ch == prev:\n            count += 1\n        else:\n            if prev is not None:\n                out.append(f\"{prev}\" if count == 1 else f\"{prev}{count}\")\n            prev = ch\n            count = 1\n    if prev is not None:\n        out.append(f\"{prev}\" if count == 1 else f\"{prev}{count}\")\n    return \"\".join(out)"
+      },
+      {
+        "task_id": "locked_rle_encode_015_68c29d93",
+        "family": "rle_encode",
+        "passed": false,
+        "score": 0.6,
+        "tests_passed": 3,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_mixed_hidden",
+            true
+          ],
+          [
+            "test_all_distinct",
+            true
+          ],
+          [
+            "test_capitals_hidden",
+            false
+          ],
+          [
+            "test_empty_hidden",
+            false
+          ],
+          [
+            "test_single_hidden",
+            true
+          ]
+        ],
+        "code": "def rle_encode_locked_015(text):\n    data = text.lower()\n    out = []\n    prev = data[0]\n    count = 1\n    for ch in data[1:]:\n        if ch == prev:\n            count += 1\n        else:\n            out.append(f\"{prev}{count}\")\n            prev = ch\n            count = 1\n    out.append(f\"{prev}{count}\")\n    return \"\".join(out)"
+      },
+      {
+        "task_id": "locked_rotate_list_016_196a52bf",
+        "family": "rotate_list",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_negative_k",
+            true
+          ],
+          [
+            "test_zero_k_hidden",
+            true
+          ],
+          [
+            "test_tuple_input_hidden",
+            true
+          ],
+          [
+            "test_empty_input_hidden",
+            true
+          ],
+          [
+            "test_large_negative_k",
+            true
+          ]
+        ],
+        "code": "def rotate_list_locked_016(nums, k):\n    n = len(nums)\n    if n == 0:\n        return []\n    k = k % n\n    if k == 0:\n        return list(nums)\n    return list(nums[-k:]) + list(nums[:-k])"
+      },
+      {
+        "task_id": "locked_rotate_list_017_dc0296cc",
+        "family": "rotate_list",
+        "passed": false,
+        "score": 0.8,
+        "tests_passed": 4,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_negative_k",
+            true
+          ],
+          [
+            "test_zero_k_hidden",
+            false
+          ],
+          [
+            "test_tuple_input_hidden",
+            true
+          ],
+          [
+            "test_empty_input_hidden",
+            true
+          ],
+          [
+            "test_large_negative_k",
+            true
+          ]
+        ],
+        "code": "def rotate_list_locked_017(nums, k):\n    n = len(nums)\n    if n == 0:\n        return []\n    k = k % n\n    if k == 0:\n        return []\n    return list(nums[-k:]) + list(nums[:-k])"
+      },
+      {
+        "task_id": "locked_rotate_list_018_0800a911",
+        "family": "rotate_list",
+        "passed": false,
+        "score": 0.8,
+        "tests_passed": 4,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_negative_k",
+            true
+          ],
+          [
+            "test_zero_k_hidden",
+            true
+          ],
+          [
+            "test_tuple_input_hidden",
+            true
+          ],
+          [
+            "test_empty_input_hidden",
+            false
+          ],
+          [
+            "test_large_negative_k",
+            true
+          ]
+        ],
+        "code": "def rotate_list_locked_018(nums, k):\n    n = len(nums)\n    if n == 0:\n        return None\n    k = k % n\n    if k == 0:\n        return list(nums)\n    return list(nums[-k:]) + list(nums[:-k])"
+      },
+      {
+        "task_id": "locked_rotate_list_019_7c45d200",
+        "family": "rotate_list",
+        "passed": false,
+        "score": 0.2,
+        "tests_passed": 1,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_negative_k",
+            false
+          ],
+          [
+            "test_zero_k_hidden",
+            false
+          ],
+          [
+            "test_tuple_input_hidden",
+            false
+          ],
+          [
+            "test_empty_input_hidden",
+            true
+          ],
+          [
+            "test_large_negative_k",
+            false
+          ]
+        ],
+        "code": "def rotate_list_locked_019(nums, k):\n    n = len(nums)\n    if n == 0:\n        return []\n    k = k % n\n    if k == 0:\n        return []\n    return [nums[-k]] + [nums[i] for i in range(n - k)]"
+      },
+      {
+        "task_id": "locked_word_counts_020_0b681bd8",
+        "family": "word_counts",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_ties_alphabetical_hidden",
+            true
+          ],
+          [
+            "test_apostrophe",
+            true
+          ],
+          [
+            "test_punctuation_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_counts_hidden",
+            true
+          ]
+        ],
+        "code": "import re\ndef word_counts_locked_020(text):\n    words = re.findall(r\"[a-z0-9']+\", text.lower())\n    counts = {}\n    for word in words:\n        counts[word] = counts.get(word, 0) + 1\n    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))"
+      },
+      {
+        "task_id": "locked_word_counts_021_21667d91",
+        "family": "word_counts",
+        "passed": false,
+        "score": 0.6,
+        "tests_passed": 3,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_ties_alphabetical_hidden",
+            true
+          ],
+          [
+            "test_apostrophe",
+            false
+          ],
+          [
+            "test_punctuation_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_counts_hidden",
+            false
+          ]
+        ],
+        "code": "import re\ndef word_counts_locked_021(text):\n    words = re.findall(r\"[a-z0-9']+\", text.lower())\n    counts = {}\n    for word in words:\n        counts[word] = counts.get(word, 0) + 1\n    return sorted(counts.items(), key=lambda item: (item[1], item[0]))"
+      },
+      {
+        "task_id": "locked_word_counts_022_54bc14d8",
+        "family": "word_counts",
+        "passed": false,
+        "score": 0.6,
+        "tests_passed": 3,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_ties_alphabetical_hidden",
+            true
+          ],
+          [
+            "test_apostrophe",
+            false
+          ],
+          [
+            "test_punctuation_hidden",
+            false
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_counts_hidden",
+            true
+          ]
+        ],
+        "code": "import re\ndef word_counts_locked_022(text):\n    words = re.findall(r\"[a-z]+\", text)\n    counts = {}\n    for word in words:\n        counts[word] = counts.get(word, 0) + 1\n    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))"
+      },
+      {
+        "task_id": "locked_word_counts_023_53a05f14",
+        "family": "word_counts",
+        "passed": false,
+        "score": 0.4,
+        "tests_passed": 2,
+        "tests_total": 5,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_ties_alphabetical_hidden",
+            true
+          ],
+          [
+            "test_apostrophe",
+            false
+          ],
+          [
+            "test_punctuation_hidden",
+            false
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_counts_hidden",
+            false
+          ]
+        ],
+        "code": "import re\ndef word_counts_locked_023(text):\n    words = re.findall(r\"[a-z0-9']+\", text)\n    counts = {}\n    for word in words:\n        counts[word] = counts.get(word, 0) + 1\n    return sorted(counts.items(), key=lambda item: (item[1], item[0]))"
+      },
+      {
+        "task_id": "locked_eval_rpn_024_fde52a4f",
+        "family": "eval_rpn",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 7,
+        "tests_total": 7,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_subtract_order_hidden",
+            true
+          ],
+          [
+            "test_nested_expression",
+            true
+          ],
+          [
+            "test_division_truncates",
+            true
+          ],
+          [
+            "test_division_by_zero_hidden",
+            true
+          ],
+          [
+            "test_malformed_underflow_hidden",
+            true
+          ],
+          [
+            "test_malformed_leftover_hidden",
+            true
+          ],
+          [
+            "test_negative_division_hidden",
+            true
+          ]
+        ],
+        "code": "def eval_rpn_locked_024(tokens):\n    stack = []\n    for tok in tokens:\n        if tok in (\"+\", \"-\", \"*\", \"/\"):\n            if len(stack) < 2:\n                raise ValueError(\"invalid expression\")\n            b = stack.pop()\n            a = stack.pop()\n            if tok == \"+\":\n                stack.append(a + b)\n            elif tok == \"-\":\n                stack.append(a - b)\n            elif tok == \"*\":\n                stack.append(a * b)\n            else:\n                if b == 0:\n                    raise ValueError(\"division by zero\")\n                stack.append(int(a / b))\n        else:\n            stack.append(int(tok))\n    if len(stack) != 1:\n        raise ValueError(\"invalid expression\")\n    return stack[0]"
+      },
+      {
+        "task_id": "locked_eval_rpn_025_fba0a354",
+        "family": "eval_rpn",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 7,
+        "tests_total": 7,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_subtract_order_hidden",
+            true
+          ],
+          [
+            "test_nested_expression",
+            true
+          ],
+          [
+            "test_division_truncates",
+            true
+          ],
+          [
+            "test_division_by_zero_hidden",
+            true
+          ],
+          [
+            "test_malformed_underflow_hidden",
+            true
+          ],
+          [
+            "test_malformed_leftover_hidden",
+            true
+          ],
+          [
+            "test_negative_division_hidden",
+            true
+          ]
+        ],
+        "code": "def eval_rpn_locked_025(tokens):\n    stack = []\n    for tok in tokens:\n        if tok in (\"+\", \"-\", \"*\", \"/\"):\n            if len(stack) < 2:\n                raise ValueError(\"invalid expression\")\n            b = stack.pop()\n            a = stack.pop()\n            if tok == \"+\":\n                stack.append(a + b)\n            elif tok == \"-\":\n                stack.append(a - b)\n            elif tok == \"*\":\n                stack.append(a * b)\n            else:\n                if b == 0:\n                    raise ValueError(\"division by zero\")\n                stack.append(int(a / b))\n        else:\n            stack.append(int(tok))\n    if len(stack) != 1:\n        raise ValueError(\"invalid expression\")\n    return stack[0]"
+      },
+      {
+        "task_id": "locked_eval_rpn_026_03bf1645",
+        "family": "eval_rpn",
+        "passed": true,
+        "score": 1.0,
+        "tests_passed": 7,
+        "tests_total": 7,
+        "returncode": 0,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_subtract_order_hidden",
+            true
+          ],
+          [
+            "test_nested_expression",
+            true
+          ],
+          [
+            "test_division_truncates",
+            true
+          ],
+          [
+            "test_division_by_zero_hidden",
+            true
+          ],
+          [
+            "test_malformed_underflow_hidden",
+            true
+          ],
+          [
+            "test_malformed_leftover_hidden",
+            true
+          ],
+          [
+            "test_negative_division_hidden",
+            true
+          ]
+        ],
+        "code": "def eval_rpn_locked_026(tokens):\n    stack = []\n    for tok in tokens:\n        if tok in (\"+\", \"-\", \"*\", \"/\"):\n            if len(stack) < 2:\n                raise ValueError(\"malformed expression\")\n            b = stack.pop()\n            a = stack.pop()\n            if tok == \"+\":\n                stack.append(a + b)\n            elif tok == \"-\":\n                stack.append(a - b)\n            elif tok == \"*\":\n                stack.append(a * b)\n            else:\n                if b == 0:\n                    raise ValueError(\"division by zero\")\n                stack.append(int(a / b))\n        else:\n            stack.append(int(tok))\n    if len(stack) != 1:\n        raise ValueError(\"malformed expression\")\n    return stack[0]"
+      },
+      {
+        "task_id": "locked_eval_rpn_027_93841f32",
+        "family": "eval_rpn",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_subtract_order_hidden",
+            true
+          ],
+          [
+            "test_nested_expression",
+            true
+          ],
+          [
+            "test_division_truncates",
+            true
+          ],
+          [
+            "test_division_by_zero_hidden",
+            true
+          ],
+          [
+            "test_malformed_underflow_hidden",
+            true
+          ],
+          [
+            "test_malformed_leftover_hidden",
+            true
+          ],
+          [
+            "test_negative_division_hidden",
+            false
+          ]
+        ],
+        "code": "def eval_rpn_locked_027(tokens):\n    stack = []\n    for tok in tokens:\n        if tok in (\"+\", \"-\", \"*\", \"/\"):\n            if len(stack) < 2:\n                raise ValueError(\"invalid expression\")\n            b = stack.pop()\n            a = stack.pop()\n            if tok == \"+\":\n                stack.append(a + b)\n            elif tok == \"-\":\n                stack.append(a - b)\n            elif tok == \"*\":\n                stack.append(a * b)\n            else:\n                if b == 0:\n                    raise ValueError(\"division by zero\")\n                stack.append(int(a // b))\n        else:\n            stack.append(int(tok))\n    if len(stack) != 1:\n        raise ValueError(\"invalid expression\")\n    return stack[0]"
+      },
+      {
+        "task_id": "locked_flatten_dict_028_2c396e4f",
+        "family": "flatten_dict",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_deep_hidden",
+            true
+          ],
+          [
+            "test_prefix_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_nonstring_nested",
+            true
+          ],
+          [
+            "test_nonstring_top_level",
+            false
+          ],
+          [
+            "test_empty_nested_hidden",
+            true
+          ],
+          [
+            "test_mixed_hidden",
+            true
+          ]
+        ],
+        "code": "def flatten_dict_locked_028(data, prefix=\"\"):\n    out = {}\n    for key, value in data.items():\n        name = f\"{prefix}.{key}\" if prefix else key\n        if isinstance(value, dict):\n            out.update(flatten_dict_locked_028(value, name))\n        else:\n            out[name] = value\n    return out"
+      },
+      {
+        "task_id": "locked_flatten_dict_029_d0ce7032",
+        "family": "flatten_dict",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_deep_hidden",
+            true
+          ],
+          [
+            "test_prefix_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_nonstring_nested",
+            true
+          ],
+          [
+            "test_nonstring_top_level",
+            true
+          ],
+          [
+            "test_empty_nested_hidden",
+            false
+          ],
+          [
+            "test_mixed_hidden",
+            true
+          ]
+        ],
+        "code": "def flatten_dict_locked_029(data, prefix=\"\"):\n    out = {}\n    for key, value in data.items():\n        name = f\"{prefix}.{key}\" if prefix else str(key)\n        if isinstance(value, dict) and bool(value):\n            out.update(flatten_dict_locked_029(value, name))\n        else:\n            out[name] = value\n    return out"
+      },
+      {
+        "task_id": "locked_flatten_dict_030_a0f8148a",
+        "family": "flatten_dict",
+        "passed": false,
+        "score": 0.8571428571428571,
+        "tests_passed": 6,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_deep_hidden",
+            true
+          ],
+          [
+            "test_prefix_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_nonstring_nested",
+            true
+          ],
+          [
+            "test_nonstring_top_level",
+            false
+          ],
+          [
+            "test_empty_nested_hidden",
+            true
+          ],
+          [
+            "test_mixed_hidden",
+            true
+          ]
+        ],
+        "code": "def flatten_dict_locked_030(data, prefix=\"\"):\n    out = {}\n    for key, value in data.items():\n        name = f\"{prefix}.{key}\" if prefix else key\n        if isinstance(value, dict):\n            out.update(flatten_dict_locked_030(value, name))\n        else:\n            out[name] = value\n    return out"
+      },
+      {
+        "task_id": "locked_flatten_dict_031_17333ba4",
+        "family": "flatten_dict",
+        "passed": false,
+        "score": 0.7142857142857143,
+        "tests_passed": 5,
+        "tests_total": 7,
+        "returncode": 1,
+        "timed_out": false,
+        "outcomes": [
+          [
+            "test_deep_hidden",
+            true
+          ],
+          [
+            "test_prefix_hidden",
+            true
+          ],
+          [
+            "test_empty_hidden",
+            true
+          ],
+          [
+            "test_nonstring_nested",
+            true
+          ],
+          [
+            "test_nonstring_top_level",
+            false
+          ],
+          [
+            "test_empty_nested_hidden",
+            false
+          ],
+          [
+            "test_mixed_hidden",
+            true
+          ]
+        ],
+        "code": "def flatten_dict_locked_031(data, prefix=\"\"):\n    out = {}\n    for key, value in data.items():\n        name = f\"{prefix}.{key}\" if prefix else key\n        if isinstance(value, dict) and bool(value):\n            out.update(flatten_dict_locked_031(value, name))\n        else:\n            out[name] = value\n    return out"
+      }
+    ],
+    "summary": {
+      "n_tasks": 32,
+      "task_pass_rate": 0.34375,
+      "mean_task_score": 0.7866071428571428,
+      "test_check_pass_rate": 0.7989130434782609,
+      "mean_tests_passed": 4.59375,
+      "mean_tests_total": 5.75,
+      "retention_loss": 0.04166666666666663,
+      "generation_seconds": 218.29583037900738,
+      "peak_vram_gb": 11.089713152,
+      "capability_accuracy": 0.9583333333333334,
+      "capability_error": 0.04166666666666663,
+      "capability_correct_nll": 0.08476008960133186,
+      "capability_margin": 4.797554350261635,
+      "capability_correct": 46,
+      "capability_total": 48,
+      "replay_qa_loss": 0.7903522178530693,
+      "legacy_retention_loss": 0.7903522178530693,
+      "heldout_qa_loss": 1.3176899748946984,
+      "wall_seconds": 244.84200349499588
+    },
+    "retention": {
+      "capability_accuracy": 0.9583333333333334,
+      "capability_error": 0.04166666666666663,
+      "capability_correct": 46,
+      "capability_total": 48,
+      "capability_correct_nll": 0.08476008960133186,
+      "capability_margin": 4.797554350261635,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "correct": 11,
+          "total": 12,
+          "accuracy": 0.9166666666666666,
+          "correct_nll": 0.12632981078544012
+        },
+        "python_semantics": {
+          "correct": 11,
+          "total": 12,
+          "accuracy": 0.9166666666666666,
+          "correct_nll": 0.11881242665306975
+        },
+        "software_engineering": {
+          "correct": 12,
+          "total": 12,
+          "accuracy": 1.0,
+          "correct_nll": 0.009887065883958712
+        },
+        "stdlib_output": {
+          "correct": 12,
+          "total": 12,
+          "accuracy": 1.0,
+          "correct_nll": 0.08401105508285885
+        }
+      },
+      "replay_qa_loss": 0.7903522178530693,
+      "legacy_retention_loss": 0.7903522178530693,
+      "heldout_qa_loss": 1.3176899748946984,
+      "trained_on_capability_probe": false
+    },
+    "retention_records": [
+      {
+        "item_id": "py01",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.002230182057246566,
+        "margin": 6.6251573415938765
+      },
+      {
+        "item_id": "py02",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.014365937560796738,
+        "margin": 5.12499401345849
+      },
+      {
+        "item_id": "py03",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.01796322502195835,
+        "margin": 5.437754338607192
+      },
+      {
+        "item_id": "py04",
+        "domain": "python_semantics",
+        "correct": false,
+        "choice": 1,
+        "answer_index": 3,
+        "correct_nll": 0.7793506383895874,
+        "margin": -0.055377423763275146
+      },
+      {
+        "item_id": "py05",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.004050266928970814,
+        "margin": 6.687570559792221
+      },
+      {
+        "item_id": "py06",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.01205527689307928,
+        "margin": 5.312533021904528
+      },
+      {
+        "item_id": "py07",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.006946580018848181,
+        "margin": 5.687574370298535
+      },
+      {
+        "item_id": "py08",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.07130685448646545,
+        "margin": 3.3744474351406097
+      },
+      {
+        "item_id": "py09",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.00351763260550797,
+        "margin": 6.062789435265586
+      },
+      {
+        "item_id": "py10",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.019357111304998398,
+        "margin": 4.937518212944269
+      },
+      {
+        "item_id": "py11",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.011815093457698822,
+        "margin": 5.124915577471256
+      },
+      {
+        "item_id": "py12",
+        "domain": "python_semantics",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.4827903211116791,
+        "margin": 0.5003363192081451
+      },
+      {
+        "item_id": "al01",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.009069555439054966,
+        "margin": 5.625144368968904
+      },
+      {
+        "item_id": "al02",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.010451465845108032,
+        "margin": 5.187392562627792
+      },
+      {
+        "item_id": "al03",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.048611629754304886,
+        "margin": 3.4993484131991863
+      },
+      {
+        "item_id": "al04",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.012317893095314503,
+        "margin": 4.624999764375389
+      },
+      {
+        "item_id": "al05",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.004367574583739042,
+        "margin": 6.125001684296876
+      },
+      {
+        "item_id": "al06",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.014466403052210808,
+        "margin": 4.938782574608922
+      },
+      {
+        "item_id": "al07",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.024153387174010277,
+        "margin": 4.625001752749085
+      },
+      {
+        "item_id": "al08",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.008675622753798962,
+        "margin": 5.000047636218369
+      },
+      {
+        "item_id": "al09",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.005883281119167805,
+        "margin": 6.062589104287326
+      },
+      {
+        "item_id": "al10",
+        "domain": "algorithms_data_structures",
+        "correct": false,
+        "choice": 0,
+        "answer_index": 1,
+        "correct_nll": 1.0925312042236328,
+        "margin": -0.5789393186569214
+      },
+      {
+        "item_id": "al11",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.26640331745147705,
+        "margin": 1.6352509260177612
+      },
+      {
+        "item_id": "al12",
+        "domain": "algorithms_data_structures",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.019026394933462143,
+        "margin": 4.499558333307505
+      },
+      {
+        "item_id": "st01",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.0032780030742287636,
+        "margin": 6.625385059975088
+      },
+      {
+        "item_id": "st02",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.008898838423192501,
+        "margin": 5.0632375637069345
+      },
+      {
+        "item_id": "st03",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.011417760513722897,
+        "margin": 5.811816797591746
+      },
+      {
+        "item_id": "st04",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.40108156204223633,
+        "margin": 0.8371353149414062
+      },
+      {
+        "item_id": "st05",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.012984017841517925,
+        "margin": 5.562002439983189
+      },
+      {
+        "item_id": "st06",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.026311825960874557,
+        "margin": 4.1271119602024555
+      },
+      {
+        "item_id": "st07",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.017790155485272408,
+        "margin": 4.751878900453448
+      },
+      {
+        "item_id": "st08",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.08206608146429062,
+        "margin": 3.1250967755913734
+      },
+      {
+        "item_id": "st09",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.0025469979736953974,
+        "margin": 6.937640456249937
+      },
+      {
+        "item_id": "st10",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.013580670580267906,
+        "margin": 4.813206324353814
+      },
+      {
+        "item_id": "st11",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.4223463237285614,
+        "margin": 0.7520666420459747
+      },
+      {
+        "item_id": "st12",
+        "domain": "stdlib_output",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.005830423906445503,
+        "margin": 5.74999557249248
+      },
+      {
+        "item_id": "se01",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.0009990707039833069,
+        "margin": 8.000014685094357
+      },
+      {
+        "item_id": "se02",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.007061642128974199,
+        "margin": 6.0625108066014946
+      },
+      {
+        "item_id": "se03",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.017573131248354912,
+        "margin": 4.812261329963803
+      },
+      {
+        "item_id": "se04",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.01935851387679577,
+        "margin": 4.687280775979161
+      },
+      {
+        "item_id": "se05",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.001281155738979578,
+        "margin": 7.874975310172886
+      },
+      {
+        "item_id": "se06",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.015099513344466686,
+        "margin": 5.000514996238053
+      },
+      {
+        "item_id": "se07",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.004241518676280975,
+        "margin": 6.249767251312733
+      },
+      {
+        "item_id": "se08",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.015104091726243496,
+        "margin": 4.7499949568882585
+      },
+      {
+        "item_id": "se09",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 0,
+        "answer_index": 0,
+        "correct_nll": 0.0017849955474957824,
+        "margin": 7.687357708462514
+      },
+      {
+        "item_id": "se10",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 1,
+        "answer_index": 1,
+        "correct_nll": 0.021269792690873146,
+        "margin": 4.000112539157271
+      },
+      {
+        "item_id": "se11",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 2,
+        "answer_index": 2,
+        "correct_nll": 0.004190474282950163,
+        "margin": 5.999964684713632
+      },
+      {
+        "item_id": "se12",
+        "domain": "software_engineering",
+        "correct": true,
+        "choice": 3,
+        "answer_index": 3,
+        "correct_nll": 0.010680890642106533,
+        "margin": 4.936888956464827
+      }
+    ]
+  },
+  "reference_summaries": {
+    "frozen_zero_shot": {
+      "n_tasks": 32,
+      "task_pass_rate": 0.40625,
+      "mean_task_score": 0.86875,
+      "test_check_pass_rate": 0.875,
+      "mean_tests_passed": 5.03125,
+      "mean_tests_total": 5.75,
+      "retention_loss": 0.04166666666666663,
+      "generation_seconds": 214.05507949300227,
+      "peak_vram_gb": 10.906746368,
+      "capability_accuracy": 0.9583333333333334,
+      "capability_error": 0.04166666666666663,
+      "capability_correct_nll": 0.06037802966147865,
+      "capability_margin": 6.747574500089286,
+      "capability_correct": 46,
+      "capability_total": 48,
+      "replay_qa_loss": 2.1298775087509836,
+      "legacy_retention_loss": 2.1298775087509836,
+      "heldout_qa_loss": 2.6094195867708216,
+      "wall_seconds": 240.533621442999
+    },
+    "static_joint": {
+      "n_tasks": 32,
+      "task_pass_rate": 0.59375,
+      "mean_task_score": 0.8866071428571429,
+      "test_check_pass_rate": 0.8858695652173914,
+      "mean_tests_passed": 5.09375,
+      "mean_tests_total": 5.75,
+      "retention_loss": 0.04166666666666663,
+      "generation_seconds": 219.98055359200225,
+      "peak_vram_gb": 11.089319936,
+      "capability_accuracy": 0.9583333333333334,
+      "capability_error": 0.04166666666666663,
+      "capability_correct_nll": 0.08232636762765348,
+      "capability_margin": 6.58220657056836,
+      "capability_correct": 46,
+      "capability_total": 48,
+      "replay_qa_loss": 2.1136968912822858,
+      "legacy_retention_loss": 2.1136968912822858,
+      "heldout_qa_loss": 2.5413316569403204,
+      "wall_seconds": 246.3612004259776
+    },
+    "nme_sleep_distill": {
+      "n_tasks": 32,
+      "task_pass_rate": 0.78125,
+      "mean_task_score": 0.9410714285714286,
+      "test_check_pass_rate": 0.9456521739130435,
+      "mean_tests_passed": 5.4375,
+      "mean_tests_total": 5.75,
+      "retention_loss": 0.0,
+      "generation_seconds": 229.426304255001,
+      "peak_vram_gb": 11.00329728,
+      "capability_accuracy": 1.0,
+      "capability_error": 0.0,
+      "capability_correct_nll": 0.015085966893821023,
+      "capability_margin": 6.158085563273441,
+      "capability_correct": 48,
+      "capability_total": 48,
+      "replay_qa_loss": 0.1666433152609638,
+      "legacy_retention_loss": 0.1666433152609638,
+      "heldout_qa_loss": 1.5787745963840585,
+      "wall_seconds": 255.72496398200747
+    }
+  },
+  "comparisons": {
+    "ablation_minus_static_joint": {
+      "test_check_pass_rate": {
+        "n": 184,
+        "mean_delta": -0.08695652173913043,
+        "ci_low": -0.14130434782608695,
+        "ci_high": -0.03260869565217391
+      },
+      "task_pass_rate": {
+        "n": 32,
+        "mean_delta": -0.25,
+        "ci_low": -0.4375,
+        "ci_high": -0.09375
+      },
+      "task_score": {
+        "n": 32,
+        "mean_delta": -0.1,
+        "ci_low": -0.18042410714285717,
+        "ci_high": -0.018750000000000013
+      }
+    },
+    "nme_minus_static_joint_ref": {
+      "test_check_pass_rate": {
+        "n": 184,
+        "mean_delta": 0.059782608695652176,
+        "ci_low": 0.016304347826086956,
+        "ci_high": 0.10326086956521739
+      },
+      "task_pass_rate": {
+        "n": 32,
+        "mean_delta": 0.1875,
+        "ci_low": 0.03125,
+        "ci_high": 0.34375
+      },
+      "task_score": {
+        "n": 32,
+        "mean_delta": 0.054464285714285715,
+        "ci_low": 0.009799107142857137,
+        "ci_high": 0.10892857142857142
+      }
+    },
+    "nme_minus_ablation": {
+      "test_check_pass_rate": {
+        "n": 184,
+        "mean_delta": 0.14673913043478262,
+        "ci_low": 0.09239130434782608,
+        "ci_high": 0.20108695652173914
+      },
+      "task_pass_rate": {
+        "n": 32,
+        "mean_delta": 0.4375,
+        "ci_low": 0.25,
+        "ci_high": 0.625
+      },
+      "task_score": {
+        "n": 32,
+        "mean_delta": 0.15446428571428572,
+        "ci_low": 0.08392857142857144,
+        "ci_high": 0.23214285714285712
+      }
+    },
+    "ablation_minus_frozen": {
+      "test_check_pass_rate": {
+        "n": 184,
+        "mean_delta": -0.07608695652173914,
+        "ci_low": -0.1358695652173913,
+        "ci_high": -0.021739130434782608
+      },
+      "task_pass_rate": {
+        "n": 32,
+        "mean_delta": -0.0625,
+        "ci_low": -0.25,
+        "ci_high": 0.125
+      },
+      "task_score": {
+        "n": 32,
+        "mean_delta": -0.08214285714285714,
+        "ci_low": -0.15178571428571427,
+        "ci_high": -0.020535714285714296
+      }
+    }
+  },
+  "final_vram": {
+    "model_allocated_gb": 10.301984768,
+    "model_reserved_gb": 10.414456832,
+    "model_peak_gb": 11.110951424,
+    "gpu_free_gb": 6.026166272,
+    "gpu_total_gb": 17.095983104,
+    "gpu_other_used_gb": 0.767832064,
+    "gpu_used_gb": 11.069816832
+  },
+  "elapsed_seconds": 436.2665397019882
+}

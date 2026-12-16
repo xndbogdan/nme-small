@@ -1,0 +1,1070 @@
+"""Frozen 4-bit LLM backbone + hot-swappable LoRA/bottleneck adapters.
+
+This module is the NME adapter layer for a local coder/language backbone
+(``Qwen2.5-Coder-14B-Instruct`` by default). The base model is frozen and
+quantized to 4-bit NF4 with bitsandbytes; trainable LoRA-style bottleneck
+adapters wrap selected linear projections. Adapters are tiny and held in
+plain fp32 tensors so they can be:
+
+* snapshot / restored / hot-swapped independently of the frozen backbone;
+* grown in rank with a **function-preserving** zero-outgoing initialization;
+* pruned in rank (sleep consolidation) with scale correction;
+* tuned with gradient steps under a retention-replay + trust-region penalty.
+
+Only the adapter layer participates in optimizers and snapshots; the frozen
+4-bit backbone is loaded once and never modified.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import os
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import torch
+import torch.nn as nn
+
+
+@dataclass
+class HybridBackboneConfig:
+    model_id: str = "Qwen/Qwen2.5-Coder-14B-Instruct"
+    load_in_4bit: bool = True
+    bnb_quant_type: str = "nf4"
+    bnb_double_quant: bool = True
+    compute_dtype: str = "float16"
+    device: str = "cuda:0"
+    max_gpu_memory_gb: float | None = None
+    cpu_memory_gb: float = 48.0
+    trust_remote_code: bool = False
+    local_files_only: bool = False
+    target_modules: tuple[str, ...] = (
+        "q_proj", "k_proj", "v_proj", "o_proj",
+        "gate_proj", "up_proj", "down_proj",
+    )
+    adapter_rank: int = 4
+    adapter_alpha: float = 8.0
+    adapter_dropout: float = 0.0
+    adapter_dtype: str = "float32"
+    gradient_checkpointing: bool = True
+    disable_allocator_warmup: bool = True
+    disable_hub_kernels: bool = True
+    max_seq_len: int = 1024
+
+
+def _adapter_dtype(name: str) -> torch.dtype:
+    return {
+        "float32": torch.float32,
+        "fp32": torch.float32,
+        "float16": torch.float16,
+        "fp16": torch.float16,
+        "bfloat16": torch.bfloat16,
+        "bf16": torch.bfloat16,
+    }[str(name).lower()]
+
+
+def _is_quantized_linear(module: nn.Module) -> bool:
+    return type(module).__name__ in ("Linear4bit", "Linear8bitLt", "Params4bit")
+
+
+def chunked_causal_lm_loss(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    vocab_size: int,
+    num_items_in_batch: torch.Tensor | None = None,
+    ignore_index: int = -100,
+    shift_labels: torch.Tensor | None = None,
+    chunk_size: int = 256,
+    **kwargs,
+) -> torch.Tensor:
+    """Memory-efficient drop-in for transformers' ``ForCausalLMLoss``.
+
+    Long real-world prompts (up to ~2.6k tokens) make the default loss upcast
+    the whole ``(batch, seq, vocab)`` logits tensor to fp32 and materialise the
+    full softmax buffers, which OOMs a 16 GB card during tuning.  This computes
+    token cross-entropy in checkpointed chunks so only one chunk's fp32 logits
+    and softmax exist at a time; gradients recompute each chunk in backward.
+    Numerically equivalent to ``ForCausalLMLoss`` (mean over non-ignored
+    tokens; ``shift_labels`` is derived from ``labels`` when omitted).
+    """
+    if shift_labels is None:
+        labels = nn.functional.pad(labels, (0, 1), value=ignore_index)
+        shift_labels = labels[..., 1:].contiguous()
+    flat_logits = logits.reshape(-1, int(vocab_size))
+    flat_labels = shift_labels.reshape(-1).to(logits.device)
+    n = int(flat_labels.numel())
+    if n == 0:
+        return logits.sum() * 0.0
+    chunk = max(1, int(chunk_size))
+    total = logits.new_zeros((), dtype=torch.float32)
+    count = 0
+    for start in range(0, n, chunk):
+        end = min(n, start + chunk)
+        l_chunk = flat_logits[start:end]
+        y_chunk = flat_labels[start:end]
+        valid = int((y_chunk != ignore_index).sum().item())
+        if valid == 0:
+            continue
+        count += valid
+
+        def _ce(logits_part: torch.Tensor, labels_part: torch.Tensor) -> torch.Tensor:
+            return torch.nn.functional.cross_entropy(
+                logits_part.float(),
+                labels_part,
+                ignore_index=ignore_index,
+                reduction="sum",
+            )
+
+        # torch.utils.checkpoint is imported lazily so the module still imports
+        # on PyTorch builds without it (it is core torch).
+        from torch.utils.checkpoint import checkpoint
+
+        total = total + checkpoint(_ce, l_chunk, y_chunk, use_reentrant=False)
+    if num_items_in_batch is not None:
+        denom = num_items_in_batch
+        if torch.is_tensor(denom):
+            denom = denom.to(device=total.device, dtype=total.dtype)
+        return total / denom
+    return total / max(1, count)
+
+
+@dataclass
+class AdapterState:
+    """CPU snapshot of all active LoRA layers (hot-swappable, rank-aware)."""
+
+    rank: int
+    alpha: float
+    layers: dict[str, tuple[torch.Tensor, torch.Tensor]] = field(default_factory=dict)
+    step: int = 0
+    name: str = ""
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    def clone(self, *, name: str | None = None) -> "AdapterState":
+        return AdapterState(
+            rank=int(self.rank),
+            alpha=float(self.alpha),
+            layers={
+                key: (a.detach().cpu().clone(), b.detach().cpu().clone())
+                for key, (a, b) in self.layers.items()
+            },
+            step=int(self.step),
+            name=self.name if name is None else name,
+            metadata=copy.deepcopy(self.metadata),
+        )
+
+    def to(self, device, dtype: torch.dtype) -> "AdapterState":
+        return AdapterState(
+            rank=int(self.rank),
+            alpha=float(self.alpha),
+            layers={
+                key: (
+                    a.detach().to(device=device, dtype=dtype),
+                    b.detach().to(device=device, dtype=dtype),
+                )
+                for key, (a, b) in self.layers.items()
+            },
+            step=int(self.step),
+            name=self.name,
+            metadata=copy.deepcopy(self.metadata),
+        )
+
+    def n_params(self) -> int:
+        return int(sum(a.numel() + b.numel() for a, b in self.layers.values()))
+
+
+class LoraLinearWrapper(nn.Module):
+    """Linear + low-rank bottleneck delta: ``y = base(x) + scale * B A x``.
+
+    Supports hidden-width rank growth (``B`` new columns zero) and pruning of
+    low-importance rank components, with exact scale correction for preserved
+    components. A zero ``B`` with any nonzero ``A`` is function-preserving.
+    """
+
+    def __init__(
+        self,
+        base: nn.Module,
+        layer_name: str,
+        *,
+        rank: int = 4,
+        alpha: float = 8.0,
+        dropout: float = 0.0,
+        adapter_dtype: torch.dtype = torch.float32,
+        seed: int = 0,
+    ):
+        super().__init__()
+        self.base = base
+        for p in self.base.parameters():
+            p.requires_grad_(False)
+        if not hasattr(base, "in_features") or not hasattr(base, "out_features"):
+            raise TypeError("base must expose in_features/out_features")
+        self.layer_name = str(layer_name)
+        self.in_features = int(base.in_features)
+        self.out_features = int(base.out_features)
+        self.alpha = float(alpha)
+        self._rank = int(rank)
+        self.adapter_dtype = adapter_dtype
+        self.dropout_p = float(dropout)
+        if self.dropout_p > 0:
+            self.lora_dropout = nn.Dropout(self.dropout_p)
+        else:
+            self.lora_dropout = nn.Identity()
+        device = base.weight.device if hasattr(base, "weight") else torch.device("cpu")
+        self.lora_A = nn.Parameter(
+            torch.empty(0, self.in_features, dtype=adapter_dtype, device=device)
+        )
+        self.lora_B = nn.Parameter(
+            torch.empty(self.out_features, 0, dtype=adapter_dtype, device=device)
+        )
+        self._init_rank(int(rank), seed=seed)
+
+    @property
+    def rank(self) -> int:
+        return int(self._rank)
+
+    @property
+    def scale(self) -> float:
+        return self.alpha / self._rank if self._rank > 0 else 0.0
+
+    @property
+    def n_params(self) -> int:
+        return int(self.lora_A.numel() + self.lora_B.numel())
+
+    def _new_A(self, rows: int, seed: int | None = None) -> torch.Tensor:
+        if seed is not None:
+            gen = torch.Generator(device="cpu").manual_seed(int(seed))
+            A = torch.empty(rows, self.in_features, dtype=self.adapter_dtype)
+            nn.init.kaiming_uniform_(A, a=math.sqrt(5), generator=gen)
+            return A.to(self.lora_A.device)
+        A = torch.empty(rows, self.in_features, dtype=self.adapter_dtype, device=self.lora_A.device)
+        nn.init.kaiming_uniform_(A, a=math.sqrt(5))
+        return A
+
+    def _init_rank(self, rank: int, seed: int = 0) -> None:
+        device = self.lora_A.device
+        if rank <= 0:
+            self.lora_A = nn.Parameter(
+                torch.empty(0, self.in_features, dtype=self.adapter_dtype, device=device)
+            )
+            self.lora_B = nn.Parameter(
+                torch.empty(self.out_features, 0, dtype=self.adapter_dtype, device=device)
+            )
+            self._rank = 0
+            return
+        gen = torch.Generator(device="cpu").manual_seed(int(seed))
+        A = torch.empty(rank, self.in_features, dtype=self.adapter_dtype)
+        nn.init.kaiming_uniform_(A, a=math.sqrt(5), generator=gen)
+        self.lora_A = nn.Parameter(A.to(device))
+        self.lora_B = nn.Parameter(
+            torch.zeros(self.out_features, rank, dtype=self.adapter_dtype, device=device)
+        )
+        self._rank = rank
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        base_out = self.base(x)
+        if isinstance(base_out, tuple):
+            base_out = base_out[0]
+        if self._rank <= 0:
+            return base_out
+        x_float = self.lora_dropout(x.float())
+        hidden = x_float @ self.lora_A.t()
+        delta = (hidden @ self.lora_B.t()) * self.scale
+        return base_out + delta.to(base_out.dtype)
+
+    def get_adapter(self) -> tuple[torch.Tensor, torch.Tensor]:
+        return (
+            self.lora_A.detach().cpu().float().clone(),
+            self.lora_B.detach().cpu().float().clone(),
+        )
+
+    def set_adapter(
+        self,
+        A: torch.Tensor,
+        B: torch.Tensor,
+        *,
+        alpha: float | None = None,
+    ) -> None:
+        A = torch.as_tensor(A, dtype=self.adapter_dtype, device=self.lora_A.device).clone()
+        B = torch.as_tensor(B, dtype=self.adapter_dtype, device=self.lora_B.device).clone()
+        if A.ndim != 2 or B.ndim != 2:
+            raise ValueError("adapter A/B must be 2-D")
+        rank = int(A.shape[0])
+        if A.shape[1] != self.in_features or B.shape[1] != rank or B.shape[0] != self.out_features:
+            raise ValueError(
+                f"adapter shape mismatch for {self.layer_name}: "
+                f"A={tuple(A.shape)}, B={tuple(B.shape)}"
+            )
+        self.lora_A = nn.Parameter(A)
+        self.lora_B = nn.Parameter(B)
+        self._rank = rank
+        if alpha is not None:
+            self.alpha = float(alpha)
+
+    def grow_rank(self, k: int, seed: int = 0) -> int:
+        """Function-preserving rank expansion with zero outgoing weights."""
+        k = int(k)
+        if k <= 0:
+            return 0
+        old_rank = self._rank
+        new_rank = old_rank + k
+        old_A = self.lora_A.data
+        old_B = self.lora_B.data
+        new_A = torch.empty(
+            new_rank, self.in_features, dtype=self.adapter_dtype, device=old_A.device
+        )
+        if old_rank > 0:
+            new_A[:old_rank] = old_A
+        gen = torch.Generator(device="cpu").manual_seed(int(seed) + 7919)
+        extra = torch.empty(k, self.in_features, dtype=self.adapter_dtype)
+        nn.init.kaiming_uniform_(extra, a=math.sqrt(5), generator=gen)
+        new_A[old_rank:] = extra.to(old_A.device)
+        new_B = torch.zeros(
+            self.out_features, new_rank, dtype=self.adapter_dtype, device=old_B.device
+        )
+        if old_rank > 0:
+            # scale_old = alpha/old_rank, scale_new = alpha/new_rank;
+            # multiply old B by (scale_old/scale_new)=new_rank/old_rank.
+            new_B[:, :old_rank] = old_B * (float(new_rank) / float(old_rank))
+        self.lora_A = nn.Parameter(new_A)
+        self.lora_B = nn.Parameter(new_B)
+        self._rank = new_rank
+        return k
+
+    def rank_importance(self) -> torch.Tensor:
+        if self._rank <= 0:
+            return torch.zeros(0, dtype=torch.float64)
+        a_norm = torch.linalg.vector_norm(self.lora_A.detach().float(), dim=1)
+        b_norm = torch.linalg.vector_norm(self.lora_B.detach().float(), dim=0)
+        return (a_norm * b_norm).cpu()
+
+    def prune_rank(self, k: int = 1, *, min_rank: int = 0) -> int:
+        """Drop lowest-importance rank components with scale correction."""
+        k = int(k)
+        drop = min(k, max(0, self._rank - int(min_rank)))
+        if drop <= 0:
+            return 0
+        imp = self.rank_importance()
+        keep_idx = sorted(
+            torch.topk(imp, k=int(self._rank - drop)).indices.tolist()
+        )
+        keep = torch.tensor(keep_idx, dtype=torch.long, device=self.lora_A.device)
+        old_rank = self._rank
+        new_rank = len(keep_idx)
+        new_A = self.lora_A.data.index_select(0, keep).clone()
+        new_B = self.lora_B.data.index_select(1, keep).clone()
+        if new_rank > 0:
+            new_B *= float(new_rank) / float(old_rank)
+        self.lora_A = nn.Parameter(new_A)
+        self.lora_B = nn.Parameter(new_B)
+        self._rank = new_rank
+        return drop
+
+
+class HybridLlmBackbone:
+    """Frozen 4-bit causal LM with hot-swappable adapter bank and NME edits."""
+
+    def __init__(
+        self,
+        model: nn.Module,
+        tokenizer: Any,
+        config: HybridBackboneConfig,
+        wrappers: dict[str, LoraLinearWrapper],
+        *,
+        device: torch.device | None = None,
+    ):
+        self.model = model
+        # Chunked causal-LM loss keeps long real-world sequences inside 16 GB.
+        try:
+            self.model.loss_function = chunked_causal_lm_loss
+        except Exception:
+            pass
+        self.tokenizer = tokenizer
+        self.config = config
+        self.wrappers = wrappers
+        self.device = device or next(model.parameters()).device
+        self.adapter_dtype = _adapter_dtype(config.adapter_dtype)
+        self.adapter_bank: dict[str, AdapterState] = {}
+        self.active_adapter_name = "v0"
+        self._step_counter = 0
+        initial = self.snapshot_adapter(name="v0")
+        self.adapter_bank["v0"] = initial
+        # Make generation/tokenization predictable for decoder-only padding.
+        if self.tokenizer.pad_token_id is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+
+    # ------------------------------------------------------------------
+    # loading
+    @classmethod
+    def load(cls, config: HybridBackboneConfig) -> "HybridLlmBackbone":
+        if config.disable_hub_kernels:
+            os.environ["USE_HUB_KERNELS"] = "NO"
+        try:
+            from transformers import (
+                AutoModelForCausalLM,
+                AutoTokenizer,
+                BitsAndBytesConfig,
+            )
+        except ImportError as exc:  # pragma: no cover - optional dependency
+            raise RuntimeError(
+                "transformers and bitsandbytes are required for HybridLlmBackbone.load"
+            ) from exc
+        try:
+            compute_dtype = _adapter_dtype(config.compute_dtype)
+        except KeyError as exc:
+            raise ValueError(f"unknown compute_dtype: {config.compute_dtype!r}") from exc
+        quant_config = None
+        if config.load_in_4bit:
+            quant_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type=config.bnb_quant_type,
+                bnb_4bit_use_double_quant=bool(config.bnb_double_quant),
+                bnb_4bit_compute_dtype=compute_dtype,
+                llm_int8_enable_fp32_cpu_offload=bool(
+                    config.max_gpu_memory_gb is not None
+                ),
+            )
+        kwargs: dict[str, Any] = {
+            "trust_remote_code": bool(config.trust_remote_code),
+            "local_files_only": bool(config.local_files_only),
+        }
+        if quant_config is not None:
+            kwargs["quantization_config"] = quant_config
+        else:
+            kwargs["torch_dtype"] = compute_dtype
+        if config.max_gpu_memory_gb is not None:
+            kwargs["device_map"] = "auto"
+            kwargs["max_memory"] = {
+                0: f"{float(config.max_gpu_memory_gb)}GiB",
+                "cpu": f"{float(config.cpu_memory_gb)}GiB",
+            }
+        else:
+            kwargs["device_map"] = {"": config.device}
+        warmup_patch = None
+        if config.disable_allocator_warmup:
+            try:
+                import transformers.modeling_utils as _mu
+                if hasattr(_mu, "caching_allocator_warmup"):
+                    warmup_patch = (_mu, _mu.caching_allocator_warmup)
+                    _mu.caching_allocator_warmup = lambda *a, **k: None
+            except Exception:
+                warmup_patch = None
+        try:
+            model = AutoModelForCausalLM.from_pretrained(config.model_id, **kwargs)
+        finally:
+            if warmup_patch is not None:
+                warmup_patch[0].caching_allocator_warmup = warmup_patch[1]
+        tokenizer = AutoTokenizer.from_pretrained(
+            config.model_id,
+            trust_remote_code=bool(config.trust_remote_code),
+            local_files_only=bool(config.local_files_only),
+        )
+        if tokenizer.pad_token_id is None:
+            tokenizer.pad_token = tokenizer.eos_token
+        for p in model.parameters():
+            p.requires_grad_(False)
+        if config.gradient_checkpointing:
+            try:
+                model.gradient_checkpointing_enable(
+                    gradient_checkpointing_kwargs={"use_reentrant": False}
+                )
+            except TypeError:
+                model.gradient_checkpointing_enable()
+            if hasattr(model, "enable_input_require_grads"):
+                model.enable_input_require_grads()
+        if hasattr(model, "config"):
+            model.config.use_cache = False
+        model.eval()
+        wrappers = _replace_with_lora_wrappers(
+            model,
+            target_names=set(config.target_modules),
+            adapter_dtype=_adapter_dtype(config.adapter_dtype),
+            rank=int(config.adapter_rank),
+            alpha=float(config.adapter_alpha),
+            dropout=float(config.adapter_dropout),
+        )
+        return cls(model, tokenizer, config, wrappers)
+
+    # ------------------------------------------------------------------
+    # adapter management / hot-swap
+    @property
+    def rank(self) -> int:
+        if not self.wrappers:
+            return 0
+        ranks = {w.rank for w in self.wrappers.values()}
+        if len(ranks) != 1:
+            raise RuntimeError(f"inconsistent wrapper ranks: {sorted(ranks)}")
+        return next(iter(ranks))
+
+    def adapter_parameters(self) -> list[nn.Parameter]:
+        params: list[nn.Parameter] = []
+        for wrapper in self.wrappers.values():
+            if wrapper.rank > 0:
+                params.append(wrapper.lora_A)
+                params.append(wrapper.lora_B)
+        return params
+
+    def n_adapter_params(self) -> int:
+        return int(sum(w.n_params for w in self.wrappers.values()))
+
+    def snapshot_adapter(
+        self, *, name: str | None = None, metadata: dict[str, Any] | None = None
+    ) -> AdapterState:
+        name = self.active_adapter_name if name is None else str(name)
+        layers = {
+            key: wrapper.get_adapter()
+            for key, wrapper in self.wrappers.items()
+        }
+        alpha = next(iter(self.wrappers.values())).alpha if self.wrappers else 0.0
+        return AdapterState(
+            rank=self.rank,
+            alpha=float(alpha),
+            layers=layers,
+            step=int(self._step_counter),
+            name=name,
+            metadata=dict(metadata or {}),
+        )
+
+    def register_adapter(
+        self, name: str, state: AdapterState | None = None
+    ) -> AdapterState:
+        state = self.snapshot_adapter(name=name) if state is None else state.clone(name=name)
+        self.adapter_bank[str(name)] = state
+        return state
+
+    def load_adapter_state(self, state: AdapterState, *, activate_name: str | None = None) -> None:
+        if not self.wrappers:
+            raise RuntimeError("no LoRA wrappers registered on this backbone")
+        missing = set(self.wrappers) - set(state.layers)
+        extra = set(state.layers) - set(self.wrappers)
+        if missing or extra:
+            raise ValueError(
+                f"adapter layer mismatch: missing={sorted(missing)[:3]} extra={sorted(extra)[:3]}"
+            )
+        for key, wrapper in self.wrappers.items():
+            A, B = state.layers[key]
+            wrapper.set_adapter(A, B, alpha=float(state.alpha))
+        self._step_counter = int(state.step)
+        if activate_name is not None:
+            self.active_adapter_name = str(activate_name)
+        self.adapter_bank[self.active_adapter_name] = state.clone(
+            name=self.active_adapter_name
+        )
+
+    def activate_adapter(self, name: str) -> float:
+        """Hot-swap the active adapter from the in-memory bank; return seconds."""
+        if name not in self.adapter_bank:
+            raise KeyError(f"unknown adapter {name!r}")
+        t0 = time.perf_counter()
+        self.load_adapter_state(self.adapter_bank[name], activate_name=name)
+        return float(time.perf_counter() - t0)
+
+    def save_adapter(self, state_or_name: AdapterState | str, path: str | Path) -> None:
+        state = (
+            self.adapter_bank[state_or_name]
+            if isinstance(state_or_name, str) else state_or_name
+        )
+        payload = {
+            "rank": int(state.rank),
+            "alpha": float(state.alpha),
+            "step": int(state.step),
+            "name": state.name,
+            "metadata": dict(state.metadata),
+            "layers": {
+                key: {"A": a, "B": b} for key, (a, b) in state.layers.items()
+            },
+        }
+        torch.save(payload, str(path))
+
+    @staticmethod
+    def load_adapter_file(path: str | Path) -> AdapterState:
+        payload = torch.load(str(path), map_location="cpu", weights_only=True)
+        layers = {
+            key: (torch.as_tensor(v["A"], dtype=torch.float32).clone(),
+                  torch.as_tensor(v["B"], dtype=torch.float32).clone())
+            for key, v in payload["layers"].items()
+        }
+        return AdapterState(
+            rank=int(payload["rank"]),
+            alpha=float(payload["alpha"]),
+            layers=layers,
+            step=int(payload.get("step", 0)),
+            name=str(payload.get("name", "")),
+            metadata=dict(payload.get("metadata", {})),
+        )
+
+    # ------------------------------------------------------------------
+    # NME adapter primitives
+    def grow_rank(self, k: int = 2, *, seed: int | None = None) -> int:
+        if not self.wrappers:
+            raise RuntimeError("no LoRA wrappers to grow")
+        added = 0
+        for idx, (key, wrapper) in enumerate(sorted(self.wrappers.items())):
+            base_seed = 0 if seed is None else int(seed)
+            added = wrapper.grow_rank(int(k), seed=base_seed + idx * 131)
+        self._refresh_wrappers_cache()
+        return int(added)
+
+    def prune_rank(self, k: int = 1, *, min_rank: int = 1) -> int:
+        if not self.wrappers:
+            raise RuntimeError("no LoRA wrappers to prune")
+        dropped = 0
+        for wrapper in self.wrappers.values():
+            dropped = wrapper.prune_rank(int(k), min_rank=int(min_rank))
+        self._refresh_wrappers_cache()
+        return int(dropped)
+
+    def rank_importance(self) -> dict[str, list[float]]:
+        return {
+            key: [float(v) for v in wrapper.rank_importance().tolist()]
+            for key, wrapper in self.wrappers.items()
+        }
+
+    def _refresh_wrappers_cache(self) -> None:
+        # wrappers dict already holds live wrapper modules; nothing to rebuild.
+        return None
+
+    # ------------------------------------------------------------------
+    # prompts / tokenization
+    def format_prompt(
+        self,
+        messages: list[dict[str, str]] | str,
+        *,
+        add_generation_prompt: bool = True,
+    ) -> str:
+        if isinstance(messages, str):
+            messages = [{"role": "user", "content": messages}]
+        if getattr(self.tokenizer, "chat_template", None):
+            msgs = [
+                {"role": m["role"], "content": m["content"]}
+                for m in messages
+            ]
+            return self.tokenizer.apply_chat_template(
+                msgs, tokenize=False, add_generation_prompt=add_generation_prompt
+            )
+        parts = [
+            "You are a concise Python programming assistant. Answer only with the requested code or text."
+        ]
+        for m in messages:
+            parts.append(f"### {m['role'].capitalize()}:\n{m['content']}")
+        if add_generation_prompt:
+            parts.append("### Response:")
+        return "\n".join(parts)
+
+    def format_sft_pair(
+        self,
+        messages: list[dict[str, str]],
+        completion: str,
+    ) -> tuple[str, str]:
+        """Return ``(prompt_text, completion_text)`` for completion-only SFT.
+
+        Uses the tokenizer chat template when available; completion is exactly
+        the assistant target plus the EOS token.
+        """
+        prompt_text = self.format_prompt(messages, add_generation_prompt=True)
+        completion_text = str(completion)
+        eos = getattr(self.tokenizer, "eos_token", None)
+        if eos and not completion_text.endswith(eos):
+            completion_text = completion_text + eos
+        return prompt_text, completion_text
+
+    def tokenize_pair(
+        self,
+        prompt_text: str,
+        completion_text: str,
+        *,
+        max_length: int | None = None,
+    ) -> dict[str, list[int]]:
+        max_len = int(max_length or self.config.max_seq_len)
+        prompt_ids = self.tokenizer(
+            prompt_text, add_special_tokens=False
+        ).input_ids
+        completion_ids = self.tokenizer(
+            completion_text, add_special_tokens=False
+        ).input_ids
+        if not completion_ids:
+            completion_ids = [self.tokenizer.eos_token_id]
+        # Leave at least one completion token.
+        if len(prompt_ids) + len(completion_ids) > max_len:
+            if len(prompt_ids) >= max_len:
+                keep_prompt = max(1, max_len - min(len(completion_ids), max_len // 4))
+                prompt_ids = prompt_ids[-keep_prompt:]
+            room = max(1, max_len - len(prompt_ids))
+            completion_ids = completion_ids[:room]
+        input_ids = list(prompt_ids) + list(completion_ids)
+        labels = [-100] * len(prompt_ids) + list(completion_ids)
+        return {
+            "input_ids": input_ids,
+            "labels": labels,
+            "attention_mask": [1] * len(input_ids),
+        }
+
+    def collate_pairs(
+        self,
+        pairs: list[tuple[str, str]],
+        *,
+        max_length: int | None = None,
+    ) -> dict[str, torch.Tensor]:
+        encoded = [
+            self.tokenize_pair(p, c, max_length=max_length) for p, c in pairs
+        ]
+        if not encoded:
+            raise ValueError("pairs must be non-empty")
+        max_len = max(len(x["input_ids"]) for x in encoded)
+        pad_id = int(self.tokenizer.pad_token_id)
+        input_ids, attention, labels = [], [], []
+        for x in encoded:
+            pad = max_len - len(x["input_ids"])
+            input_ids.append(x["input_ids"] + [pad_id] * pad)
+            attention.append(x["attention_mask"] + [0] * pad)
+            labels.append(x["labels"] + [-100] * pad)
+        return {
+            "input_ids": torch.tensor(input_ids, dtype=torch.long, device=self.device),
+            "attention_mask": torch.tensor(attention, dtype=torch.long, device=self.device),
+            "labels": torch.tensor(labels, dtype=torch.long, device=self.device),
+        }
+
+    # ------------------------------------------------------------------
+    # VRAM / memory
+    def vram_report(self, *, reset_peak: bool = False) -> dict[str, float]:
+        stats: dict[str, float] = {
+            "model_allocated_gb": 0.0,
+            "model_reserved_gb": 0.0,
+            "model_peak_gb": 0.0,
+            "gpu_free_gb": 0.0,
+            "gpu_total_gb": 0.0,
+            "gpu_other_used_gb": 0.0,
+            "gpu_used_gb": 0.0,
+        }
+        if not torch.cuda.is_available():
+            return stats
+        dev = self.device
+        idx = dev.index if dev.index is not None else torch.cuda.current_device()
+        if reset_peak:
+            torch.cuda.reset_peak_memory_stats(idx)
+        free, total = torch.cuda.mem_get_info(idx)
+        allocated = torch.cuda.memory_allocated(idx)
+        reserved = torch.cuda.memory_reserved(idx)
+        peak = torch.cuda.max_memory_allocated(idx)
+        stats.update(
+            {
+                "model_allocated_gb": float(allocated / 1e9),
+                "model_reserved_gb": float(reserved / 1e9),
+                "model_peak_gb": float(peak / 1e9),
+                "gpu_free_gb": float(free / 1e9),
+                "gpu_total_gb": float(total / 1e9),
+                "gpu_other_used_gb": float((total - free - allocated) / 1e9),
+                "gpu_used_gb": float((total - free) / 1e9),
+            }
+        )
+        return stats
+
+    # ------------------------------------------------------------------
+    # scoring / generation / tuning
+    def _resolve_example_pairs(self, examples) -> list[tuple[str, str]]:
+        out = []
+        for item in examples:
+            if isinstance(item, dict):
+                out.append((str(item["prompt"]), str(item["completion"])))
+            else:
+                out.append((str(item[0]), str(item[1])))
+        return out
+
+    def score_examples(
+        self,
+        examples,
+        *,
+        batch_size: int = 2,
+        max_length: int | None = None,
+    ) -> dict[str, float]:
+        """Mean token NLL on ``(prompt, completion)`` pairs (no generation)."""
+        pairs = self._resolve_example_pairs(examples)
+        if not pairs:
+            return {"loss": 0.0, "tokens": 0.0, "perplexity": 1.0}
+        self.model.eval()
+        total_loss = 0.0
+        total_tokens = 0
+        with torch.no_grad():
+            for start in range(0, len(pairs), int(batch_size)):
+                batch_pairs = pairs[start:start + int(batch_size)]
+                batch = self.collate_pairs(batch_pairs, max_length=max_length)
+                out = self.model(**batch)
+                n_tokens = int((batch["labels"] != -100).sum().item())
+                total_loss += float(out.loss.detach().cpu()) * max(1, n_tokens)
+                total_tokens += max(1, n_tokens)
+        mean_loss = total_loss / max(1, total_tokens)
+        return {
+            "loss": float(mean_loss),
+            "tokens": float(total_tokens),
+            "perplexity": float(math.exp(min(mean_loss, 50.0))),
+        }
+
+    def tune(
+        self,
+        task_examples,
+        *,
+        steps: int = 8,
+        lr: float = 2e-4,
+        batch_size: int = 1,
+        retention_examples=None,
+        retention_weight: float = 0.2,
+        anchor_state: AdapterState | None = None,
+        anchor_weight: float = 0.0,
+        weight_decay: float = 0.0,
+        grad_clip: float = 1.0,
+        max_length: int | None = None,
+        score_batch_size: int = 2,
+        seed: int = 0,
+    ) -> dict[str, Any]:
+        """Gradient steps on active adapter with retention replay + anchor penalty.
+
+        ``score_batch_size`` controls only the before/after loss scoring batches;
+        long real-world prompts can pass ``1`` to halve the logits memory spike.
+        """
+        task_pairs = self._resolve_example_pairs(task_examples)
+        retention_pairs = self._resolve_example_pairs(retention_examples or [])
+        params = self.adapter_parameters()
+        if not task_pairs:
+            raise ValueError("task_examples must be non-empty")
+        if not params:
+            return {
+                "steps": 0, "n_params": 0, "task_loss_before": float("nan"),
+                "task_loss_after": float("nan"), "retention_loss_before": float("nan"),
+                "retention_loss_after": float("nan"), "loss_history": [],
+                "seconds": 0.0, "peak_vram_gb": self.vram_report()["model_peak_gb"],
+            }
+        rng = torch.Generator().manual_seed(int(seed))
+        params = self.adapter_parameters()
+        optimizer = torch.optim.AdamW(params, lr=float(lr), weight_decay=float(weight_decay))
+        anchor = None
+        if anchor_state is not None and float(anchor_weight) > 0.0:
+            # Mapping preserving wrapper order.
+            anchor = {}
+            for key, wrapper in self.wrappers.items():
+                if wrapper.rank <= 0:
+                    continue
+                A, B = anchor_state.layers[key]
+                if tuple(A.shape) != tuple(wrapper.lora_A.shape):
+                    anchor = None
+                    break
+                anchor[key] = (
+                    A.to(device=wrapper.lora_A.device, dtype=wrapper.lora_A.dtype),
+                    B.to(device=wrapper.lora_B.device, dtype=wrapper.lora_B.dtype),
+                )
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+        score_bs = max(1, int(score_batch_size))
+        before_task = self.score_examples(
+            task_pairs, batch_size=score_bs, max_length=max_length
+        )["loss"]
+        before_ret = (
+            self.score_examples(
+                retention_pairs, batch_size=score_bs, max_length=max_length
+            )["loss"]
+            if retention_pairs else float("nan")
+        )
+        self.model.train()
+        history: list[float] = []
+        t0 = time.perf_counter()
+        for step in range(int(steps)):
+            optimizer.zero_grad(set_to_none=True)
+            idx = torch.randint(
+                0, len(task_pairs), (min(int(batch_size), len(task_pairs)),),
+                generator=rng,
+            ).tolist()
+            task_batch_pairs = [task_pairs[i] for i in idx]
+            task_batch = self.collate_pairs(task_batch_pairs, max_length=max_length)
+            out = self.model(**task_batch)
+            task_loss = out.loss
+            history.append(float(task_loss.detach().cpu()))
+            # Backpropagate the task loss first and release its graph before
+            # the retention forward, so long real-world prompts never hold the
+            # task and replay graphs in VRAM at the same time.  Gradients
+            # accumulate, so the update equals (task + w*retention + a*anchor).
+            task_loss.backward()
+            del out, task_loss
+            if retention_pairs and float(retention_weight) > 0.0:
+                r_idx = torch.randint(
+                    0, len(retention_pairs),
+                    (min(int(batch_size), len(retention_pairs)),),
+                    generator=rng,
+                ).tolist()
+                r_batch = self.collate_pairs(
+                    [retention_pairs[i] for i in r_idx], max_length=max_length
+                )
+                r_out = self.model(**r_batch)
+                (float(retention_weight) * r_out.loss).backward()
+                del r_out
+            if anchor is not None:
+                penalty = 0.0
+                for key, wrapper in self.wrappers.items():
+                    if wrapper.rank <= 0:
+                        continue
+                    a0, b0 = anchor[key]
+                    penalty = penalty + torch.mean((wrapper.lora_A - a0) ** 2)
+                    penalty = penalty + torch.mean((wrapper.lora_B - b0) ** 2)
+                (float(anchor_weight) * penalty).backward()
+            if float(grad_clip) > 0:
+                nn.utils.clip_grad_norm_(params, float(grad_clip))
+            optimizer.step()
+        self.model.eval()
+        seconds = float(time.perf_counter() - t0)
+        after_task = self.score_examples(
+            task_pairs, batch_size=score_bs, max_length=max_length
+        )["loss"]
+        after_ret = (
+            self.score_examples(
+                retention_pairs, batch_size=score_bs, max_length=max_length
+            )["loss"]
+            if retention_pairs else float("nan")
+        )
+        self._step_counter += int(steps)
+        report = self.vram_report()
+        return {
+            "steps": int(steps),
+            "n_params": int(self.n_adapter_params()),
+            "task_loss_before": float(before_task),
+            "task_loss_after": float(after_task),
+            "retention_loss_before": float(before_ret),
+            "retention_loss_after": float(after_ret),
+            "loss_history": history,
+            "seconds": seconds,
+            "peak_vram_gb": float(report["model_peak_gb"]),
+        }
+
+    def generate(
+        self,
+        prompts: list[str] | str,
+        *,
+        max_new_tokens: int = 160,
+        batch_size: int = 4,
+        do_sample: bool = False,
+        temperature: float = 1.0,
+        max_length: int | None = None,
+        seed: int | None = None,
+        stop_on_code_block: bool = False,
+    ) -> list[str] | str:
+        single = isinstance(prompts, str)
+        prompt_list = [prompts] if single else [str(p) for p in prompts]
+        max_len = int(max_length or self.config.max_seq_len)
+        if seed is not None:
+            torch.manual_seed(int(seed))
+        self.model.eval()
+        old_padding = self.tokenizer.padding_side
+        old_use_cache = getattr(self.model.config, "use_cache", None)
+        if old_use_cache is not None:
+            self.model.config.use_cache = True
+        stopping_criteria = None
+        if stop_on_code_block:
+            try:
+                from transformers import StoppingCriteria, StoppingCriteriaList
+            except ImportError:
+                StoppingCriteria = None
+            if StoppingCriteria is not None:
+                tokenizer_ref = self.tokenizer
+
+                class _CodeFenceStopping(StoppingCriteria):
+                    def __init__(self, prompt_width: int):
+                        super().__init__()
+                        self.prompt_width = int(prompt_width)
+
+                    def __call__(self, input_ids, scores, **kwargs) -> bool:
+                        finished = 0
+                        for row in input_ids:
+                            text = tokenizer_ref.decode(
+                                row[self.prompt_width:], skip_special_tokens=True
+                            )
+                            if text.count("```") >= 2:
+                                finished += 1
+                        return finished == int(input_ids.shape[0])
+
+                stopping_criteria = StoppingCriteriaList()
+        self.tokenizer.padding_side = "left"
+        outputs_text: list[str] = []
+        try:
+            with torch.no_grad():
+                for start in range(0, len(prompt_list), int(batch_size)):
+                    batch_prompts = prompt_list[start:start + int(batch_size)]
+                    enc = self.tokenizer(
+                        batch_prompts,
+                        return_tensors="pt",
+                        padding=True,
+                        truncation=True,
+                        max_length=max_len,
+                        add_special_tokens=False,
+                    )
+                    enc = {k: v.to(self.device) for k, v in enc.items()}
+                    input_width = enc["input_ids"].shape[1]
+                    if stop_on_code_block and stopping_criteria is not None:
+                        stopping_criteria = StoppingCriteriaList([
+                            _CodeFenceStopping(input_width)
+                        ])
+                    gen_kwargs: dict[str, Any] = {
+                        "max_new_tokens": int(max_new_tokens),
+                        "do_sample": bool(do_sample),
+                        "pad_token_id": int(self.tokenizer.pad_token_id),
+                        "eos_token_id": int(self.tokenizer.eos_token_id),
+                        "use_cache": True,
+                    }
+                    if stopping_criteria is not None:
+                        gen_kwargs["stopping_criteria"] = stopping_criteria
+                    if do_sample:
+                        gen_kwargs["temperature"] = float(temperature)
+                    generated = self.model.generate(**enc, **gen_kwargs)
+                    for row in generated:
+                        new_tokens = row[input_width:]
+                        outputs_text.append(
+                            self.tokenizer.decode(
+                                new_tokens, skip_special_tokens=True
+                            )
+                        )
+        finally:
+            self.tokenizer.padding_side = old_padding
+            if old_use_cache is not None:
+                self.model.config.use_cache = old_use_cache
+        return outputs_text[0] if single else outputs_text
+
+
+def _replace_with_lora_wrappers(
+    model: nn.Module,
+    *,
+    target_names: set[str],
+    adapter_dtype: torch.dtype,
+    rank: int,
+    alpha: float,
+    dropout: float,
+) -> dict[str, LoraLinearWrapper]:
+    targets: list[tuple[nn.Module, str, str, nn.Module]] = []
+    for parent_name, parent in model.named_modules():
+        if isinstance(parent, LoraLinearWrapper):
+            continue
+        for child_name, child in parent.named_children():
+            if child_name not in target_names:
+                continue
+            if not (
+                isinstance(child, nn.Linear)
+                or _is_quantized_linear(child)
+            ):
+                continue
+            full = f"{parent_name}.{child_name}" if parent_name else child_name
+            targets.append((parent, child_name, full, child))
+    wrappers: dict[str, LoraLinearWrapper] = {}
+    for idx, (parent, child_name, full, child) in enumerate(targets):
+        wrapper = LoraLinearWrapper(
+            child,
+            full,
+            rank=rank,
+            alpha=alpha,
+            dropout=dropout,
+            adapter_dtype=adapter_dtype,
+            seed=17 + idx * 31,
+        )
+        setattr(parent, child_name, wrapper)
+        wrappers[full] = wrapper
+    if not wrappers:
+        raise RuntimeError(
+            f"no target linear modules found for target_names={sorted(target_names)}"
+        )
+    return wrappers
