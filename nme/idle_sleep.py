@@ -913,6 +913,27 @@ class IdleSleepRunner:
             score_batch_size=int(cfg.score_batch_size),
             seed=int(cfg.seed) + int(stage) * 101 + int(attempt) * 17 + 1,
         )
+        if tune_res.get("diverged"):
+            # Non-finite training loss: discard without spending gate time.
+            self._rollback(before, active_name)
+            return (
+                {
+                    "stage": int(stage),
+                    "action": "tune",
+                    "attempt": int(attempt),
+                    "rank_before": int(bb.rank),
+                    "rank_after": int(bb.rank),
+                    "n_task_pairs_current": int(len(task_pairs)),
+                    "active_before": active_name,
+                    "train": _jsonable(tune_res),
+                    "accepted": False,
+                    "status": "tune_diverged",
+                    "wall_seconds": float(time.perf_counter() - t_edit),
+                },
+                active_name,
+                dict(active_ret),
+                False,
+            )
         cand_ret = dict(self.retention_eval(bb))
         entry: dict[str, Any] = {
             "stage": int(stage),
@@ -1210,7 +1231,7 @@ class IdleSleepRunner:
             cycle["tune_attempts"].append(entry)
             self.log(
                 f"stage {stage} tune[{attempt}] status={entry['status']} "
-                f"edit={entry['edit_gate']['reason']} "
+                f"edit={(entry.get('edit_gate') or {}).get('reason')} "
                 f"promo={(entry.get('promotion') or {}).get('reason')}"
             )
             if ok:

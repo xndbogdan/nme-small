@@ -190,18 +190,101 @@
       ]
     },
     "repo_api_locked": {
-      "frozen": {
-        "pass": 0.0,
-        "checks": 0.125,
+      "checks_by_stage": {
+        "Frozen v0 (no API)": {
+          "0": [
+            3,
+            12
+          ],
+          "1": [
+            0,
+            12
+          ]
+        },
+        "NME seed 0 (promoted: A)": {
+          "0": [
+            8,
+            12
+          ],
+          "1": [
+            0,
+            12
+          ]
+        },
+        "NME seed 1 (promoted: B)": {
+          "0": [
+            6,
+            12
+          ],
+          "1": [
+            12,
+            12
+          ]
+        },
+        "NME seed 2 (promoted: B)": {
+          "0": [
+            3,
+            12
+          ],
+          "1": [
+            12,
+            12
+          ]
+        },
+        "Frozen v0 + API in prompt": {
+          "0": [
+            12,
+            12
+          ],
+          "1": [
+            12,
+            12
+          ]
+        }
+      },
+      "nme_seeds": {
+        "0": {
+          "final_adapter": "v1",
+          "passed_checks": 8,
+          "total_checks": 24,
+          "passed_tasks": 2,
+          "tasks": 6
+        },
+        "1": {
+          "final_adapter": "v1",
+          "passed_checks": 18,
+          "total_checks": 24,
+          "passed_tasks": 4,
+          "tasks": 6
+        },
+        "2": {
+          "final_adapter": "v1",
+          "passed_checks": 15,
+          "total_checks": 24,
+          "passed_tasks": 3,
+          "tasks": 6
+        }
+      },
+      "nme_total": {
+        "passed_checks": 41,
+        "total_checks": 72
+      },
+      "frozen_blind": {
         "passed_checks": 3,
         "total_checks": 24
       },
-      "nme_v1": {
-        "pass": 0.3333333333333333,
-        "checks": 0.3333333333333333,
-        "passed_checks": 8,
+      "frozen_api_in_context": {
+        "passed_checks": 24,
         "total_checks": 24
-      }
+      },
+      "stage_a_tunes_improving_dev": [
+        1,
+        6
+      ],
+      "stage_b_first_tunes_improving_dev": [
+        3,
+        3
+      ]
     }
   }
 }

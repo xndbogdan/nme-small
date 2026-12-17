@@ -727,6 +727,35 @@ def test_runner_multi_stage_uses_prior_gate_tasks_and_code_replay(tmp_path) -> N
     assert [h["stage"] for h in history] == [0, 1]
 
 
+def test_runner_discards_diverged_tune_without_gating(tmp_path) -> None:
+    dev0 = make_task("dev0", ("test_base0", "test_new0"))
+
+    class Diverging(FakeBackbone):
+        def tune(self, task_examples, **kw):
+            res = super().tune(task_examples, **kw)
+            res["diverged"] = True
+            return res
+
+    backbone = Diverging(rank=2)
+    gate_calls = []
+
+    def outcome(bb, task, name):
+        gate_calls.append(bb.weight)
+        return True
+
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage={0: [dev0]}, outcome_fn=outcome, tune_attempts=1
+    )
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    rec = runner.run_once()
+    assert not rec["promoted"] and rec["active_after"] == "v0"
+    assert [a["status"] for a in rec["tune_attempts"]] == ["tune_diverged"]
+    # Rolled back, and the candidate (weight 1.0) was never sent to the gate.
+    assert backbone.weight == pytest.approx(0.0)
+    assert all(w == pytest.approx(0.0) for w in gate_calls)
+    assert runner.store.read_history()[-1]["tune_attempts"][0]["status"] == "tune_diverged"
+
+
 def test_runner_grow_prune_and_prune_only_cycle(tmp_path) -> None:
     dev0 = make_task("dev0", ("test_base", "test_new"))
     prob0 = make_task("prob0", ("test_pbase", "test_pnew"))

@@ -88,8 +88,11 @@ def _task_metric(rows: list[dict], key: str) -> list[float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--adapter", type=Path, required=True,
-                        help="promoted adapter .pt from a finished repo-API run (e.g. idle_sleep_state/adapters/v1.pt)")
+    parser.add_argument("--adapter", type=Path, default=None,
+                        help="promoted adapter .pt from a finished repo-API run (e.g. idle_sleep_state/adapters/v1.pt); "
+                             "omit to evaluate only the frozen model")
+    parser.add_argument("--splits", default="locked,dev_probation",
+                        help="comma-separated subset of: locked, dev_probation")
     parser.add_argument("--model-id", default=MODEL_ID)
     parser.add_argument("--fractions", default="0,0.25,0.5,0.75,1.0")
     parser.add_argument("--adapter-rank", type=int, default=4)
@@ -117,6 +120,11 @@ def main() -> None:
         "locked": list(suite["locked"]),
         "dev_probation": list(suite["dev"]) + list(suite["probation"]),
     }
+    wanted = [x.strip() for x in str(args.splits).split(",") if x.strip()]
+    unknown = [x for x in wanted if x not in splits]
+    if unknown or not wanted:
+        raise SystemExit(f"--splits must name locked and/or dev_probation, got {args.splits!r}")
+    splits = {name: splits[name] for name in wanted}
     verifier = RealPytestVerifier(timeout=float(args.verifier_timeout))
     backbone = HybridLlmBackbone.load(
         HybridBackboneConfig(
@@ -132,16 +140,21 @@ def main() -> None:
         )
     )
     v0 = backbone.adapter_bank["v0"]
-    promoted = HybridLlmBackbone.load_adapter_file(args.adapter)
-    policies = {"frozen": v0, "adapter": promoted}
+    policies = {"frozen": v0}
+    promoted = None
+    if args.adapter is not None:
+        promoted = HybridLlmBackbone.load_adapter_file(args.adapter)
+        policies["adapter"] = promoted
 
     payload: dict = {
         "environment": "repo_api_context_budget",
         "config": {
             "model_id": args.model_id,
-            "adapter_file": args.adapter.name,
-            "adapter_rank": int(promoted.rank),
-            "adapter_metadata": dict(promoted.metadata),
+            "policies": list(policies),
+            "splits": list(splits),
+            "adapter_file": args.adapter.name if promoted is not None else None,
+            "adapter_rank": int(promoted.rank) if promoted is not None else None,
+            "adapter_metadata": dict(promoted.metadata) if promoted is not None else {},
             "fractions": fractions,
             "max_seq_len": int(args.max_seq_len),
             "max_new_tokens": int(args.max_new_tokens),
@@ -204,8 +217,8 @@ def main() -> None:
 
     # Paired task-level bootstrap (locked only): adapter without API vs frozen at each budget.
     comparisons = {}
-    adapter_blind = payload["results"]["adapter/api_0/locked"]["rows"]
-    for fraction in fractions:
+    adapter_blind = payload["results"].get("adapter/api_0/locked", {}).get("rows")
+    for fraction in fractions if adapter_blind else []:
         cond = f"api_{int(round(fraction * 100))}"
         frozen_rows = payload["results"][f"frozen/{cond}/locked"]["rows"]
         comparisons[f"adapter_api_0_minus_frozen_{cond}"] = {

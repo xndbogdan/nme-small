@@ -140,3 +140,65 @@ def test_chunked_causal_lm_loss_matches_reference_and_grads() -> None:
         logits.detach().requires_grad_(True), labels, vocab, shift_labels=shift, chunk_size=11
     )
     assert out2.item() == pytest.approx(out.item(), rel=1e-5)
+
+
+def test_tune_stops_on_non_finite_loss() -> None:
+    from types import SimpleNamespace
+
+    class _Tok:
+        pad_token_id = 0
+        eos_token = "~"
+        eos_token_id = 1
+        chat_template = None
+
+        def __call__(self, text, add_special_tokens=False):
+            return SimpleNamespace(input_ids=[2 + (ord(c) % 30) for c in text])
+
+    class _LM(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.emb = nn.Embedding(32, 8)
+            self.q_proj = nn.Linear(8, 8, bias=False)
+            self.head = nn.Linear(8, 32, bias=False)
+            self.poison_after = None
+            self.train_calls = 0
+
+        def forward(self, input_ids, attention_mask=None, labels=None):
+            logits = self.head(torch.tanh(self.q_proj(self.emb(input_ids))))
+            loss = nn.functional.cross_entropy(
+                logits[:, :-1].reshape(-1, 32), labels[:, 1:].reshape(-1), ignore_index=-100
+            )
+            if self.training:
+                self.train_calls += 1
+                if self.poison_after is not None and self.train_calls > self.poison_after:
+                    loss = loss * float("nan")
+            return SimpleNamespace(loss=loss, logits=logits)
+
+    def build():
+        torch.manual_seed(21)
+        model = _LM()
+        for p in model.parameters():
+            p.requires_grad_(False)
+        w = LoraLinearWrapper(model.q_proj, "q_proj", rank=2, alpha=8.0, seed=5)
+        model.q_proj = w
+        bb = HybridLlmBackbone(
+            model, _Tok(), HybridBackboneConfig(adapter_rank=2, adapter_alpha=8.0, max_seq_len=64),
+            {"q_proj": w}, device=torch.device("cpu"),
+        )
+        return bb, model
+
+    pairs = [("ab", "cdcd"), ("ef", "ghgh")]
+    bb, _ = build()
+    ok = bb.tune(pairs, steps=6, lr=1e-2, seed=4)
+    assert ok["steps"] == 6 and not ok["diverged"] and len(ok["loss_history"]) == 6
+
+    bb, model = build()
+    model.poison_after = 3
+    bad = bb.tune(pairs, steps=6, lr=1e-2, seed=4)
+    # Three finite steps were applied; the fourth loss was non-finite and no
+    # further step ran.
+    assert bad["diverged"] and bad["steps"] == 3
+    assert len(bad["loss_history"]) == 4 and np.isnan(bad["loss_history"][-1])
+    assert bad["loss_history"][:3] == ok["loss_history"][:3]
+    assert bb._step_counter == 3
+    assert all(torch.isfinite(p).all() for p in bb.adapter_parameters())

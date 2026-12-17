@@ -867,6 +867,8 @@ class HybridLlmBackbone:
         )
         self.model.train()
         history: list[float] = []
+        steps_done = 0
+        diverged = False
         t0 = time.perf_counter()
         for step in range(int(steps)):
             optimizer.zero_grad(set_to_none=True)
@@ -879,6 +881,12 @@ class HybridLlmBackbone:
             out = self.model(**task_batch)
             task_loss = out.loss
             history.append(float(task_loss.detach().cpu()))
+            if not math.isfinite(history[-1]):
+                # The adapter has blown up; further steps only burn time.  The
+                # caller is expected to discard the candidate.
+                diverged = True
+                del out, task_loss
+                break
             # Backpropagate the task loss first and release its graph before
             # the retention forward, so long real-world prompts never hold the
             # task and replay graphs in VRAM at the same time.  Gradients
@@ -909,6 +917,7 @@ class HybridLlmBackbone:
             if float(grad_clip) > 0:
                 nn.utils.clip_grad_norm_(params, float(grad_clip))
             optimizer.step()
+            steps_done = step + 1
         self.model.eval()
         seconds = float(time.perf_counter() - t0)
         after_task = self.score_examples(
@@ -920,10 +929,11 @@ class HybridLlmBackbone:
             )["loss"]
             if retention_pairs else float("nan")
         )
-        self._step_counter += int(steps)
+        self._step_counter += int(steps_done)
         report = self.vram_report()
         return {
-            "steps": int(steps),
+            "steps": int(steps_done),
+            "diverged": bool(diverged),
             "n_params": int(self.n_adapter_params()),
             "task_loss_before": float(before_task),
             "task_loss_after": float(after_task),

@@ -131,7 +131,32 @@ V74 = _load("results/hybrid_continual/qwen25_coder_14b/summary.json")
 ABL_J = _load("results/hybrid_ablation_replay_anchor/summary.json")
 ABL_S = _load("results/hybrid_ablation_stagewise/summary.json")
 V75 = _load("results/hybrid_realworld/qwen25_coder_14b/summary.json")
-V78 = _load("results/repo_api/qwen25_coder_14b/summary.json")
+API_CTX = _load("results/repo_api_seeds/frozen_api_context/summary.json")
+
+
+def _stage_checks(rows: list[dict]) -> dict[int, tuple[int, int]]:
+    out: dict[int, list[int]] = defaultdict(lambda: [0, 0])
+    for row in rows:
+        out[int(row["stage"])][0] += int(row["tests_passed"])
+        out[int(row["stage"])][1] += int(row["tests_total"])
+    return {k: (v[0], v[1]) for k, v in sorted(out.items())}
+
+
+def _load_seed_runs() -> list[dict]:
+    """Repo-API runs of the same recipe over seeds (results/repo_api_seeds/seed*/)."""
+    from scripts.repo_api_seed_report import run_row
+
+    runs = []
+    for path in sorted((ROOT / "results" / "repo_api_seeds").glob("seed*/summary.json")):
+        raw = json.loads(path.read_text())
+        run = run_row(path)
+        run["stage_checks"] = _stage_checks(raw["nme"]["rows"])
+        run["frozen_rows"] = raw["frozen_locked"]["rows"]
+        runs.append(run)
+    return sorted(runs, key=lambda r: r["seed"])
+
+
+SEED_RUNS = _load_seed_runs()
 
 
 def _suite_row(label: str, summary: dict, retention: dict, *, kind: str) -> dict:
@@ -338,9 +363,7 @@ def fig4_realworld() -> tuple[list[str], dict]:
     fr75 = V75["frozen_locked"]["summary"]
     sj75 = V75["static_joint_locked"]["summary"]
     nme75 = V75["nme"]["summary"]
-    fr78 = V78["frozen_locked"]
-    nme78 = V78["nme"]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.8, 5.0))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.6, 5.0), gridspec_kw={"width_ratios": [1.0, 1.25]})
     _clean_axis(ax1)
     labels1 = ["Frozen v0", "Static joint", "Idle loop (v0)"]
     vals = [[fr75["task_pass_rate"], sj75["task_pass_rate"], nme75["task_pass_rate"]],
@@ -367,33 +390,66 @@ def fig4_realworld() -> tuple[list[str], dict]:
              transform=ax1.transAxes, va="top", ha="left", fontsize=7.8,
              bbox=dict(boxstyle="round,pad=0.35", facecolor="#f9fafb", edgecolor="#d1d5db", linewidth=0.7))
 
+    # (b) repo-API adaptation: three seeds of the same recipe, split by stage,
+    # between the blind frozen model and the frozen model given the API source.
     _clean_axis(ax2)
-    labs = ["Frozen v0", "NME v1 (adapted)"]
-    pass_vals = [fr78["summary"]["task_pass_rate"] * 100, nme78["summary"]["task_pass_rate"] * 100]
-    check_vals = [fr78["summary"]["test_check_pass_rate"] * 100, nme78["summary"]["test_check_pass_rate"] * 100]
-    x2 = [0, 1]
-    b1 = ax2.bar([v - 0.17 for v in x2], pass_vals, width=0.32, color=PURPLE, label="Locked pass rate")
-    b2 = ax2.bar([v + 0.17 for v in x2], check_vals, width=0.32, color=GREEN, label="Locked checks passed")
-    for b, note in zip(b1, ["0/6 tasks", "2/6 tasks"]):
-        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.8, f"{b.get_height():.1f}%\n{note}",
-                 ha="center", va="bottom", fontsize=8.4)
-    for b, note in zip(b2, ["3/24 checks", "8/24 checks"]):
-        ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.8, f"{b.get_height():.1f}%\n{note}",
-                 ha="center", va="bottom", fontsize=8.4)
+    seeds = SEED_RUNS
+    blind = _stage_checks(seeds[0]["frozen_rows"])
+    ctx = _stage_checks(API_CTX["results"]["frozen/api_100/locked"]["rows"])
+    bars_data = [("Frozen v0\n(no API)", blind)]
+    for run in seeds:
+        promoted_at = [a["stage"] for a in run["attempts"] if a["status"] == "promoted"]
+        origin = " + ".join("AB"[st] for st in promoted_at) if promoted_at else "none"
+        bars_data.append((f"NME seed {run['seed']}\n(promoted: {origin})", run["stage_checks"]))
+    bars_data.append(("Frozen v0\n+ API in prompt", ctx))
+    x2 = list(range(len(bars_data)))
+    for j, (stage, color, name) in enumerate(((0, PURPLE, "Stage A (episode log)"), (1, GREEN, "Stage B (adapter store)"))):
+        passed = [d[stage][0] for _lab, d in bars_data]
+        total = [d[stage][1] for _lab, d in bars_data]
+        heights = [100.0 * p / t for p, t in zip(passed, total)]
+        bars = ax2.bar([v + (j - 0.5) * 0.36 for v in x2], heights, width=0.34, color=color, label=name)
+        for bar, p, t in zip(bars, passed, total):
+            ax2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.8, f"{p}/{t}",
+                     ha="center", va="bottom", fontsize=8.2)
+    ax2.axvspan(0.5, len(seeds) + 0.5, color=LIGHT_GREEN, zorder=0)
     ax2.set_xticks(x2)
-    ax2.set_xticklabels(labs)
-    ax2.set_ylim(0, 46)
-    ax2.set_yticks([0, 10, 20, 30, 40])
-    ax2.set_ylabel("Percent of locked tasks / checks")
-    _titles(ax2, "(b) repo-API adaptation: frozen vs NME v1",
-            "6 locked tasks / 24 hidden checks · cap 46/48 NLL .064 → 47/48 .025")
-    ax2.legend(loc="upper left", fontsize=8.0, ncol=1)
+    ax2.set_xticklabels([lab for lab, _d in bars_data], fontsize=8.4)
+    ax2.set_ylim(0, 128)
+    ax2.set_yticks([0, 20, 40, 60, 80, 100])
+    ax2.set_ylabel("Locked hidden checks passed (%)")
+    nme_passed = sum(r["locked_checks"] for r in seeds)
+    nme_total = sum(r["locked_checks_total"] for r in seeds)
+    blind_passed = sum(v[0] for v in blind.values()) * len(seeds)
+    ctx_passed = sum(v[0] for v in ctx.values())
+    ctx_total = sum(v[1] for v in ctx.values())
+    _titles(ax2, "(b) repo-API adaptation: 3 seeds vs in-context upper bound",
+            f"6 locked tasks / 24 hidden checks per run · NME {nme_passed}/{nme_total} over seeds "
+            f"· frozen blind {blind_passed}/{nme_total} · frozen + API {ctx_passed}/{ctx_total}")
+    ax2.legend(loc="upper left", fontsize=8.0, ncol=2)
+    att = [a for r in seeds for a in r["attempts"]]
+    a_att = [a for a in att if a["stage"] == 0]
+    b_att = [a for a in att if a["stage"] == 1]
+    b_first = [a for a in b_att if a["attempt"] == 0]
+
+    def _improved(rows):
+        return sum(1 for a in rows if a["new_dev_after"] > a["new_dev_before"])
+
+    stage_tot = {
+        st: (sum(r["stage_checks"][st][0] for r in seeds), sum(r["stage_checks"][st][1] for r in seeds))
+        for st in (0, 1)
+    }
+    b_promoted = [r for r in seeds if any(a["stage"] == 1 and a["status"] == "promoted" for a in r["attempts"])]
     gate_note = (
-        "Gate trace — Stage A: tune 0 rejected (dev checks 5/8 → 5/8); tune 1 promoted v1 (dev 5/8 → 8/8,\n"
-        "probation 1/4 → 4/4; pooled promotion Δ +.500 [+.250,+.750]). Stage B: tune 0 new dev 0/8 → 8/8 but\n"
-        "old dev 8/8 → 5/8 (edit rejected, old_stage:mean_regression); tune 1 new dev 0/8 → 0/8 (rejected).\n"
-        "Locked NME v1 − frozen v0: pass +.333 [0.000,+.667] · score +.208 [−.083,+.500] · checks +.208 [0.000,+.417].\n"
-        "Totals: 4 tune attempts · 3 edit rejections · 1 promotion (1 promotion attempt) · 0 rollbacks."
+        f"Same recipe, seeds {', '.join(str(r['seed']) for r in seeds)} (the seed only changes tune sampling and bootstraps).\n"
+        f"Stage A overfits its 3 verified pairs: train loss falls below 1e-3 but only {_improved(a_att)}/{len(a_att)} tunes improve dev; "
+        f"locked {stage_tot[0][0]}/{stage_tot[0][1]}.\n"
+        f"Stage B generalizes: {_improved(b_first)}/{len(b_first)} first tunes improve dev (0/8 → 8/8); promoted in "
+        f"{len(b_promoted)}/{len(seeds)} runs, each {b_promoted[0]['stage_checks'][1][0] if b_promoted else 0}/12 locked; "
+        f"locked {stage_tot[1][0]}/{stage_tot[1][1]}.\n"
+        f"Old-stage guard rejected {sum(1 for a in b_att if a['status'] != 'promoted' and a['old_dev_after'] < a['old_dev_before'])} "
+        f"stage-B tunes that broke stage-A dev checks. Totals: {len(att)} tunes · "
+        f"{sum(r['promotions'] for r in seeds)} promotions · 0 rollbacks.\n"
+        f"Frozen v0 with the API source in its prompt passes {ctx_passed}/{ctx_total}: the adapter does not beat in-context use."
     )
     ax2.text(0.0, -0.27, gate_note, transform=ax2.transAxes, va="top", ha="left", fontsize=7.5,
              bbox=dict(boxstyle="round,pad=0.45", facecolor="#f9fafb", edgecolor="#d1d5db", linewidth=0.7))
@@ -405,10 +461,20 @@ def fig4_realworld() -> tuple[list[str], dict]:
             "nme": [nme75["task_pass_rate"], nme75["mean_task_score"], nme75["test_check_pass_rate"]],
         },
         "repo_api_locked": {
-            "frozen": {"pass": fr78["summary"]["task_pass_rate"], "checks": fr78["summary"]["test_check_pass_rate"],
-                       "passed_checks": fr78["summary"]["passed_checks"], "total_checks": fr78["summary"]["total_checks"]},
-            "nme_v1": {"pass": nme78["summary"]["task_pass_rate"], "checks": nme78["summary"]["test_check_pass_rate"],
-                       "passed_checks": nme78["summary"]["passed_checks"], "total_checks": nme78["summary"]["total_checks"]},
+            "checks_by_stage": {lab.replace("\n", " "): {str(k): list(v) for k, v in d.items()} for lab, d in bars_data},
+            "nme_seeds": {
+                str(r["seed"]): {
+                    "final_adapter": r["final_adapter"],
+                    "passed_checks": r["locked_checks"], "total_checks": r["locked_checks_total"],
+                    "passed_tasks": r["locked_tasks_passed"], "tasks": r["locked_tasks"],
+                }
+                for r in seeds
+            },
+            "nme_total": {"passed_checks": nme_passed, "total_checks": nme_total},
+            "frozen_blind": {"passed_checks": blind_passed // len(seeds), "total_checks": nme_total // len(seeds)},
+            "frozen_api_in_context": {"passed_checks": ctx_passed, "total_checks": ctx_total},
+            "stage_a_tunes_improving_dev": [_improved(a_att), len(a_att)],
+            "stage_b_first_tunes_improving_dev": [_improved(b_first), len(b_first)],
         },
     }
     return _save(fig, "fig4_realworld"), manifest

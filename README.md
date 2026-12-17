@@ -29,7 +29,7 @@ What keeps it inside 16 GB VRAM:
 
 ## Results & figures
 
-Caveats first: single seed, small locked sets (32 synthetic / 8 repo-slice / 6 repo-API tasks), and wide bootstrap intervals (the repo-API ones touch zero). The 32-task leaderboard tests the mechanics, not real-world generalization: its verified stream targets are basically identical to the reference solutions, and the no-training retrieval/retry baseline scores higher (87.5% vs 78.1%). The real-world and repo-API runs are a better test of whether the loop actually holds up.
+Caveats first: small locked sets (32 synthetic / 8 repo-slice / 6 repo-API tasks), wide bootstrap intervals, and a single seed everywhere except the repo-API run, which has three. The 32-task leaderboard tests the mechanics, not real-world generalization: its verified stream targets are basically identical to the reference solutions, and the no-training retrieval/retry baseline scores higher (87.5% vs 78.1%). The real-world and repo-API runs are a better test of whether the loop actually holds up.
 
 ### 1. 32-task continual benchmark (184 hidden pytest checks)
 
@@ -60,22 +60,34 @@ Real multi-function slices from `nme/` with injected faults and real pytest. Sta
 
 Static joint loses 11.25pp of score vs frozen (−.1125 [−.200, −.008]); NME holds `v0`. No positive update was found on these slices, and no regression was accepted. This is not a stress test of the gate, though: the base model already reproduces the verified repairs (pre-tune loss .0007–.005), so the 8-step tunes barely move the adapter and none of the 8 candidates changed a new-stage dev check.
 
-### 3. Repo-API promotion via context distillation (6 locked tasks, 24 hidden checks)
+### 3. Repo-API promotion via context distillation (6 locked tasks, 24 hidden checks, 3 seeds)
 
-The model has never seen the repo's own `nme.idle_sleep` API. Wake prompts include the API source + visible tests; sleep pairs strip both and stub the function body, so the adapter has to learn the API rather than copy it out of the prompt.
+The model has never seen the repo's own `nme.idle_sleep` API. Wake prompts include the API source + visible tests; sleep pairs strip both and stub the function body, so the adapter has to learn the API rather than copy it out of the prompt. There are two stages: A (episode log, 3 verified pairs) and B (adapter store, 3–4 verified pairs).
 
-The locked prompts also omit the API source, so frozen `v0` is answering blind and its 0/6 is expected. The baseline that matters, frozen with the API source in the prompt, is in section 4 and beats the adapter.
+The locked prompts also omit the API source, so frozen `v0` is answering blind and its 3/24 is expected. The baseline that matters is the frozen model with the API source in its prompt: it passes all 24 checks, and no adapter here matches it.
 
-| Policy | Locked pass | Score | Checks | Capability | Cap. NLL | QA style loss |
+Locked hidden checks, same recipe on seeds 0–2 (the seed only changes tune sampling and bootstrap resampling; the tasks, greedy solves and frozen evaluation are identical):
+
+| Policy | Stage A | Stage B | Total | Tasks | Capability | Cap. NLL |
 |---|---|---|---|---|---|---|
-| Frozen v0 | 0.0% (0/6) | .1250 | 3/24 | 46/48 | .0640 | 2.609 |
-| **NME v1 (promoted rank-4 LoRA)** | **33.3% (2/6)** | **.3333** | **8/24** | **47/48** | **.0248** | **1.593** |
+| Frozen v0, no API (blind) | 3/12 | 0/12 | 3/24 | 0/6 | 46/48 | .0640 |
+| NME seed 0 (promoted on stage A) | 8/12 | 0/12 | 8/24 | 2/6 | 47/48 | .0248 |
+| NME seed 1 (promoted on stage B) | 6/12 | 12/12 | 18/24 | 4/6 | 48/48 | .0086 |
+| NME seed 2 (promoted on stage B) | 3/12 | 12/12 | 15/24 | 3/6 | 47/48 | .0984 |
+| **NME, seeds 0–2 pooled** | **17/36** | **24/36** | **41/72** | **9/18** | | |
+| Frozen v0 + API source in prompt (upper bound) | 12/12 | 12/12 | 24/24 | 6/6 | 46/48 | .0640 |
 
-Stage A's second tune promoted `v1` (dev checks 5/8 → 8/8, probation 1/4 → 4/4); the first tune, identical except for the sampling seed, left dev at 5/8, so the promotion depends on the seed. Stage B's first tune fixed all of new dev (0/8 → 8/8) but broke old dev (8/8 → 5/8), so the old-stage guard rejected it. The second tune left new dev at 0/8 and was rejected as well. Locked deltas vs frozen: pass +.333 [0.000, +.667], score +.208 [−.083, +.500], checks +.208 [0.000, +.417]. Both passing tasks are from stage A; one stage-A task got worse (1/4 → 0/4) and stage B stayed at 0/3. Totals: 1 promotion, 3 edit rejections, 0 rollbacks.
+- **Stage B generalizes well.** Every first stage-B tune took new dev from 0/8 to 8/8 (3/3 seeds), and in both runs where a stage-B adapter was promoted it passes all 12 locked stage-B checks.
+- **Stage A overfits its 3 examples.** Training loss on the three verified pairs falls below 1e-3 in every tune, but only 1 of 6 stage-A tunes improved dev (5/8 → 8/8, seed 0); the other five left it at 5/8 or below and were rejected. Stage A is promoted in 1 of 3 runs, so the result reported from seed 0 alone (2/6 tasks, 8/24 checks) was the low end of the range, not typical.
+- **The two stages still interfere.** With a stage-A adapter active (seed 0), the stage-B tune that fixed new dev (0/8 → 8/8) broke old dev (8/8 → 5/8) and the old-stage guard rejected it; stage B was only promoted in the runs where stage A had not been. No run ends with both stages learned. On seed 2 the guard also rejected one stage-B tune from `v0` (old dev 5/8 → 4/8) before the retry was promoted.
+- Per-seed locked deltas vs frozen (task-level bootstrap): checks +.208 [0.000, +.417], +.625 [+.458, +.833], +.500 [+.292, +.708]; pass +.333 [0.000, +.667], +.667 [+.333, +1.000], +.500 [+.167, +.833]. Totals over the three runs: 11 tunes, 3 promotions, 8 edit rejections, 0 rollbacks.
+- Three seeds on 6 tasks is still descriptive, not a significance claim.
+
+The per-seed summaries are in `results/repo_api_seeds/seed{0,1,2}/` (seed 0 is the same run as `results/repo_api/qwen25_coder_14b/`), the in-context baseline in `results/repo_api_seeds/frozen_api_context/`, and `scripts/repo_api_seed_report.py` prints the per-attempt table from them.
 
 ### 4. Context-budget baseline (same 6 locked tasks, 24 hidden checks)
 
-Does the adapter beat simply putting the API source in the prompt? `scripts/repo_api_context_budget.py` re-evaluates frozen `v0` and the promoted `v1` with a fraction of the stage's API excerpt (about 1,200 tokens) in the prompt, head-truncated by token count. Greedy decoding, no retries, single run.
+Does the adapter beat simply putting the API source in the prompt? This section uses the seed-0 adapter (`v1`, promoted on stage A). `scripts/repo_api_context_budget.py` re-evaluates frozen `v0` and the promoted `v1` with a fraction of the stage's API excerpt (about 1,200 tokens) in the prompt, head-truncated by token count. Greedy decoding, no retries, single run.
 
 | API source in prompt | Frozen v0 | NME v1 adapter |
 |---|---|---|
@@ -87,12 +99,12 @@ Does the adapter beat simply putting the API source in the prompt? `scripts/repo
 
 - The frozen model with the full API in context solves everything. The adapter without the API (2/6) is no better than frozen with a quarter of the API (2/6) and clearly worse than frozen with half of it (−.500 pass [−.833, −.167], task-level bootstrap).
 - The adapter makes in-context use worse: with the API in the prompt it trails frozen at every budget, including on stage A, the stage it was trained on (2/3 tasks vs 3/3). The promotion gate cannot see this, because it only evaluates prompts without the API.
-- So on this suite the weight edit only wins when almost none of the API fits in the prompt, and the suite is too small (6 tasks, one seed) to say more than that.
+- So on this suite the weight edit only wins when almost none of the API fits in the prompt, and the suite is too small (6 tasks) to say more than that. The budget sweep was only run for the seed-0 adapter; the stronger seed-1 and seed-2 adapters (18/24 and 15/24 without the API) still trail frozen with the full API (24/24), but were not evaluated with the API in their prompts.
 
 | | |
 |---|---|
 | ![Locked performance on the 32-task benchmark](figures/fig1_suite_leaderboard.png) | ![Ablation decomposition and probes](figures/fig2_ablation_decomposition.png) |
-| ![Backward transfer and final locked pass by family](figures/fig3_gate_bwt.png) | ![Real-world calibration and repo-API promotion](figures/fig4_realworld.png) |
+| ![Backward transfer and final locked pass by family](figures/fig3_gate_bwt.png) | ![Real-world calibration and repo-API adaptation over three seeds](figures/fig4_realworld.png) |
 
 Charts are generated from the committed `results/**/summary.json` files by `scripts/make_figures.py`; plotted values are in `figures/manifest.json`.
 
@@ -131,7 +143,8 @@ This is a proof of concept, not something you'd run every day. Getting it there 
 
 - Episode extraction is tied to the fixed repo slices and synthetic families. Real use needs a generic git-diff + test-runner extractor that works on any repository.
 - `/v1/repair` is just a local HTTP endpoint. Editor and agent hooks that feed real failures in and surface verified diffs are still missing.
+- Stage A of the repo-API run memorises its three verified pairs without generalising, and no run keeps both stages. More varied training pairs per API fact (for example self-generated practice tasks that pass real pytest) are the obvious thing to try.
 - Everything here is single-session. Longer runs with repeated promotions, rollbacks, retention drift and a growing replay log haven't been tested.
-- Everything ran on one 14B model and one card. 32B+ backbones, longer streams on 24–80 GB GPUs, and multi-seed runs are untested.
+- Everything ran on one 14B model and one card. 32B+ backbones, longer streams on 24–80 GB GPUs, and multi-seed runs beyond the three repo-API seeds are untested.
 
 If you want to poke at it, issues and PRs are welcome. Small reproducible changes with a `summary.json` artifact are easiest to review. MIT licensed.
