@@ -375,8 +375,12 @@ def run_humaneval_check(
     timeout: float = 10.0,
     *,
     memory_limit_mb: int = 4096,
+    hash_seed: int | None = None,
 ) -> dict[str, Any]:
     """Run the problem's tests against ``code``; never raises on bad code.
+
+    ``hash_seed`` (opt-in) pins ``PYTHONHASHSEED`` in the child so code that
+    depends on set iteration order gets the same verdict on every run.
 
     Returns ``{"passed", "error", "returncode", "timed_out", "output"}`` where
     ``error`` is "" on success or one of ``empty``, ``syntax_error``,
@@ -418,10 +422,18 @@ def run_humaneval_check(
         with out_path.open("wb") as out, err_path.open("wb") as err:
             # -I: isolated (no PYTHON* variables, no user site, cwd not on
             # sys.path).  A new session lets a timeout kill any children too.
+            env = _check_env(str(tmp_path))
+            flags = ["-I", "-B"]
+            if hash_seed is not None:
+                # -I would ignore PYTHONHASHSEED.  -s -P keeps the rest of its
+                # isolation, and the minimal env carries no other PYTHON*
+                # variable that -E would have dropped.
+                env["PYTHONHASHSEED"] = str(int(hash_seed))
+                flags = ["-s", "-P", "-B"]
             proc = subprocess.Popen(
-                [sys.executable, "-I", "-B", "program.py", str(done_path), token],
+                [sys.executable, *flags, "program.py", str(done_path), token],
                 cwd=str(tmp_path),
-                env=_check_env(str(tmp_path)),
+                env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=err,
@@ -471,6 +483,7 @@ def evaluate_coding_probe(
     batch_size: int = 4,
     timeout: float = 10.0,
     max_length: int | None = None,
+    hash_seed: int | None = None,
 ) -> dict[str, Any]:
     """Greedy-generate a solution per problem, run its tests, score the canon.
 
@@ -494,7 +507,7 @@ def evaluate_coding_probe(
     errors: dict[str, int] = {}
     for problem, output in zip(problems, outputs):
         code = extract_probe_solution(output, problem)
-        check = run_humaneval_check(problem, code, float(timeout))
+        check = run_humaneval_check(problem, code, float(timeout), hash_seed=hash_seed)
         rows.append(
             {
                 "task_id": problem.task_id,

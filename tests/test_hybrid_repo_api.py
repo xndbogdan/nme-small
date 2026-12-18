@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -216,3 +218,117 @@ def test_unimportable_solution_keeps_its_checks_in_the_denominator(suite) -> Non
     n_good = by_id[good.task_id]["tests_total"]
     assert summary["total_checks"] == n_good + n_bad
     assert summary["test_check_pass_rate"] == pytest.approx(n_good / (n_good + n_bad))
+
+
+def test_normalize_pytest_feedback_strips_run_to_run_noise() -> None:
+    from nme.hybrid_bugfix import normalize_pytest_feedback
+
+    a = (
+        "E    +  where True = f(PosixPath('/tmp/pytest-of-alice/pytest-6042/test_x0'))\n"
+        "/tmp/nme_hybrid_pytest_ab12_cd/solution.py:3: in f\n"
+        "<Foo object at 0x7f3a2c1d9e50>\n"
+        "1 failed, 1 passed in 0.15s\n"
+    )
+    b = (
+        "E    +  where True = f(PosixPath('/tmp/pytest-of-bob/pytest-17/test_x0'))\n"
+        "/tmp/nme_hybrid_pytest_zz99xy/solution.py:3: in f\n"
+        "<Foo object at 0x7f00deadbeef>\n"
+        "1 failed, 1 passed in 12.03s (0:00:12)\n"
+    )
+    assert a != b and normalize_pytest_feedback(a) == normalize_pytest_feedback(b)
+    out = normalize_pytest_feedback(a)
+    assert "1 failed, 1 passed in 0.00s" in out and "solution.py:3: in f" in out
+    # Text without noise is left alone, including a bare "in" and short hex.
+    plain = (
+        "assert x in [1, 2]\nE   assert 0x1f == 31\nFAILED test_solution.py::test_a\n"
+        "E   assert 'retry in 2seconds' == 'retry in 3seconds'\n"
+        "E   expected wake in 30s but got 'in 5s'\n"
+        "E   assert 0xdeadbeef == 0xdeadbee0\n"
+        "test_solution.py:12: in 3stage_helper"
+    )
+    assert normalize_pytest_feedback(plain) == plain
+    ruled = "===== 2 failed, 1 passed, 3 warnings in 1.50s =====\n"
+    assert normalize_pytest_feedback(ruled) == "===== 2 failed, 1 passed, 3 warnings in 0.00s =====\n"
+    with pytest.raises(ValueError, match="outside"):
+        RealPytestVerifier(hash_seeds=(-1,))
+
+
+def test_solve_retry_feedback_is_recorded_and_normalization_is_opt_in(suite, monkeypatch) -> None:
+    import nme.hybrid_repo_api as mod
+
+    task = [t for t in suite["train"] if t.function_name == "log_verified_repair"][0]
+    verifier = RealPytestVerifier(timeout=20.0)
+    real_verify = mod.verify_repo_api_solution
+    durations = iter(["0.11s", "0.23s", "0.37s", "0.41s", "0.59s", "0.67s", "0.71s", "0.83s"])
+
+    def noisy_verify(code, t, *, hidden, verifier):
+        res = real_verify(code, t, hidden=hidden, verifier=verifier)
+        if hidden or res.passed:
+            return res
+        out = re.sub(r"in \d+\.\d+s", f"in {next(durations)}", res.output)
+        return dataclasses.replace(res, output=out)
+
+    monkeypatch.setattr(mod, "verify_repo_api_solution", noisy_verify)
+
+    def retry_prompt(**kw):
+        bb = _ScriptedBackbone([task], fail_first={task.task_id})
+        (rec,), _, _ = solve_repo_api_tasks(
+            bb, [task], verifier, max_new_tokens=64, batch_size=1, retry_attempts=1, **kw
+        )
+        (feedback,) = rec["visible_feedback"]
+        assert feedback.strip() in bb.prompts[1][0]
+        return bb.prompts[1][0], rec
+
+    raw_a, rec_a = retry_prompt()
+    raw_b, _ = retry_prompt()
+    assert raw_a != raw_b and rec_a["feedback_normalized"] is False
+    assert "in 0.11s" in raw_a and "in 0.23s" in raw_b
+    norm_a, rec_n = retry_prompt(normalize_feedback=True)
+    norm_b, _ = retry_prompt(normalize_feedback=True)
+    assert norm_a == norm_b and rec_n["feedback_normalized"] is True
+    assert "in 0.00s" in norm_a
+
+
+_ORDER_DEPENDENT = (
+    "def tags():\n"
+    "    return list({'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'})\n"
+)
+_ORDER_TEST = (
+    "from solution import tags\n\n"
+    "def test_order():\n"
+    "    assert tags() == ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']\n"
+)
+
+
+def test_verifier_hash_seeds_make_order_dependent_verdicts_deterministic() -> None:
+    def outputs(verifier, n=3):
+        return [normalize(verifier.verify(_ORDER_DEPENDENT, _ORDER_TEST)) for _ in range(n)]
+
+    def normalize(res):
+        from nme.hybrid_bugfix import normalize_pytest_feedback
+
+        return (res.passed, res.tests_passed, normalize_pytest_feedback(res.output))
+
+    # One pinned seed: identical verdict and (normalized) output on every run.
+    pinned = outputs(RealPytestVerifier(timeout=20.0, hash_seeds=(0,)))
+    assert len(set(pinned)) == 1
+    # Different seeds give different set orders, so the raw output differs ...
+    by_seed = {
+        seed: normalize(RealPytestVerifier(timeout=20.0, hash_seeds=(seed,)).verify(_ORDER_DEPENDENT, _ORDER_TEST))
+        for seed in range(6)
+    }
+    assert len({out for _, _, out in by_seed.values()}) > 1
+    # ... and several seeds together reject the order-dependent code (1 in 720
+    # orders is sorted), returning the first failing seed's run every time.
+    multi = outputs(RealPytestVerifier(timeout=20.0, hash_seeds=(0, 1, 2)))
+    assert len(set(multi)) == 1 and multi[0][0] is False
+    first_fail = next(by_seed[s] for s in (0, 1, 2) if not by_seed[s][0])
+    assert multi[0] == first_fail
+    # Order-independent code passes under every seed; the default stays unpinned.
+    fixed = _ORDER_DEPENDENT.replace("list({", "sorted({").replace("})", "})")
+    ok = RealPytestVerifier(timeout=20.0, hash_seeds=(0, 1, 2)).verify(
+        fixed, _ORDER_TEST.replace("['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']",
+                                   "sorted(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'])")
+    )
+    assert ok.passed
+    assert RealPytestVerifier().hash_seeds is None

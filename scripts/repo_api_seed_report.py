@@ -10,6 +10,16 @@ by ``scripts/repo_api_experiment.py`` (no model, no GPU) and prints, per arm,
 every tune attempt's dev outcome and the locked result per seed, then the
 across-seed totals.  First-attempt dev deltas are the ungated endpoint;
 promotions and locked checks depend on the gate decision.  ``--json PATH`` also writes the table as JSON.
+
+Diagnostic runs are read as what they are:
+
+  * ``--evaluate-only`` runs never promote: an attempt that passed every gate
+    has status ``would_promote`` and is counted as passing the gates, not as a
+    promotion (the run's locked score is still the starting adapter's).
+  * ``--attempt-offset N`` runs replay attempt N's seeds, so their first row
+    is attempt N; only attempt 0 counts as a first attempt.
+  * ``--start-stage`` runs begin from a promoted adapter: the skipped stages
+    count as already promoted when later first attempts are classified.
 """
 
 from __future__ import annotations
@@ -51,9 +61,38 @@ def attempt_rows(summary: dict) -> list[dict]:
     return rows
 
 
-def run_row(path: Path) -> dict:
+PASSED_GATES = ("promoted", "would_promote")
+
+
+def run_flags(summary: dict, attempts: list[dict], *, assume_evaluate_only: bool = False) -> dict:
+    """Diagnostic settings of a run; inferred from the rows for older summaries
+    whose config predates the flag being recorded."""
+    config = summary.get("config", {})
+    init = summary.get("nme", {}).get("init") or {}
+    evaluate_only = config.get("evaluate_only")
+    if evaluate_only is None:
+        # Older summaries: a would_promote row proves it.  An evaluate-only
+        # run whose attempts were all rejected cannot be told apart from a
+        # normal one here; pass --evaluate-only-arms for those.
+        evaluate_only = assume_evaluate_only or any(
+            a["status"] == "would_promote" for a in attempts
+        )
+    offset = config.get("attempt_offset")
+    if offset is None:
+        offset = min((a["attempt"] for a in attempts), default=0)
+    return {
+        "evaluate_only": bool(evaluate_only),
+        "attempt_offset": int(offset),
+        "start_stage": int(init.get("start_stage", config.get("start_stage") or 0) or 0),
+        "skipped_stages": [int(s) for s in init.get("skipped_stages", [])],
+        "init_adapter": init.get("adapter") or config.get("init_adapter"),
+    }
+
+
+def run_row(path: Path, *, assume_evaluate_only: bool = False) -> dict:
     summary = json.loads(path.read_text())
     nme = summary.get("nme", {})
+    attempts = attempt_rows(summary)
     locked = nme.get("summary", {})
     frozen = summary.get("frozen_locked", {}).get("summary", {})
     by_stage: dict[int, list[int]] = {}
@@ -65,8 +104,10 @@ def run_row(path: Path) -> dict:
         "path": str(path),
         "seed": summary.get("config", {}).get("seed"),
         "complete": "comparisons" in summary,
-        "attempts": attempt_rows(summary),
+        "attempts": attempts,
+        **run_flags(summary, attempts, assume_evaluate_only=assume_evaluate_only),
         "promotions": int(nme.get("promotions", 0)),
+        "would_promote": sum(1 for a in attempts if a["status"] == "would_promote"),
         "final_adapter": nme.get("final_active_adapter"),
         "locked_tasks_passed": round(
             float(locked.get("task_pass_rate", 0.0)) * int(locked.get("n_tasks", 0))
@@ -97,7 +138,11 @@ def arm_totals(runs: list[dict]) -> dict:
     # promoted, because without one there is no prior code to replay or break.
     first: dict[str, dict] = {}
     for r in done:
-        promoted_stages: set[int] = set()
+        # A run started from a saved promoted adapter has its skipped stages
+        # promoted already.
+        promoted_stages: set[int] = (
+            set(r.get("skipped_stages", [])) if r.get("init_adapter") else set()
+        )
         for a in r["attempts"]:
             if a["attempt"] == 0:
                 key = f"stage{a['stage']}" + (
@@ -120,6 +165,10 @@ def arm_totals(runs: list[dict]) -> dict:
         "runs": len(done),
         "incomplete_runs": len(runs) - len(done),
         "promotions": sum(r["promotions"] for r in done),
+        "would_promote": sum(r.get("would_promote", 0) for r in done),
+        "evaluate_only_runs": sum(1 for r in done if r.get("evaluate_only")),
+        "attempt_offset_runs": sum(1 for r in done if r.get("attempt_offset")),
+        "attempts_passing_gates": sum(1 for a in attempts if a["status"] in PASSED_GATES),
         "attempts": len(attempts),
         "attempts_improving_new_dev": sum(1 for a in attempts if learned(a)),
         "attempts_with_old_dev": sum(1 for a in attempts if a["old_dev_total"]),
@@ -138,6 +187,11 @@ def arm_totals(runs: list[dict]) -> dict:
             for r in done
             if any(a["stage"] == 1 and a["status"] == "promoted" for a in r["attempts"])
         ),
+        "runs_with_stage1_would_promote": sum(
+            1
+            for r in done
+            if any(a["stage"] == 1 and a["status"] == "would_promote" for a in r["attempts"])
+        ),
     }
 
 
@@ -145,7 +199,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("arms", nargs="+", help="label=glob of summary.json files")
     parser.add_argument("--json", type=Path, default=None)
+    parser.add_argument(
+        "--evaluate-only-arms", default="",
+        help="comma-separated arm labels whose runs used --evaluate-only, for "
+        "summaries written before the flag was recorded in their config",
+    )
     args = parser.parse_args()
+    eval_only_arms = {x.strip() for x in args.evaluate_only_arms.split(",") if x.strip()}
 
     report: dict[str, dict] = {}
     for spec in args.arms:
@@ -153,19 +213,31 @@ def main() -> None:
         if not pattern:
             raise SystemExit(f"expected label=glob, got {spec!r}")
         paths = sorted(Path(p) for p in glob.glob(pattern))
-        runs = sorted((run_row(p) for p in paths), key=lambda r: (r["seed"] is None, r["seed"]))
+        runs = sorted((run_row(p, assume_evaluate_only=label in eval_only_arms) for p in paths), key=lambda r: (r["seed"] is None, r["seed"]))
         report[label] = {"runs": runs, "totals": arm_totals(runs)}
 
     for label, arm in report.items():
         print(f"\n== {label} ({len(arm['runs'])} runs) ==")
         for run in arm["runs"]:
             flag = "" if run["complete"] else "  [INCOMPLETE]"
+            notes = []
+            if run["skipped_stages"]:
+                notes.append(f"starts after stage(s) {run['skipped_stages']} from a saved adapter")
+            if run["evaluate_only"]:
+                notes.append(
+                    f"evaluate-only: {run['would_promote']} attempt(s) would promote, "
+                    "locked score is the starting adapter's"
+                )
+            if run["attempt_offset"]:
+                notes.append(f"replays from attempt {run['attempt_offset']}")
             print(
                 f" seed {run['seed']}: final {run['final_adapter']}, promotions {run['promotions']}, "
                 f"locked {run['locked_tasks_passed']}/{run['locked_tasks']} tasks, "
                 f"{run['locked_checks']}/{run['locked_checks_total']} checks "
                 f"(by stage {run['locked_checks_by_stage']}; frozen {run['frozen_locked_checks']}){flag}"
             )
+            for note in notes:
+                print(f"   [{note}]")
             for a in run["attempts"]:
                 old = (
                     f", old dev {a['old_dev_before']}->{a['old_dev_after']}/{a['old_dev_total']}"
@@ -181,6 +253,12 @@ def main() -> None:
         print(
             f" total: {t['promotions']} promotions over {t['runs']} runs "
             f"({t['runs_with_stage1_promotion']} with a stage-1 promotion); "
+            + (
+                f"{t['would_promote']} would-promote attempts in {t['evaluate_only_runs']} "
+                f"evaluate-only run(s) ({t['runs_with_stage1_would_promote']} with a stage-1 would-promote); "
+                if t["evaluate_only_runs"] else ""
+            )
+            + f"{t['attempts_passing_gates']}/{t['attempts']} attempts passed every gate; "
             f"{t['attempts_improving_new_dev']}/{t['attempts']} attempts improved new dev, "
             f"{t['attempts_regressing_old_dev']}/{t['attempts_with_old_dev']} regressed old dev; "
             f"locked {t['locked_checks']}/{t['locked_checks_total']} checks, "
@@ -195,7 +273,10 @@ def main() -> None:
             print(f"   first attempts, {key}: {acc['improved_new_dev']}/{acc['n']} improved new dev{old}")
     print(
         "\nNote: --seed changes only tune sampling and bootstrap resampling; the suite, "
-        "greedy solves and frozen eval are identical across seeds. Small seed counts are descriptive."
+        "first-attempt greedy generations and frozen eval are identical across seeds. A stream "
+        "retry can differ from run to run unless the run used --verifier-hash-seeds with "
+        "--normalize-feedback, or --stream-from. "
+        "Small seed counts are descriptive."
     )
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)

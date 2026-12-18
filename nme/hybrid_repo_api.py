@@ -35,7 +35,7 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from nme.hybrid_bugfix import PytestResult, RealPytestVerifier
+from nme.hybrid_bugfix import PytestResult, RealPytestVerifier, normalize_pytest_feedback
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # Short hash from the pre-publication history (not in this repo's git log).
@@ -519,8 +519,15 @@ def solve_repo_api_tasks(
     retry_attempts: int = 1,
     retrieval_examples: Mapping[int, str] | None = None,
     max_feedback_chars: int = 900,
+    normalize_feedback: bool = False,
 ) -> tuple[list[dict], float, float]:
-    """Daily-loop solver: generate -> visible pytest -> feedback retry."""
+    """Daily-loop solver: generate -> visible pytest -> feedback retry.
+
+    ``normalize_feedback`` (opt-in) strips durations, temp paths and object
+    addresses from the pytest output before it goes into the retry prompt, so
+    the retry is a deterministic function of the first attempt.  Off by
+    default: the raw output is what the committed runs used.
+    """
     max_attempts = 1 + max(0, int(retry_attempts))
     _reset_peak_vram(backbone)
     state = []
@@ -531,6 +538,7 @@ def solve_repo_api_tasks(
                 "task": task,
                 "attempts": 0,
                 "feedback": None,
+                "feedback_history": [],
                 "code": "",
                 "done": False,
                 "visible_passed": False,
@@ -571,7 +579,9 @@ def solve_repo_api_tasks(
                 s["done"] = True
                 s["visible_passed"] = False
             else:
-                s["feedback"] = vis.output[-int(max_feedback_chars):]
+                out = normalize_pytest_feedback(vis.output) if normalize_feedback else vis.output
+                s["feedback"] = out[-int(max_feedback_chars):]
+                s["feedback_history"].append(s["feedback"])
     records: list[dict] = []
     for s in state:
         task = s["task"]
@@ -586,6 +596,9 @@ def solve_repo_api_tasks(
                 "attempts": int(s["attempts"]),
                 "visible_history": [bool(v) for v in s["visible_history"]],
                 "visible_passed": bool(s["visible_passed"]),
+                # The exact text each retry prompt was given.
+                "visible_feedback": list(s["feedback_history"]),
+                "feedback_normalized": bool(normalize_feedback),
                 "passed": bool(hidden.passed),
                 "score": float(hidden.score),
                 "tests_passed": int(hidden.tests_passed),

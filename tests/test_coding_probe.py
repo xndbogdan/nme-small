@@ -488,3 +488,28 @@ def test_distill_humaneval_is_disjoint_from_gate_and_audit() -> None:
     assert distill_humaneval(problems, 0) == []
     with pytest.raises(ValueError):
         distill_humaneval(problems, 45)
+
+
+def test_humaneval_check_hash_seed_pins_order_dependent_verdicts() -> None:
+    from nme.coding_probe import HumanEvalProblem, run_humaneval_check
+
+    problem = HumanEvalProblem(
+        task_id="Probe/order", prompt='def tags():\n    """Return the tags."""\n',
+        canonical_solution="    return ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']\n",
+        test="def check(candidate):\n"
+             "    assert candidate() == ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']\n",
+        entry_point="tags",
+    )
+    code = "def tags():\n    return list({'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'})\n"
+    # Pinned: the same verdict every time (1 order in 720 would pass).
+    pinned = [run_humaneval_check(problem, code, hash_seed=3)["passed"] for _ in range(3)]
+    assert pinned == [False, False, False]
+    # The isolated child really sees the seed: its set order differs by seed.
+    probe = "def tags():\n    import sys\n    raise SystemExit(repr(list({'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta'})))\n"
+    outs = {seed: run_humaneval_check(problem, probe, hash_seed=seed)["output"] for seed in range(5)}
+    assert len(set(outs.values())) > 1
+    assert outs[2] == run_humaneval_check(problem, probe, hash_seed=2)["output"]
+    # Order-independent code passes pinned and unpinned alike.
+    good = "def tags():\n    return ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta']\n"
+    assert run_humaneval_check(problem, good, hash_seed=0)["passed"]
+    assert run_humaneval_check(problem, good)["passed"]

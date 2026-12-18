@@ -118,7 +118,7 @@ Follow-up to section 3, all on one seed and one starting adapter, so the numbers
 
 - Freezing the stage-A rank and training stage B in a fresh rank keeps old-stage dev in 9 of 12 tunes; the shared adapter loses it in 12 of 12.
 - KL distillation alone drives the KL on the stage-A training prompts from about .3 to .006 and still loses old-stage dev every time. In both KL arms the 48-item probe stays at 46–47/48, where grow-and-freeze alone fell to 43 and 42 on its two rejected tunes.
-- **The arms did not all train on the same pairs.** The greedy stage-B stream verified 4 pairs in the shared, KL and grow-and-freeze + KL runs but 3 in the grow-and-freeze run (and again 3 in an exact rerun of it, `stageB_growfreeze_rerun/`, which reproduced every attempt). So the higher new-stage dev of promotable grow-and-freeze + KL candidates (4, 8, 7, 8 against 4, 4, 4, 4) is confounded with one extra training pair and is not evidence that KL helps plasticity. The isolation effect holds across both pair counts.
+- **The arms did not all train on the same pairs.** The greedy stage-B stream verified 4 pairs in the shared, KL and grow-and-freeze + KL runs but 3 in the grow-and-freeze run (and again 3 in an exact rerun of it, `stageB_growfreeze_rerun/`, which reproduced every attempt). So the higher new-stage dev of promotable grow-and-freeze + KL candidates (4, 8, 7, 8 against 4, 4, 4, 4) is confounded with one extra training pair and is not evidence that KL helps plasticity. The isolation effect holds across both pair counts. Section 6 has the cause (hash-order-dependent code in one stream retry) and the opt-in fix.
 - With promotion enabled, grow-and-freeze + KL promotes its 2nd attempt (3 stream pairs in that run; new dev 0/8 → 3/8): locked 9/12 stage A (unchanged) + 7/12 stage B. Replaying the attempt that scored 8/8 on stage-B dev (`--attempt-offset 2`, selected on dev, 4 stream pairs) gives 9/12 + 8/12; one of its three stage-B tasks is a syntax error, counted as 0/4 (the stored summary predates the denominator fix and prints 17/20). Two dev tasks per stage predict locked scores poorly.
 
 **The 48-item probe is blind to real coding damage.** `scripts/gate_stress.py` on the stage-A adapter the old gate promoted, with HumanEval (40-problem gate subset + 40 disjoint audit problems, greedy):
@@ -153,6 +153,51 @@ Follow-up to section 3, all on one seed and one starting adapter, so the numbers
 - Self-generated practice tasks (`--practice-tasks`) did not help stage A in the one run that had them (0/4 attempts improved dev, 5 accepted tasks; `practice_run2/`).
 
 Summaries are in `results/repo_api_isolation/` and `results/gate_stress/` (`changed_generations.json` holds the regenerated HumanEval solutions).
+
+### 6. Pinned verifier and a three-seed guarded baseline
+
+**Why identical runs trained on 3 or 4 stage-B pairs.** Started from the saved stage-A adapter, the model's first attempt at the stream task `apply_processed_batch` returns `list(new)` where `new` is a set of strings. Python randomizes string hashing per process, so the second visible test passes or fails by chance in each pytest subprocess, the retry prompt shows one or two failing tests, and the greedy retry follows the feedback: one text leads to a failing retry (3 pairs), the other to a passing one (4 pairs). Re-verifying that first attempt eight times gave both feedback texts, and the retry followed the text every time; nine different pytest durations in an otherwise fixed text did not change it. The section 5 runs stored neither the first attempt nor the feedback, so the link to them is inferred from this reproduction.
+
+Three opt-in flags (defaults behave as before):
+
+- `--verifier-hash-seeds 0,1,2` runs every pytest verification once per `PYTHONHASHSEED` and passes only if all runs pass, so order-dependent code gets the same verdict every time. The HumanEval guard runs under the first seed.
+- `--normalize-feedback` strips the pytest duration, temp paths and object addresses from the retry prompt.
+- `--stream-from SUMMARY` reuses a finished run's stream records, so arms train on exactly the same pairs.
+
+Re-verifying the 201 distinct solutions stored in the committed summaries under six hash seeds changed no verdict.
+
+**Shorter stage-A tunes do not help.** Stage-A task loss is below 1e-3 by step 11–16 of 48, which suggested the later steps bake in the copied idioms. Six evaluate-only stage-A tunes per step count (seed 0, guarded recipe, pinned verifier, same three stream pairs):
+
+| Tune steps | Stage-A dev after each tune (from 5/8) | Improved dev | Candidates with `str(int(ep.task_id))` |
+|---|---|---|---|
+| 16 | 4, 8, 5, 5, 5, 5 | 1/6 | 5/6 |
+| 20 | 5, 1, 5, 5, 5, 5 | 0/6 | 5/6 |
+| 48 | 2, 5, 5, 5, 5, 5 | 0/6 | 6/6 |
+
+- The idiom is already copied by step 16, in 16 of 18 candidates. One of the three training pairs keys a dict with `str(int(ep.stage))`, and the one dev task with headroom groups by `task_id`: the frozen model already passes the other dev task 4/4, so stage-A dev is a single pass/fail signal.
+- Every candidate uses the correct `ep.verified`; the API fact is learned every time.
+- Training is not always bit-reproducible across processes. The 16-step, 20-step and section 5 guarded runs have identical loss curves over their shared steps; the 48-step control diverges from the first update with the same seed, pairs and settings. The cause is unknown, and the pinned verifier does not address it.
+
+**Guarded pipeline over three seeds** (grow-and-freeze + KL with `--general-distill 24`, HumanEval guard enforcing, 48 steps, up to 4 tunes per stage, pinned verifier). `--seed` changes only tune and bootstrap sampling; all three seeds trained on the same three stage-A pairs, and four stage-B pairs verified in each.
+
+| Seed | Stage-A dev after each tune (from 5/8) | Stage-B new dev after each tune (from 0/8) | Stage-B old dev after each tune | Promoted |
+|---|---|---|---|---|
+| 0 | 5, 5, **8** | **3** | 8 (from 8) | A on tune 3, B on tune 1 |
+| 1 | 5, 5, 4, 5 | **8** | 5 (from 5) | B on tune 1 |
+| 2 | 4, 5, 5, 5 | 8, 8, **8** | 5, 2, 5 (from 5) | B on tune 3 |
+
+| Adapter | Stage A locked | Stage B locked | Total | HumanEval gate | HumanEval audit |
+|---|---|---|---|---|---|
+| Frozen v0 | 3/12 | 0/12 | 3/24 | 34/40 | 35/40 |
+| Seed 0 | 9/12 | 7/12 | 16/24 | 35/40 | 36/40 |
+| Seed 1 | 4/12 | 12/12 | 16/24 | 36/40 | 35/40 |
+| Seed 2 | 6/12 | 12/12 | 18/24 | 33/40 | 37/40 |
+
+- Stage A improved dev on 1 of 11 tunes; stage B improved new-stage dev on 5 of 5 and regressed old-stage dev on one (seed 2, tune 2). Seed 2's first stage-B tune kept old-stage dev at 5/8 in total and was still rejected by the old-stage bootstrap bound.
+- 50/72 locked checks over the three seeds, against 41/72 for the section 3 recipe, and no seed loses general coding ability (70–71 of 80 HumanEval against 69 frozen). Seed 0 repeats the section 5 guarded run exactly.
+- Only seed 0 has both stages. Stage B reaches 12/12 locked when tuned from the frozen adapter (seeds 1 and 2) and 7/12 when stacked on a stage-A adapter (seed 0); three seeds cannot tell a stacking cost from chance. The stage-A locked gains in seeds 1 and 2 come from the stage-B adapter alone.
+
+Summaries are in `results/repo_api_v03/`.
 
 | | |
 |---|---|
@@ -197,7 +242,7 @@ curl -s http://127.0.0.1:8765/health
 
 The benchmark drivers are `scripts/hybrid_continual_experiment.py`, `hybrid_realworld_experiment.py`, `hybrid_ablation_replay_anchor.py`, `hybrid_ablation_stagewise.py` and `repo_api_experiment.py`; each writes a `summary.json` in the shape `make_figures.py` reads.
 
-`repo_api_experiment.py --coding-probe N` adds a generative retention guard (`nme/coding_probe.py`): a candidate that already passed the edit and promotion gates must also keep its pass rate on N HumanEval problems within `--coding-probe-tolerance` (default .05) of the active adapter, or it is rolled back. A disjoint audit subset is reported for frozen and final adapters and never gates. `scripts/gate_stress.py` damages a promoted adapter on purpose (scaled, noised, overcooked, mis-trained) and reports which of those the old multiple-choice guard and the new guard catch, both for candidates that only improve the stage's dev checks and for candidates that pass every verifier gate the runner applies (old-stage dev non-inferiority and the promotion gate over dev + probation). Harm is labelled two ways and tabulated separately: a pass-rate drop on the HumanEval audit subset (by default all 124 problems outside the 40-problem gate subset), which is the same distribution as the new guard and so favours it by construction, and a rise in held-out QA loss, which neither guard is built from. Audit drops between the guard tolerance and the harm threshold are reported as borderline, not as false positives. With at most 13 damaged candidates the rates are descriptive. One adapter costs 164 generated HumanEval solutions plus a few repo-API tasks, so plan for several hours on the default 15 adapters (`--audit-size 40` roughly halves it at the price of a noisier label). Section 5 has the numbers from one run of each on the 14B model (reduced candidate set, `--audit-size 40`). `--general-distill N` adds N probe-disjoint HumanEval prompts to the KL distillation pool (needs `--distill-weight` > 0).
+`repo_api_experiment.py --coding-probe N` adds a generative retention guard (`nme/coding_probe.py`): a candidate that already passed the edit and promotion gates must also keep its pass rate on N HumanEval problems within `--coding-probe-tolerance` (default .05) of the active adapter, or it is rolled back. A disjoint audit subset is reported for frozen and final adapters and never gates. `scripts/gate_stress.py` damages a promoted adapter on purpose (scaled, noised, overcooked, mis-trained) and reports which of those the old multiple-choice guard and the new guard catch, both for candidates that only improve the stage's dev checks and for candidates that pass every verifier gate the runner applies (old-stage dev non-inferiority and the promotion gate over dev + probation). Harm is labelled two ways and tabulated separately: a pass-rate drop on the HumanEval audit subset (by default all 124 problems outside the 40-problem gate subset), which is the same distribution as the new guard and so favours it by construction, and a rise in held-out QA loss, which neither guard is built from. Audit drops between the guard tolerance and the harm threshold are reported as borderline, not as false positives. With at most 13 damaged candidates the rates are descriptive. One adapter costs 164 generated HumanEval solutions plus a few repo-API tasks, so plan for several hours on the default 15 adapters (`--audit-size 40` roughly halves it at the price of a noisier label). Section 5 has the numbers from one run of each on the 14B model (reduced candidate set, `--audit-size 40`). `--general-distill N` adds N probe-disjoint HumanEval prompts to the KL distillation pool (needs `--distill-weight` > 0). `--verifier-hash-seeds`, `--normalize-feedback` and `--stream-from` make the stream solve reproducible (section 6); `--stop-after-stage` ends a diagnostic run early. `scripts/repo_api_seed_report.py label=glob ...` prints per-attempt dev outcomes and locked checks per seed from the summaries.
 
 ## What's next & contributing
 
@@ -205,7 +250,7 @@ This is a proof of concept, not something you'd run every day. Getting it there 
 
 - Episode extraction is tied to the fixed repo slices and synthetic families. Real use needs a generic git-diff + test-runner extractor that works on any repository.
 - `/v1/repair` is just a local HTTP endpoint. Editor and agent hooks that feed real failures in and surface verified diffs are still missing.
-- Stage A of the repo-API run still improves dev on only about one tune in four: it learns the API but copies idioms from its three verified pairs. Self-generated practice tasks did not fix this in one run. The isolation, distillation and HumanEval-guard results in section 5 are one seed and need replication across seeds and starting adapters.
+- Stage A of the repo-API run improves dev on about one tune in ten under the guarded recipe (section 6): it learns the API but copies idioms from its three verified pairs, already by step 16. Self-generated practice tasks did not fix this in one run. Only one of three seeds ends with both stages, so whether stacking stage B on stage A costs stage-B accuracy is open.
 - Everything here is single-session. Longer runs with repeated promotions, rollbacks, retention drift and a growing replay log haven't been tested.
 - Everything ran on one 14B model and one card. 32B+ backbones, longer streams on 24–80 GB GPUs, and multi-seed runs beyond the three repo-API seeds are untested.
 

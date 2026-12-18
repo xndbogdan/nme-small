@@ -459,6 +459,43 @@ def test_repo_api_driver_starts_stage_1_from_saved_stage_0_adapter(tmp_path, mon
     episodes = read_episodes(tmp_path / "arm" / "sleep_episodes.jsonl")
     assert len(episodes) == 4 and {e.stage for e in episodes} == {1}
 
+    # --stream-from: the same arm with the stream pinned to the source run's
+    # records generates no wake prompt and trains on the source's exact pairs.
+    capsys.readouterr()
+    pin_bb, pin, _ = run(
+        tmp_path / "pinned",
+        init_adapter=state / "adapters" / "v1.pt", init_promoted_pairs=stage0_pairs,
+        init_summary=tmp_path / "src" / "summary.json", start_stage=1,
+        stream_from=tmp_path / "src" / "summary.json",
+    )
+    assert "pinned from" in capsys.readouterr().out
+    assert not any("Visible tests (these currently fail)" in p for p in pin_bb.prompts)
+    src_solve = src["stage_history"][1]["stream_solve"]
+    pin_solve = pin["stage_history"][0]["stream_solve"]
+    assert pin_solve["pinned_from"] == str(tmp_path / "src" / "summary.json")
+    assert src_solve["pinned_from"] is None
+    assert [r["code"] for r in pin_solve["records"]] == [r["code"] for r in src_solve["records"]]
+    pinned_eps = read_episodes(tmp_path / "pinned" / "sleep_episodes.jsonl")
+    assert [(e.task_id, e.completion) for e in pinned_eps] == [
+        (e.task_id, e.completion) for e in episodes
+    ]
+    # A source without records for the stage is an error, not a silent re-solve.
+    empty = tmp_path / "empty_summary.json"
+    empty.write_text(json.dumps({"nme": {"stage_history": []}}))
+    with pytest.raises(ValueError, match="no stream records for stage 1"):
+        run(
+            tmp_path / "pinned_missing",
+            init_adapter=state / "adapters" / "v1.pt", init_promoted_pairs=stage0_pairs,
+            init_summary=tmp_path / "src" / "summary.json", start_stage=1, stream_from=empty,
+        )
+
+    # --stop-after-stage 0: only stage 0 is solved, tuned and evaluated.
+    stop_bb, stop, _ = run(tmp_path / "stop", stop_after_stage=0)
+    assert [e["stage"] for e in stop["stage_history"]] == [0]
+    assert stop["final_active_adapter"] == "v1" and sorted(stop["stage_rows"]) == ["0"]
+    assert len(stop_bb.tune_calls) == 1
+    assert {e.stage for e in read_episodes(tmp_path / "stop" / "sleep_episodes.jsonl")} == {0}
+
     init = res["init"]
     assert init["active"] == "v1" and init["n_promoted_pairs"] == 4 and init["rank"] == 4
     assert init["start_stage"] == 1 and init["skipped_stages"] == [0]

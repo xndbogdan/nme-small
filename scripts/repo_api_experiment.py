@@ -196,6 +196,26 @@ def _coding_probe_ctx(args) -> dict | None:
     }
 
 
+def _parse_hash_seeds(text) -> tuple[int, ...]:
+    seeds = []
+    for token in str(text or "").split(","):
+        token = token.strip()
+        if not token:
+            continue
+        if not token.isdigit() or int(token) > 4294967295:
+            raise ValueError(
+                f"--verifier-hash-seeds: {token!r} is not an integer in [0, 4294967295]"
+            )
+        seeds.append(int(token))
+    return tuple(seeds)
+
+
+def _first_hash_seed(args) -> int | None:
+    """The HumanEval check runs once, under the first verifier hash seed."""
+    seeds = _parse_hash_seeds(getattr(args, "verifier_hash_seeds", ""))
+    return seeds[0] if seeds else None
+
+
 def _measure_coding_probe(backbone, problems, args) -> dict:
     result = evaluate_coding_probe(
         backbone,
@@ -203,6 +223,7 @@ def _measure_coding_probe(backbone, problems, args) -> dict:
         max_new_tokens=int(getattr(args, "coding_probe_max_new_tokens", 384)),
         batch_size=int(getattr(args, "coding_probe_batch_size", 4)),
         timeout=float(getattr(args, "coding_probe_timeout", 10.0)),
+        hash_seed=_first_hash_seed(args),
     )
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
@@ -407,6 +428,22 @@ def _prior_examples_from_summary(path: Path, stages: list[int]) -> dict[int, str
         rec0 = next((r for r in records if r.get("visible_passed")), None)
         if rec0 is not None:
             out[stage] = format_retrieval_example(rec0["code"])
+    return out
+
+
+def _pinned_stream_records(path: Path) -> dict[int, list[dict]]:
+    """Stream-solve records of a finished run, by stage (``--stream-from``).
+
+    Arms that should train on exactly the same verified pairs read the stream
+    solves back from one source run instead of generating them again.
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    history = (data.get("nme") or {}).get("stage_history") or []
+    out: dict[int, list[dict]] = {}
+    for entry in history:
+        records = (entry.get("stream_solve") or {}).get("records")
+        if records:
+            out[int(entry.get("stage", -1))] = [dict(r) for r in records]
     return out
 
 
@@ -645,21 +682,43 @@ def run_nme(
         )
         print(_fmt_eval(f"start ({active_name}) locked on skipped stages", ev0["summary"]), flush=True)
 
+    stream_from = getattr(args, "stream_from", None)
+    pinned_stream = _pinned_stream_records(Path(stream_from)) if stream_from else {}
+
+    stop_after = getattr(args, "stop_after_stage", None)
     for idx, stage in enumerate(stage_ids):
         if idx < start_stage:
             continue
+        if stop_after is not None and idx > int(stop_after):
+            # Diagnostic: later stages are not solved, tuned or evaluated.
+            break
         stage_t0 = time.perf_counter()
         stream_tasks = tasks_for_stages(suite["train"], [stage])
         task_by_id = {t.task_id: t for t in stream_tasks}
-        records, gen_s, peak = solve_repo_api_tasks(
-            backbone,
-            stream_tasks,
-            verifier,
-            max_new_tokens=int(args.max_new_tokens),
-            batch_size=int(args.batch_size),
-            retry_attempts=int(args.retry_attempts),
-            retrieval_examples=prior_examples,
-        )
+        pinned = int(stage) in pinned_stream
+        if stream_from and not pinned:
+            raise ValueError(f"--stream-from {stream_from} has no stream records for stage {stage}")
+        if pinned:
+            records = pinned_stream[int(stage)]
+            got = [r.get("task_id") for r in records]
+            want = [t.task_id for t in stream_tasks]
+            if got != want:
+                raise ValueError(
+                    f"--stream-from {stream_from} stage {stage}: task ids {got} "
+                    f"do not match this suite's stream tasks {want}"
+                )
+            gen_s, peak = 0.0, 0.0
+        else:
+            records, gen_s, peak = solve_repo_api_tasks(
+                backbone,
+                stream_tasks,
+                verifier,
+                max_new_tokens=int(args.max_new_tokens),
+                batch_size=int(args.batch_size),
+                retry_attempts=int(args.retry_attempts),
+                retrieval_examples=prior_examples,
+                normalize_feedback=bool(getattr(args, "normalize_feedback", False)),
+            )
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         all_solve_records.extend(records)
@@ -724,13 +783,15 @@ def run_nme(
                 "verified_episode_ids": logged_ids,
                 "generation_seconds": float(gen_s),
                 "peak_vram_gb": float(peak),
+                "pinned_from": str(stream_from) if pinned else None,
             }
         )
         print(
             f"\n=== repo-API stage {stage} ({REPO_API_FAMILIES[stage]}) === stream visible "
             f"verified {len(logged_ids)}/{len(stream_tasks)} "
             f"(hidden pass {solve_summary['task_pass_rate']*100:.0f}%, "
-            f"mean attempts {solve_summary['mean_attempts']:.1f}, {gen_s:.1f}s gen)",
+            f"mean attempts {solve_summary['mean_attempts']:.1f}, {gen_s:.1f}s gen)"
+            + (f" [pinned from {stream_from}]" if pinned else ""),
             flush=True,
         )
 
@@ -906,6 +967,26 @@ def main() -> None:
     parser.add_argument("--promotion-margin", type=float, default=0.05)
     parser.add_argument("--bootstrap-samples", type=int, default=2000)
     parser.add_argument("--retry-attempts", type=int, default=1)
+    parser.add_argument(
+        "--normalize-feedback", action="store_true",
+        help="strip durations, temp paths and addresses from the pytest output "
+        "shown in stream retry prompts, so retries are reproducible (off = raw "
+        "output, as in the committed runs)",
+    )
+    parser.add_argument(
+        "--verifier-hash-seeds", type=str, default="",
+        help="comma-separated PYTHONHASHSEED values: every pytest verification "
+        "runs once per seed and must pass under all of them, so code that "
+        "depends on set iteration order gets the same verdict in every run "
+        "(empty = inherited random hashing, as in the committed runs)",
+    )
+    parser.add_argument(
+        "--stream-from", type=Path, default=None,
+        help="summary.json of a finished run: reuse its stream-solve records "
+        "instead of generating them, so arms train on exactly the same pairs "
+        "(the stored verdicts are reused as-is: --retry-attempts, "
+        "--normalize-feedback and --verifier-hash-seeds do not apply to them)",
+    )
     parser.add_argument("--max-code-replay-episodes", type=int, default=32)
     parser.add_argument("--verifier-timeout", type=float, default=15.0)
     parser.add_argument(
@@ -958,6 +1039,11 @@ def main() -> None:
     parser.add_argument(
         "--start-stage", type=int, default=0,
         help="skip stream solve + sleep for stages before this index",
+    )
+    parser.add_argument(
+        "--stop-after-stage", type=int, default=None,
+        help="diagnostic: end the run after this stage index (later stages are "
+        "not solved, tuned or evaluated, so totals cover fewer locked tasks)",
     )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
@@ -1043,7 +1129,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.init_promoted_pairs and not args.init_adapter:
         parser.error("--init-promoted-pairs needs --init-adapter")
-    for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary):
+    for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary, args.stream_from):
         if path is not None and not Path(path).is_file():
             parser.error(f"file not found: {path}")
     if not 0 <= int(args.start_stage) < len(REPO_API_FAMILIES):
@@ -1059,7 +1145,25 @@ def main() -> None:
     t_total = time.perf_counter()
 
     suite = make_repo_api_suite()
-    verifier = RealPytestVerifier(timeout=float(args.verifier_timeout))
+    try:
+        hash_seeds = _parse_hash_seeds(args.verifier_hash_seeds)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.stream_from:
+        # Fail before the model loads, and never read a file this run overwrites.
+        if Path(args.stream_from).resolve() == Path(args.out).resolve():
+            parser.error("--stream-from must not be the same file as --out")
+        pinned_stages = set(_pinned_stream_records(Path(args.stream_from)))
+        last = len(REPO_API_FAMILIES) - 1 if args.stop_after_stage is None else int(args.stop_after_stage)
+        needed = set(range(int(args.start_stage or 0), last + 1))
+        if needed - pinned_stages:
+            parser.error(
+                f"--stream-from {args.stream_from} has no stream records for "
+                f"stage(s) {sorted(needed - pinned_stages)}"
+            )
+    verifier = RealPytestVerifier(
+        timeout=float(args.verifier_timeout), hash_seeds=hash_seeds or None
+    )
     locked_tasks = tasks_for_stages(suite["locked"], stage_ids)
     # Resolved before the model loads so a missing HumanEval file fails fast.
     coding_ctx = _coding_probe_ctx(args)
@@ -1132,6 +1236,10 @@ def main() -> None:
             "promotion_margin": float(args.promotion_margin),
             "bootstrap_samples": int(args.bootstrap_samples),
             "retry_attempts": int(args.retry_attempts),
+            "normalize_feedback": bool(args.normalize_feedback),
+            "verifier_hash_seeds": [int(x) for x in hash_seeds],
+            "stream_from": str(args.stream_from) if args.stream_from else None,
+            "stop_after_stage": args.stop_after_stage,
             "seed": int(args.seed),
             "stage_isolation": str(args.stage_isolation),
             "isolation_rank": int(args.isolation_rank),
@@ -1187,9 +1295,15 @@ def main() -> None:
     if coding_ctx is not None:
         payload["coding_probe"]["final"] = nme["coding_probe"]
 
+    compare_tasks, frozen_rows = locked_tasks, frozen["rows"]
+    if args.stop_after_stage is not None:
+        # Compare on the locked tasks the shortened run actually evaluated.
+        seen = {row["task_id"] for row in nme["rows"]}
+        compare_tasks = [t for t in locked_tasks if t.task_id in seen]
+        frozen_rows = [row for row in frozen["rows"] if row["task_id"] in seen]
     comparisons = {
         "nme_vs_frozen": _paired_compare(
-            frozen["rows"], nme["rows"], locked_tasks,
+            frozen_rows, nme["rows"], compare_tasks,
             "frozen_v0", "nme_sleep", n_boot=args.bootstrap_samples, seed=args.seed + 100,
         ),
     }

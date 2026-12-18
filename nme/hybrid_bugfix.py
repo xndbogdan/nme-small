@@ -702,16 +702,76 @@ def _parse_junit(xml_path: Path) -> tuple[int, int, tuple[tuple[str, bool], ...]
     return total, max(0, total - failed), tuple(outcomes)
 
 
+_FEEDBACK_NORMALIZERS = (
+    # pytest's wall-clock summary line only: "1 failed, 1 passed in 0.15s
+    # (0:00:01)", with or without the "====" rule around it.
+    (
+        re.compile(
+            r"(?m)^((?:=+ )?(?:\d+ (?:passed|failed|errors?|skipped|deselected|xfailed|"
+            r"xpassed|warnings?)(?:, )?)+|(?:=+ )?no tests ran) in \d+(?:\.\d+)?s"
+            r"(?: \(\d+:\d{2}:\d{2}\))?(?= =+$|$)"
+        ),
+        r"\1 in 0.00s",
+    ),
+    # the verifier's random work directory and pytest's numbered tmp_path root
+    (re.compile(r"nme_hybrid_pytest_[A-Za-z0-9_]+"), "nme_hybrid_pytest_x"),
+    (re.compile(r"pytest-of-[^/\s'\"]+/pytest-\d+"), "pytest-of-user/pytest-0"),
+    # object addresses in default reprs ("<Foo object at 0x7f...>")
+    (re.compile(r"\bat 0x[0-9a-fA-F]{6,}\b"), "at 0x0"),
+)
+
+
+def normalize_pytest_feedback(text: str) -> str:
+    """Strip run-to-run noise (durations, temp paths, addresses) from pytest output.
+
+    The retry prompt embeds the failing run's pytest output.  Left raw, the
+    wall-clock duration alone makes that prompt differ between otherwise
+    identical runs, and a greedy retry can then pass in one run and fail in
+    the next.
+    """
+    out = str(text)
+    for pattern, repl in _FEEDBACK_NORMALIZERS:
+        out = pattern.sub(repl, out)
+    return out
+
+
 class RealPytestVerifier:
     """Execute generated solution under a real pytest subprocess."""
 
-    def __init__(self, *, timeout: float = 12.0, work_root: str | None = None):
+    def __init__(
+        self,
+        *,
+        timeout: float = 12.0,
+        work_root: str | None = None,
+        hash_seeds: tuple[int, ...] | None = None,
+    ):
         self.timeout = float(timeout)
         self.work_root = work_root
+        # Opt-in.  Python randomizes str hashing per process, so code whose
+        # result depends on set iteration order (``list({...})``) passes or
+        # fails by chance from one pytest subprocess to the next.  With
+        # ``hash_seeds`` each verification runs once per seed, in order, under
+        # ``PYTHONHASHSEED=<seed>`` and passes only if every run passes; the
+        # first failing run is returned, so verdict and output are a function
+        # of the code alone.  None keeps the inherited (random) behaviour.
+        self.hash_seeds = tuple(int(s) for s in hash_seeds) if hash_seeds else None
+        for seed in self.hash_seeds or ():
+            if not 0 <= seed <= 4294967295:
+                raise ValueError(f"hash seed {seed} outside [0, 4294967295]")
 
     def verify(self, solution_code: str, test_code: str, *, filename: str = "test_solution.py") -> PytestResult:
         if not solution_code or not solution_code.strip():
             return PytestResult(False, 2, 0, 0, "empty solution", False, ())
+        if not self.hash_seeds:
+            return self._verify_once(solution_code, test_code, hash_seed=None)
+        result = None
+        for seed in self.hash_seeds:
+            result = self._verify_once(solution_code, test_code, hash_seed=seed)
+            if not result.passed:
+                break
+        return result
+
+    def _verify_once(self, solution_code: str, test_code: str, *, hash_seed: int | None) -> PytestResult:
         root = self.work_root
         if root is not None:
             Path(root).mkdir(parents=True, exist_ok=True)
@@ -724,6 +784,8 @@ class RealPytestVerifier:
             xml_path = tmp_path / "result.xml"
             env = dict(os.environ)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
+            if hash_seed is not None:
+                env["PYTHONHASHSEED"] = str(int(hash_seed))
             # Solution/test code may import real repo modules (e.g. the
             # repo-API adaptation benchmark imports nme.idle_sleep).
             env["PYTHONPATH"] = os.pathsep.join(
