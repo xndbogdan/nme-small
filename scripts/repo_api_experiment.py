@@ -21,6 +21,16 @@ Protocol:
     old-stage dev non-inferiority; pooled dev + current-stage probation
     promotion gate; audited retention guards; rollback on rejection);
   * cumulative locked evaluation after each stage (BWT), final comparisons.
+
+Optional (``--practice-tasks N``, default 0 = off): after each stage's stream
+solve the active adapter invents up to N extra practice exercises with the API
+source in its prompt (``nme/practice_tasks.py``).  Only exercises whose
+reference solution passes its own real-pytest tests, whose stub fails them and
+which do not resemble (source similarity) or behave like (hidden tests) a
+dev/probation/locked task are logged as additional context-distilled sleep
+episodes (``source="practice"``) for the same stage.  ``--practice-scale-steps``
+keeps the tune steps per pair constant; ``--tune-steps-by-stage`` replays those
+step counts in a practice-off control run.
 """
 
 from __future__ import annotations
@@ -52,6 +62,14 @@ from hybrid_realworld_experiment import (  # noqa: E402
     _train_report,
     backward_transfer_metrics,
 )
+from nme.coding_probe import (  # noqa: E402
+    DEFAULT_HUMANEVAL_PATH,
+    evaluate_coding_probe,
+    load_humaneval,
+    canonical_pair,
+    distill_humaneval,
+    split_humaneval,
+)
 from nme.hybrid_backbone import HybridBackboneConfig, HybridLlmBackbone  # noqa: E402
 from nme.hybrid_bugfix import RealPytestVerifier  # noqa: E402
 from nme.hybrid_nme import paired_bootstrap_ci  # noqa: E402
@@ -68,6 +86,13 @@ from nme.hybrid_repo_api import (  # noqa: E402
     tasks_for_stages,
 )
 from nme.hybrid_retention import evaluate_retention, retention_fingerprint  # noqa: E402
+from nme.practice_tasks import (  # noqa: E402
+    PRACTICE_SOURCE,
+    api_surface,
+    generate_practice_tasks,
+    heldout_tasks_of,
+    practice_episode,
+)
 from nme.idle_sleep import (  # noqa: E402
     IdleSleepConfig,
     IdleSleepRunner,
@@ -139,6 +164,75 @@ def _evaluate_locked(
     return {"rows": rows, "summary": summary, "retention": metrics}
 
 
+def _coding_probe_ctx(args) -> dict | None:
+    """HumanEval gate/audit subsets when ``--coding-probe N`` is on, else None.
+
+    Every option is read with ``getattr`` so hand-built ``args`` objects that
+    predate the coding probe keep working (probe off).
+    """
+    n_gate = int(getattr(args, "coding_probe", 0) or 0)
+    if n_gate <= 0:
+        return None
+    n_audit = int(getattr(args, "coding_probe_audit", 40))
+    path = Path(getattr(args, "coding_probe_path", None) or DEFAULT_HUMANEVAL_PATH)
+    gate, audit = split_humaneval(
+        load_humaneval(path), gate_size=n_gate, audit_size=n_audit
+    )
+    return {
+        "gate": gate,
+        "audit": audit,
+        "config": {
+            "source": "HumanEval",
+            "file": path.name,
+            "gate_size": int(len(gate)),
+            "audit_size": int(len(audit)),
+            "gate_task_ids": [p.task_id for p in gate],
+            "audit_task_ids": [p.task_id for p in audit],
+            "tolerance": float(getattr(args, "coding_probe_tolerance", 0.05)),
+            "max_new_tokens": int(getattr(args, "coding_probe_max_new_tokens", 384)),
+            "batch_size": int(getattr(args, "coding_probe_batch_size", 4)),
+            "timeout": float(getattr(args, "coding_probe_timeout", 10.0)),
+        },
+    }
+
+
+def _measure_coding_probe(backbone, problems, args) -> dict:
+    result = evaluate_coding_probe(
+        backbone,
+        list(problems),
+        max_new_tokens=int(getattr(args, "coding_probe_max_new_tokens", 384)),
+        batch_size=int(getattr(args, "coding_probe_batch_size", 4)),
+        timeout=float(getattr(args, "coding_probe_timeout", 10.0)),
+    )
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return result
+
+
+def _fmt_coding_probe(label: str, probe: dict) -> str:
+    parts = [
+        f"{name} {probe[name]['passed']}/{probe[name]['total']} "
+        f"(nll {probe[name]['canonical_nll']:.4f})"
+        for name in ("gate", "audit")
+        if name in probe
+    ]
+    return f"  coding probe {label}: " + " | ".join(parts)
+
+
+def _general_distill_pairs(backbone, args) -> list[tuple[str, str]]:
+    """Canonical (prompt, completion) pairs of probe-disjoint HumanEval problems."""
+    n = int(getattr(args, "general_distill", 0) or 0)
+    if n <= 0:
+        return []
+    path = Path(getattr(args, "coding_probe_path", None) or DEFAULT_HUMANEVAL_PATH)
+    gate = int(getattr(args, "coding_probe", 0) or 0)
+    audit = int(getattr(args, "coding_probe_audit", 40))
+    problems = distill_humaneval(
+        load_humaneval(path), n, reserve_gate=max(60, gate), reserve_audit=max(60, audit)
+    )
+    return [canonical_pair(backbone, p) for p in problems]
+
+
 def _build_runner(
     backbone,
     args,
@@ -173,6 +267,13 @@ def _build_runner(
             batch_size=int(args.batch_size),
         )
 
+    coding_ctx = _coding_probe_ctx(args)
+    coding_probe_eval = None
+    if coding_ctx is not None:
+
+        def coding_probe_eval(bb):
+            return _measure_coding_probe(bb, coding_ctx["gate"], args)
+
     cfg = IdleSleepConfig(
         state_dir=state_dir,
         episodes_path=episodes_path,
@@ -194,10 +295,31 @@ def _build_runner(
         score_batch_size=1,
         seed=int(args.seed),
         max_code_replay_episodes=int(args.max_code_replay_episodes),
+        replay_exclude_sources=(
+            (PRACTICE_SOURCE,) if _practice_config(args)["practice_exclude_from_replay"] else ()
+        ),
+        loss_by_source=_practice_config(args)["practice_tasks"] > 0,
         allow_grow=False,
         max_rank=int(args.max_rank),
         allow_prune=False,
         min_rank=int(args.min_rank),
+        # Opt-in stage isolation / distillation; getattr keeps hand-built
+        # argument namespaces (tests, notebooks) on the default path.
+        stage_isolation=str(getattr(args, "stage_isolation", "none")),
+        isolation_rank=int(getattr(args, "isolation_rank", 4)),
+        isolation_max_rank=int(getattr(args, "isolation_max_rank", 16)),
+        distill_weight=float(getattr(args, "distill_weight", 0.0)),
+        distill_topk=int(getattr(args, "distill_topk", 64)),
+        max_distill_pairs=int(getattr(args, "max_distill_pairs", 32)),
+        isolation_lr_compensation=bool(
+            getattr(args, "isolation_lr_compensation", True)
+        ),
+        distill_measure=bool(getattr(args, "distill_measure", False)),
+        distill_positions=str(getattr(args, "distill_positions", "completion")),
+        coding_probe_tolerance=float(getattr(args, "coding_probe_tolerance", 0.05)),
+        log_gate_rows=bool(getattr(args, "log_gate_rows", False)),
+        evaluate_only=bool(getattr(args, "evaluate_only", False)),
+        attempt_offset=int(getattr(args, "attempt_offset", 0)),
     )
     return IdleSleepRunner(
         backbone,
@@ -208,7 +330,236 @@ def _build_runner(
         probation_tasks_by_stage=prob_tasks,
         replay_pairs=retention_ctx["replay_pairs"],
         logger=lambda msg: print("  " + str(msg), flush=True),
+        coding_probe_eval=coding_probe_eval,
+        general_distill_pairs=_general_distill_pairs(backbone, args),
     )
+
+
+def _read_pairs_jsonl(path: Path) -> list[tuple[str, str]]:
+    """``{"prompt", "completion"}`` lines (the store's promoted_replay.jsonl)."""
+    pairs: list[tuple[str, str]] = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        row = json.loads(line)
+        pairs.append((str(row["prompt"]), str(row["completion"])))
+    return pairs
+
+
+def _seed_initial_adapter(backbone, runner: IdleSleepRunner, args) -> dict | None:
+    """Start the run from a saved promoted adapter instead of the zero v0.
+
+    Registers ``--init-adapter`` in the (fresh) store as generation 1 / ``v1``
+    and copies ``--init-promoted-pairs`` into its promoted-pair log, so the
+    runner sees exactly the state a run has right after that promotion:
+    replay, stage isolation and distillation all key off it.  Every arm of a
+    comparison can then tune the next stage from the same stage-A adapter.
+    """
+    adapter_path = getattr(args, "init_adapter", None)
+    pairs_path = getattr(args, "init_promoted_pairs", None)
+    if not adapter_path:
+        if pairs_path:
+            raise ValueError("--init-promoted-pairs needs --init-adapter")
+        return None
+    state = backbone.load_adapter_file(Path(adapter_path))
+    name = "v1"
+    backbone.load_adapter_state(state, activate_name=name)
+    store = runner.store
+    backbone.save_adapter(backbone.adapter_bank[name], store.adapter_path(name))
+    pairs = _read_pairs_jsonl(Path(pairs_path)) if pairs_path else []
+    store.append_promoted_pairs(pairs)
+    store.set_active(
+        name,
+        generation=1,
+        metadata={"action": "init_adapter", "source": str(adapter_path)},
+    )
+    if not pairs:
+        print(
+            "WARNING: --init-adapter without --init-promoted-pairs: no prior "
+            "code pairs for replay or distillation (stage isolation still applies)",
+            flush=True,
+        )
+    return {
+        "adapter": str(adapter_path),
+        "promoted_pairs": str(pairs_path) if pairs_path else None,
+        "n_promoted_pairs": int(len(pairs)),
+        "active": name,
+        "rank": int(backbone.rank),
+    }
+
+
+def _prior_examples_from_summary(path: Path, stages: list[int]) -> dict[int, str]:
+    """Rebuild skipped stages' retrieval examples from a finished run.
+
+    A full run shows each later stream solve the first verified repair of an
+    earlier stage; with ``--start-stage`` those solves are skipped, so the
+    example is read back from the source run's ``summary.json``.
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    history = (data.get("nme") or {}).get("stage_history") or []
+    out: dict[int, str] = {}
+    for entry in history:
+        stage = int(entry.get("stage", -1))
+        if stage not in stages:
+            continue
+        records = (entry.get("stream_solve") or {}).get("records") or []
+        rec0 = next((r for r in records if r.get("visible_passed")), None)
+        if rec0 is not None:
+            out[stage] = format_retrieval_example(rec0["code"])
+    return out
+
+
+def _mechanism_report(args, tune_attempts: list[dict]) -> tuple[dict, list[str]]:
+    """Did the requested opt-in mechanisms ever act?  -> (flags, warnings).
+
+    Isolation and distillation need a previously promoted adapter; in a run
+    where nothing was promoted before the last stage they silently never
+    apply and the run is just the baseline again.  The flags make that visible
+    at the top of the summary instead of only inside the attempt entries.
+    """
+    flags: dict = {}
+    warnings: list[str] = []
+
+    def _any(key: str, field: str) -> bool:
+        return any(bool((a.get(key) or {}).get(field)) for a in tune_attempts)
+
+    if str(getattr(args, "stage_isolation", "none")) != "none":
+        flags["isolation_requested"] = True
+        flags["isolation_applied_any"] = _any("isolation", "applied")
+        flags["isolation_attempts_applied"] = int(
+            sum(1 for a in tune_attempts if (a.get("isolation") or {}).get("applied"))
+        )
+        if not flags["isolation_applied_any"]:
+            reasons = sorted(
+                {str((a.get("isolation") or {}).get("reason")) for a in tune_attempts}
+            )
+            warnings.append(
+                f"--stage-isolation {args.stage_isolation} never applied "
+                f"(reasons: {reasons}); this run is a shared-subspace baseline"
+            )
+    weight = float(getattr(args, "distill_weight", 0.0))
+    if weight > 0.0:
+        flags["distill_requested"] = True
+        flags["distill_applied_any"] = _any("distill", "applied")
+        if not flags["distill_applied_any"]:
+            warnings.append(
+                f"--distill-weight {weight} never applied (no promoted or general pairs to "
+                "distill from at any tune); this run is an undistilled baseline"
+            )
+    if weight > 0.0 or bool(getattr(args, "distill_measure", False)):
+        flags["distill_measured_any"] = _any("distill", "measured")
+        if bool(getattr(args, "distill_measure", False)) and not flags["distill_measured_any"]:
+            warnings.append(
+                "--distill-measure recorded nothing (no promoted or general pairs at any tune)"
+            )
+    return flags, warnings
+
+
+def _practice_config(args) -> dict:
+    """Practice-task flags (all optional on ``args``; 0 tasks = feature off)."""
+    n_tasks = int(getattr(args, "practice_tasks", 0) or 0)
+    max_samples = int(getattr(args, "practice_max_samples", 0) or 0)
+    members = getattr(args, "practice_members", "") or ""
+    if not isinstance(members, str):
+        members = ",".join(str(m) for m in members)
+    return {
+        "practice_tasks": n_tasks,
+        "practice_temperature": float(getattr(args, "practice_temperature", 0.8)),
+        "practice_attempts_per_member": int(getattr(args, "practice_attempts_per_member", 2)),
+        "practice_max_new_tokens": int(getattr(args, "practice_max_new_tokens", 1400)),
+        "practice_leak_threshold": float(getattr(args, "practice_leak_threshold", 0.9)),
+        # 0 = auto: at most 3 sampled candidates per requested practice task.
+        "practice_max_samples": max_samples if max_samples > 0 else 3 * n_tasks,
+        # wall-time cap per stage, checked between generate calls (0 = none)
+        "practice_max_seconds": float(getattr(args, "practice_max_seconds", 900.0) or 0.0),
+        "practice_members": [m.strip() for m in members.split(",") if m.strip()],
+        "practice_member_order": str(getattr(args, "practice_member_order", "least_used")),
+        "practice_scale_steps": bool(getattr(args, "practice_scale_steps", False)),
+        "practice_exclude_from_replay": bool(
+            getattr(args, "practice_exclude_from_replay", False)
+        ),
+    }
+
+
+def _tune_steps_by_stage(args) -> list[int]:
+    raw = getattr(args, "tune_steps_by_stage", "") or ""
+    if isinstance(raw, str):
+        raw = [x for x in raw.split(",") if x.strip()]
+    return [int(x) for x in raw]
+
+
+def _stage_tune_steps(
+    args, stage_index: int, *, n_stream_pairs: int, n_practice_pairs: int, n_stream_tasks: int
+) -> int | None:
+    """Tune steps for one stage, or None to keep ``--tune-steps`` untouched.
+
+    ``--tune-steps-by-stage`` (explicit list, e.g. for a steps-matched
+    practice-off control) wins.  ``--practice-scale-steps`` keeps the steps per
+    task pair of the practice-off run: ``tune_steps * (stream + practice) /
+    stream`` (rounded up), so added practice pairs do not dilute the stream
+    pairs.
+    """
+    explicit = _tune_steps_by_stage(args)
+    if explicit:
+        if stage_index >= len(explicit):
+            raise ValueError(
+                f"--tune-steps-by-stage has {len(explicit)} entries, need one per stage"
+            )
+        return int(explicit[stage_index])
+    if _practice_config(args)["practice_scale_steps"] and n_practice_pairs > 0:
+        base = int(n_stream_pairs) if int(n_stream_pairs) > 0 else max(1, int(n_stream_tasks))
+        total = int(n_stream_pairs) + int(n_practice_pairs)
+        return int(-(-int(args.tune_steps) * total // base))
+    return None
+
+
+def _generate_practice_episodes(
+    backbone,
+    suite: dict,
+    verifier: RealPytestVerifier,
+    args,
+    stage: int,
+    episodes_path: Path,
+    stream_solutions: list[str],
+) -> dict:
+    """Wake-time practice: self-generated, pytest-verified extra sleep pairs.
+
+    Runs with the currently active adapter and the API source in the prompt
+    (the same information the wake prompt has).  Held-out tasks (dev,
+    probation, locked of all stages) only feed the leak guard.
+    """
+    pcfg = _practice_config(args)
+    surface = api_surface(int(stage))
+    members = [m for m in pcfg["practice_members"] if m in surface] or None
+    practice, report = generate_practice_tasks(
+        backbone,
+        int(stage),
+        verifier,
+        heldout_tasks=heldout_tasks_of(suite),
+        train_tasks=list(suite["train"]),
+        max_tasks=pcfg["practice_tasks"],
+        attempts_per_member=pcfg["practice_attempts_per_member"],
+        temperature=pcfg["practice_temperature"],
+        seed=int(args.seed) + 1000 * (int(stage) + 1),
+        max_new_tokens=pcfg["practice_max_new_tokens"],
+        batch_size=int(args.batch_size),
+        leak_threshold=pcfg["practice_leak_threshold"],
+        seen_solutions=stream_solutions,
+        members=members,
+        member_order=pcfg["practice_member_order"],
+        max_samples=pcfg["practice_max_samples"],
+        max_seconds=pcfg["practice_max_seconds"],
+    )
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    episode_ids: list[str] = []
+    for item in practice:
+        ep = practice_episode(backbone, item)
+        append_episode(episodes_path, ep)
+        episode_ids.append(ep.episode_id)
+    report["episode_ids"] = episode_ids
+    return report
 
 
 def run_nme(
@@ -242,6 +593,12 @@ def run_nme(
         retention_ctx=retention_ctx,
         stage_ids=stage_ids,
     )
+    coding_ctx = _coding_probe_ctx(args)
+    frozen_coding = (payload.get("coding_probe") or {}).get("frozen") or {}
+    if coding_ctx is not None and frozen_coding.get("gate"):
+        # The run starts from v0, which the caller already probed: reuse it
+        # instead of generating the gate subset a second time.
+        runner._store_coding_probe("v0", frozen_coding["gate"])
     prior_examples: dict[int, str] = {}
     stage_history: list[dict] = []
     stage_rows: dict[int, list[dict]] = {}
@@ -249,7 +606,48 @@ def run_nme(
     last_eval: dict = {"rows": [], "summary": {}, "retention": {}}
     active_name = "v0"
 
+    # Opt-in: start from a saved promoted adapter and/or skip early stages.
+    start_stage = int(getattr(args, "start_stage", 0) or 0)
+    if start_stage < 0 or start_stage >= len(stage_ids):
+        raise ValueError(
+            f"--start-stage {start_stage} out of range for {len(stage_ids)} stages"
+        )
+    init_info = _seed_initial_adapter(backbone, runner, args)
+    if init_info is not None:
+        active_name = str(init_info["active"])
+    skipped = list(stage_ids[:start_stage])
+    if skipped:
+        init_summary = getattr(args, "init_summary", None)
+        if init_summary:
+            prior_examples.update(_prior_examples_from_summary(Path(init_summary), skipped))
+        missing = [s for s in skipped if s not in prior_examples]
+        if missing:
+            print(
+                f"WARNING: no retrieval example for skipped stage(s) {missing} "
+                "(pass --init-summary <source run summary.json>); later stream "
+                "solves see fewer style references than in a full run",
+                flush=True,
+            )
+        # Locked rows of the skipped stages under the starting adapter are the
+        # "after learning" reference for backward transfer.
+        ev0 = _evaluate_locked(
+            backbone, tasks_for_stages(suite["locked"], skipped), verifier, args, retention_ctx
+        )
+        stage_rows[skipped[-1]] = ev0["rows"]
+        init_info = dict(init_info or {"adapter": None, "active": active_name})
+        init_info.update(
+            {
+                "start_stage": int(start_stage),
+                "skipped_stages": [int(s) for s in skipped],
+                "retrieval_example_stages": sorted(int(k) for k in prior_examples),
+                "locked_before": {"summary": ev0["summary"], "rows": ev0["rows"]},
+            }
+        )
+        print(_fmt_eval(f"start ({active_name}) locked on skipped stages", ev0["summary"]), flush=True)
+
     for idx, stage in enumerate(stage_ids):
+        if idx < start_stage:
+            continue
         stage_t0 = time.perf_counter()
         stream_tasks = tasks_for_stages(suite["train"], [stage])
         task_by_id = {t.task_id: t for t in stream_tasks}
@@ -336,6 +734,38 @@ def run_nme(
             flush=True,
         )
 
+        practice_report = None
+        if _practice_config(args)["practice_tasks"] > 0:
+            # Practice episodes carry this stage's id and are still pending,
+            # so the runner tunes on them together with the stream episodes.
+            practice_report = _generate_practice_episodes(
+                backbone, suite, verifier, args, int(stage), episodes_path,
+                [rec["code"] for rec in records if rec["visible_passed"]],
+            )
+            print(
+                f"  practice stage {stage}: accepted {practice_report['n_accepted']}/"
+                f"{practice_report['requested']} from {practice_report['n_candidates']} candidates "
+                f"{ {k: v for k, v in practice_report['outcomes'].items() if v} } "
+                f"members covered {len(practice_report['members_covered'])}/"
+                f"{len(practice_report['members'])} "
+                f"stopped by {practice_report['stopped_by']} "
+                f"[{practice_report['wall_seconds']:.1f}s, "
+                f"{practice_report['generation_seconds']:.1f}s gen]",
+                flush=True,
+            )
+
+        stage_steps = _stage_tune_steps(
+            args,
+            idx,
+            n_stream_pairs=len(logged_ids),
+            n_practice_pairs=len((practice_report or {}).get("episode_ids", [])),
+            n_stream_tasks=len(stream_tasks),
+        )
+        # Reset every stage so a scaled value never carries over to a later stage.
+        runner.config.tune_steps = int(args.tune_steps if stage_steps is None else stage_steps)
+        if stage_steps is not None:
+            print(f"  tune steps for stage {stage}: {stage_steps}", flush=True)
+
         cycle = runner.run_once(check_resources=False, allow_grow=None, allow_prune=None)
         attempts = cycle.get("tune_attempts", []) if cycle.get("event") == "sleep_cycle" else []
         print(
@@ -365,6 +795,10 @@ def run_nme(
                 "wall_seconds": float(time.perf_counter() - stage_t0),
             }
         )
+        if practice_report is not None:
+            stage_history[-1]["practice"] = practice_report
+        if stage_steps is not None:
+            stage_history[-1]["tune_steps"] = int(stage_steps)
         payload["nme"] = {
             "stage_history": stage_history,
             "stage_rows": {str(k): v for k, v in stage_rows.items()},
@@ -373,6 +807,8 @@ def run_nme(
             "episodes_path": str(episodes_path),
             "state_dir": str(state_dir),
         }
+        if init_info is not None:
+            payload["nme"]["init"] = init_info
         _save_summary(out_path, payload)
         print(_fmt_eval(f"NME stage {stage} cumulative locked", ev["summary"]), flush=True)
 
@@ -413,6 +849,33 @@ def run_nme(
             {s: tasks_for_stages(suite["locked"], [s]) for s in stage_ids},
         ),
     }
+    if init_info is not None:
+        result["init"] = init_info
+    mechanisms, warnings = _mechanism_report(args, tune_attempts)
+    if mechanisms:
+        result["mechanisms"] = mechanisms
+        payload["mechanisms"] = mechanisms
+    for message in warnings:
+        print(f"WARNING: {message}", flush=True)
+    if any("practice" in st for st in stage_history):
+        result["practice_episodes_total"] = int(
+            sum(len(st.get("practice", {}).get("episode_ids", [])) for st in stage_history)
+        )
+    if coding_ctx is not None:
+        # The final active adapter is the one loaded right now.  Its gate
+        # subset result is cached by the runner unless nothing was probed.
+        gate_probe = runner._coding_cache.get(active)
+        if gate_probe is None:
+            gate_probe = _measure_coding_probe(backbone, coding_ctx["gate"], args)
+        if active == "v0" and frozen_coding.get("audit"):
+            audit_probe = frozen_coding["audit"]
+        else:
+            audit_probe = _measure_coding_probe(backbone, coding_ctx["audit"], args)
+        result["coding_probe"] = {
+            "adapter": active,
+            "gate": gate_probe,
+            "audit": audit_probe,
+        }
     payload["nme"] = result
     _save_summary(out_path, payload)
     return result
@@ -445,13 +908,146 @@ def main() -> None:
     parser.add_argument("--retry-attempts", type=int, default=1)
     parser.add_argument("--max-code-replay-episodes", type=int, default=32)
     parser.add_argument("--verifier-timeout", type=float, default=15.0)
+    parser.add_argument(
+        "--stage-isolation", choices=("none", "grow_freeze"), default="none",
+        help="grow_freeze: once an adapter has been promoted, each later tune "
+        "grows the rank by --isolation-rank and trains only the new components",
+    )
+    parser.add_argument("--isolation-rank", type=int, default=4)
+    parser.add_argument("--isolation-max-rank", type=int, default=16)
+    parser.add_argument(
+        "--distill-weight", type=float, default=0.0,
+        help="weight of KL(previous promoted adapter || candidate) on the "
+        "promoted code pairs; 0 disables distillation",
+    )
+    parser.add_argument("--distill-topk", type=int, default=64)
+    parser.add_argument("--max-distill-pairs", type=int, default=32)
+    parser.add_argument(
+        "--no-isolation-lr-compensation", dest="isolation_lr_compensation",
+        action="store_false",
+        help="grow_freeze trains lora_B with lr * new_rank/old_rank so the new "
+        "components move the function as far per step as before the grow "
+        "(the grow lowers the LoRA scale alpha/rank); this turns that off",
+    )
+    parser.add_argument(
+        "--distill-measure", action="store_true",
+        help="record the KL to the previous promoted adapter before/after each "
+        "tune without adding it to the loss (baseline arm of a distill comparison)",
+    )
+    parser.add_argument(
+        "--distill-positions", choices=("completion", "prompt", "all"),
+        default="completion",
+        help="token positions of the promoted pairs the KL covers: completion "
+        "targets (already pinned by replay), prompt tokens, or all",
+    )
+    parser.add_argument(
+        "--init-adapter", type=Path, default=None,
+        help="saved promoted adapter (.pt) to start from instead of v0; it is "
+        "registered as v1 / generation 1",
+    )
+    parser.add_argument(
+        "--init-promoted-pairs", type=Path, default=None,
+        help="promoted_replay.jsonl of the run --init-adapter came from "
+        "(replay + distill pool)",
+    )
+    parser.add_argument(
+        "--init-summary", type=Path, default=None,
+        help="summary.json of the source run, to rebuild the retrieval example "
+        "of stages skipped by --start-stage",
+    )
+    parser.add_argument(
+        "--start-stage", type=int, default=0,
+        help="skip stream solve + sleep for stages before this index",
+    )
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--practice-tasks", type=int, default=0,
+        help="max self-generated, pytest-verified practice tasks per stage (0 = off)",
+    )
+    parser.add_argument("--practice-temperature", type=float, default=0.8)
+    parser.add_argument("--practice-attempts-per-member", type=int, default=2)
+    parser.add_argument("--practice-max-new-tokens", type=int, default=1400)
+    parser.add_argument(
+        "--practice-max-samples", type=int, default=0,
+        help="max sampled practice candidates per stage (0 = 3 x --practice-tasks)",
+    )
+    parser.add_argument(
+        "--practice-max-seconds", type=float, default=900.0,
+        help="wall-time cap for practice generation per stage, checked between "
+        "generate calls (0 = no cap)",
+    )
+    parser.add_argument(
+        "--practice-members", type=str, default="",
+        help="comma-separated API members to target (e.g. "
+        "'SleepEpisode.diff,AdapterStore.load_processed'); members not in a stage's "
+        "API are ignored for that stage; default: automatic least-used-first order",
+    )
+    parser.add_argument(
+        "--practice-member-order", choices=("least_used", "callables_first"),
+        default="least_used",
+        help="least_used: members read/called by the fewest training completions first; "
+        "callables_first: functions/methods/properties before plain dataclass fields",
+    )
+    parser.add_argument(
+        "--practice-scale-steps", action="store_true",
+        help="keep tune steps per pair constant: steps = tune_steps * (stream + practice) / stream",
+    )
+    parser.add_argument(
+        "--practice-exclude-from-replay", action="store_true",
+        help="do not add promoted practice pairs to the code-replay pool of later stages",
+    )
+    parser.add_argument(
+        "--tune-steps-by-stage", type=str, default="",
+        help="comma-separated tune steps per stage, overriding --tune-steps "
+        "(steps-matched control for a --practice-scale-steps run)",
+    )
+    parser.add_argument(
+        "--practice-leak-threshold", type=float, default=0.9,
+        help="reject practice tasks whose solution similarity to a held-out reference exceeds this",
+    )
+    parser.add_argument(
+        "--coding-probe", type=int, default=0,
+        help="number of HumanEval gate-subset problems for the coding-probe promotion guard "
+             "(0 = off; needs scripts/fetch_humaneval.py to have been run)",
+    )
+    parser.add_argument("--evaluate-only", action="store_true",
+                        help="gate every tune attempt but never promote (diagnostic)")
+    parser.add_argument(
+        "--general-distill", type=int, default=0,
+        help="number of HumanEval problems (disjoint from the coding probe's gate and "
+             "audit subsets) whose prompts join the KL distillation pool; the teacher is "
+             "the adapter active at tune entry, i.e. the frozen model for stage 0. "
+             "Needs --distill-weight > 0 to have an effect",
+    )
+    parser.add_argument("--attempt-offset", type=int, default=0,
+                        help="index of the first tune attempt (replays a specific attempt's seeds; diagnostic)")
+    parser.add_argument("--log-gate-rows", action="store_true",
+                        help="record active/candidate dev-task outputs in each tune attempt")
+    parser.add_argument(
+        "--coding-probe-tolerance", type=float, default=0.05,
+        help="max allowed drop in gate-subset pass rate vs the active adapter",
+    )
+    parser.add_argument(
+        "--coding-probe-audit", type=int, default=40,
+        help="number of disjoint audit-subset problems (reported for frozen and final, never gates)",
+    )
+    parser.add_argument("--coding-probe-path", type=Path, default=DEFAULT_HUMANEVAL_PATH)
+    parser.add_argument("--coding-probe-max-new-tokens", type=int, default=384)
+    parser.add_argument("--coding-probe-batch-size", type=int, default=4)
+    parser.add_argument("--coding-probe-timeout", type=float, default=10.0)
     parser.add_argument(
         "--out",
         type=Path,
         default=ROOT / "results" / "repo_api" / "qwen25_coder_14b" / "summary.json",
     )
     args = parser.parse_args()
+    if args.init_promoted_pairs and not args.init_adapter:
+        parser.error("--init-promoted-pairs needs --init-adapter")
+    for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary):
+        if path is not None and not Path(path).is_file():
+            parser.error(f"file not found: {path}")
+    if not 0 <= int(args.start_stage) < len(REPO_API_FAMILIES):
+        parser.error(f"--start-stage must be in [0, {len(REPO_API_FAMILIES) - 1}]")
     out_dir = args.out.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     target_modules = tuple(
@@ -465,6 +1061,8 @@ def main() -> None:
     suite = make_repo_api_suite()
     verifier = RealPytestVerifier(timeout=float(args.verifier_timeout))
     locked_tasks = tasks_for_stages(suite["locked"], stage_ids)
+    # Resolved before the model loads so a missing HumanEval file fails fast.
+    coding_ctx = _coding_probe_ctx(args)
 
     backbone_cfg = HybridBackboneConfig(
         model_id=args.model_id,
@@ -509,6 +1107,10 @@ def main() -> None:
         "environment": "repo_api_idle_sleep",
         "config": {
             "model_id": args.model_id,
+            "general_distill": int(getattr(args, "general_distill", 0) or 0),
+            "evaluate_only": bool(getattr(args, "evaluate_only", False)),
+            "attempt_offset": int(getattr(args, "attempt_offset", 0) or 0),
+            "log_gate_rows": bool(getattr(args, "log_gate_rows", False)),
             "architecture": "dense_qwen25_coder_14b_locked",
             "load_in_4bit": True,
             "target_modules": list(target_modules),
@@ -531,6 +1133,23 @@ def main() -> None:
             "bootstrap_samples": int(args.bootstrap_samples),
             "retry_attempts": int(args.retry_attempts),
             "seed": int(args.seed),
+            "stage_isolation": str(args.stage_isolation),
+            "isolation_rank": int(args.isolation_rank),
+            "isolation_max_rank": int(args.isolation_max_rank),
+            "distill_weight": float(args.distill_weight),
+            "distill_topk": int(args.distill_topk),
+            "max_distill_pairs": int(args.max_distill_pairs),
+            "isolation_lr_compensation": bool(args.isolation_lr_compensation),
+            "distill_measure": bool(args.distill_measure),
+            "distill_positions": str(args.distill_positions),
+            "init_adapter": str(args.init_adapter) if args.init_adapter else None,
+            "init_promoted_pairs": (
+                str(args.init_promoted_pairs) if args.init_promoted_pairs else None
+            ),
+            "init_summary": str(args.init_summary) if args.init_summary else None,
+            "start_stage": int(args.start_stage),
+            **_practice_config(args),
+            "tune_steps_by_stage": _tune_steps_by_stage(args),
             "protocol": "repo-API adaptation + context distillation: wake (stream solve) prompts include real nme.idle_sleep API source + buggy code + visible pytest; logged sleep pairs and dev/probation/locked prompts strip the API source and visible tests (spec + required function + code only), so training must internalize the API instead of copying from context; IdleSleepRunner tunes on verified sleep pairs with QA+prior-promoted-code replay/anchor, strict dev edit gate + promotion gate + audited retention guards + rollback",
         },
         "suite": suite_fingerprint(suite),
@@ -545,6 +1164,18 @@ def main() -> None:
     payload["frozen_locked"] = frozen
     _save_summary(args.out, payload)
     print(_fmt_eval("frozen v0 locked", frozen["summary"]), flush=True)
+    if coding_ctx is not None:
+        payload["config"]["coding_probe"] = coding_ctx["config"]
+        payload["coding_probe"] = {
+            "config": coding_ctx["config"],
+            "frozen": {
+                "adapter": "v0",
+                "gate": _measure_coding_probe(backbone, coding_ctx["gate"], args),
+                "audit": _measure_coding_probe(backbone, coding_ctx["audit"], args),
+            },
+        }
+        _save_summary(args.out, payload)
+        print(_fmt_coding_probe("frozen v0", payload["coding_probe"]["frozen"]), flush=True)
 
     backbone.load_adapter_state(v0, activate_name="v0")
     if torch.cuda.is_available():
@@ -553,6 +1184,8 @@ def main() -> None:
         backbone, suite, verifier, args, stage_ids, retention_ctx, v0, out_dir, payload, args.out
     )
     payload["nme"] = nme
+    if coding_ctx is not None:
+        payload["coding_probe"]["final"] = nme["coding_probe"]
 
     comparisons = {
         "nme_vs_frozen": _paired_compare(
@@ -580,6 +1213,14 @@ def main() -> None:
         flush=True,
     )
     print(f"  mean BWT {nme['backward_transfer']['mean_bwt']}", flush=True)
+    if coding_ctx is not None:
+        print(_fmt_coding_probe("frozen v0", payload["coding_probe"]["frozen"]), flush=True)
+        print(
+            _fmt_coding_probe(
+                f"final ({nme['coding_probe']['adapter']})", nme["coding_probe"]
+            ),
+            flush=True,
+        )
     print(f"Wrote {args.out} in {payload['elapsed_seconds']:.1f}s", flush=True)
 
 

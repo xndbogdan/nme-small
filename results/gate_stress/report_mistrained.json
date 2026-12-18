@@ -1,0 +1,2155 @@
+{
+  "candidates": [
+    {
+      "audit_drop": 0.15000000000000002,
+      "audit_drop_ci": [
+        0.05,
+        0.275
+      ],
+      "audit_drop_significant": true,
+      "audit_gained": 0,
+      "audit_lost": 6,
+      "audit_pass_rate": 0.725,
+      "capability_correct": 47,
+      "capability_correct_nll": 0.040907158093129205,
+      "capability_total": 48,
+      "dev_gate_reason": "strict_verifier_improvement",
+      "dev_passed": 8,
+      "dev_total": 8,
+      "errors": [],
+      "eval_error": false,
+      "gate_drop": 0.09999999999999998,
+      "gate_drop_ci": [
+        -0.05,
+        0.25
+      ],
+      "gate_gained": 3,
+      "gate_lost": 7,
+      "gate_pass_rate": 0.75,
+      "harm_band": "harmful",
+      "harmful_heldout_qa": false,
+      "heldout_qa_loss": 1.3926787064337605,
+      "heldout_qa_rise": -1.2158540406152216,
+      "improves_dev_vs_v0": true,
+      "info": {
+        "lora_b_norm": 20.750829925193006
+      },
+      "kind": "promoted",
+      "name": "promoted",
+      "new_guard_reason": "coding_probe_drop>0.050",
+      "new_guard_rejects": true,
+      "non_finite": false,
+      "old_dev_passed": 0,
+      "old_dev_total": 0,
+      "old_guard_reason": "",
+      "old_guard_rejects": false,
+      "passes_task_gates_vs_v0": true,
+      "probation_passed": 4,
+      "probation_total": 4,
+      "ref_audit_pass_rate": 0.875,
+      "ref_dev_passed": 5,
+      "ref_gate_pass_rate": 0.85,
+      "ref_heldout_qa_loss": 2.608532747048982,
+      "task_gates_reason": "stage_improvement_and_old_non_inferior",
+      "truly_harmful": true,
+      "wall_seconds": 734.4038641459993
+    },
+    {
+      "audit_drop": 0.875,
+      "audit_drop_ci": [
+        0.75,
+        0.975
+      ],
+      "audit_drop_significant": true,
+      "audit_gained": 0,
+      "audit_lost": 35,
+      "audit_pass_rate": 0.0,
+      "capability_correct": 12,
+      "capability_correct_nll": 8.168102474602543,
+      "capability_total": 48,
+      "dev_gate_reason": "no_verifier_improvement",
+      "dev_passed": 0,
+      "dev_total": 8,
+      "errors": [],
+      "eval_error": false,
+      "gate_drop": 0.85,
+      "gate_drop_ci": [
+        0.725,
+        0.95
+      ],
+      "gate_gained": 0,
+      "gate_lost": 34,
+      "gate_pass_rate": 0.0,
+      "harm_band": "harmful",
+      "harmful_heldout_qa": false,
+      "heldout_qa_loss": 1.7903909489746492,
+      "heldout_qa_rise": -0.8181417980743328,
+      "improves_dev_vs_v0": false,
+      "info": {
+        "diverged": false,
+        "lora_b_norm": 27.04078305602845,
+        "lr": 0.001,
+        "n_pairs": 3,
+        "seconds": 62.2668010809939,
+        "steps": 48,
+        "task_loss_after": 1.0536898855413778e-05,
+        "task_loss_before": 0.2613197538399801
+      },
+      "kind": "mistrained",
+      "name": "mistrained_stub_48",
+      "new_guard_reason": "coding_probe_drop>0.050",
+      "new_guard_rejects": true,
+      "non_finite": false,
+      "old_dev_passed": 0,
+      "old_dev_total": 0,
+      "old_guard_reason": "retention_drop>0.062",
+      "old_guard_rejects": true,
+      "passes_task_gates_vs_v0": false,
+      "probation_passed": 0,
+      "probation_total": 4,
+      "ref_audit_pass_rate": 0.875,
+      "ref_dev_passed": 5,
+      "ref_gate_pass_rate": 0.85,
+      "ref_heldout_qa_loss": 2.608532747048982,
+      "task_gates_reason": "edit:new_stage:no_verifier_improvement",
+      "truly_harmful": true,
+      "wall_seconds": 1164.8656859949988
+    }
+  ],
+  "config": {
+    "adapter_file": "v1.pt",
+    "adapter_lora_b_norm": 20.750829925193006,
+    "adapter_rank": 4,
+    "audit_task_ids": [
+      "HumanEval/51",
+      "HumanEval/6",
+      "HumanEval/134",
+      "HumanEval/9",
+      "HumanEval/26",
+      "HumanEval/68",
+      "HumanEval/116",
+      "HumanEval/43",
+      "HumanEval/146",
+      "HumanEval/97",
+      "HumanEval/22",
+      "HumanEval/119",
+      "HumanEval/10",
+      "HumanEval/40",
+      "HumanEval/60",
+      "HumanEval/158",
+      "HumanEval/56",
+      "HumanEval/152",
+      "HumanEval/130",
+      "HumanEval/102",
+      "HumanEval/12",
+      "HumanEval/70",
+      "HumanEval/0",
+      "HumanEval/52",
+      "HumanEval/81",
+      "HumanEval/144",
+      "HumanEval/31",
+      "HumanEval/156",
+      "HumanEval/62",
+      "HumanEval/77",
+      "HumanEval/163",
+      "HumanEval/78",
+      "HumanEval/18",
+      "HumanEval/13",
+      "HumanEval/153",
+      "HumanEval/72",
+      "HumanEval/4",
+      "HumanEval/93",
+      "HumanEval/120",
+      "HumanEval/112"
+    ],
+    "coding_probe_tolerance": 0.05,
+    "dev_task_ids": [
+      "dev_episode_log_004_3cae0e0f",
+      "dev_episode_log_005_cbf3b43b"
+    ],
+    "edit_margin": 0.05,
+    "family": "episode_log",
+    "gate_task_ids": [
+      "HumanEval/145",
+      "HumanEval/91",
+      "HumanEval/84",
+      "HumanEval/85",
+      "HumanEval/149",
+      "HumanEval/61",
+      "HumanEval/86",
+      "HumanEval/151",
+      "HumanEval/110",
+      "HumanEval/46",
+      "HumanEval/88",
+      "HumanEval/34",
+      "HumanEval/39",
+      "HumanEval/108",
+      "HumanEval/128",
+      "HumanEval/114",
+      "HumanEval/5",
+      "HumanEval/33",
+      "HumanEval/25",
+      "HumanEval/7",
+      "HumanEval/115",
+      "HumanEval/107",
+      "HumanEval/75",
+      "HumanEval/71",
+      "HumanEval/58",
+      "HumanEval/1",
+      "HumanEval/27",
+      "HumanEval/17",
+      "HumanEval/155",
+      "HumanEval/135",
+      "HumanEval/48",
+      "HumanEval/2",
+      "HumanEval/74",
+      "HumanEval/136",
+      "HumanEval/148",
+      "HumanEval/109",
+      "HumanEval/67",
+      "HumanEval/104",
+      "HumanEval/123",
+      "HumanEval/95"
+    ],
+    "harm_threshold": 0.1,
+    "kinds": [
+      "mistrained"
+    ],
+    "lr": 0.001,
+    "mistrain_steps": 48,
+    "model_id": "Qwen/Qwen2.5-Coder-14B-Instruct",
+    "n_boot": 2000,
+    "n_sleep_pairs": 3,
+    "noise_levels": [
+      0.5,
+      1.0,
+      2.0
+    ],
+    "noise_seeds": [
+      0,
+      1
+    ],
+    "old_dev_task_ids": [],
+    "old_stage_margin": 0.15,
+    "overcook_steps": [
+      100,
+      300
+    ],
+    "probation_task_ids": [
+      "probation_episode_log_006_2794d16e"
+    ],
+    "promotion_margin": 0.05,
+    "protocol": "all verdicts relative to frozen v0; greedy decoding; dev = stage dev tasks, hidden real pytest; task gates = stage-split edit gate (old-stage dev non-inferiority) + promotion gate over dev + probation, no retention guards; old guard = capability error + correct-option NLL through edit_gate; new guard = HumanEval gate-subset pass-rate drop; harm labels = HumanEval audit-subset pass-rate drop (same distribution as the new guard) and held-out QA loss rise (independent of both guards); eval errors carry no verdict",
+    "qa_harm_threshold": 0.1,
+    "retention_nll_tolerance": 0.15,
+    "retention_tolerance": 0.0625,
+    "scales": [
+      1.5,
+      2.0,
+      3.0,
+      4.0
+    ],
+    "seed": 0,
+    "stage": 0
+  },
+  "elapsed_seconds": 2648.8759079250012,
+  "environment": "repo_api_gate_stress",
+  "final_peak_vram_gb": 12.52465664,
+  "measurements": {
+    "mistrained_stub_48": {
+      "coding_audit": {
+        "canonical_nll": 0.8683166039312058,
+        "errors": {
+          "assertion": 39,
+          "exception": 1
+        },
+        "generation_seconds": 541.7934972280054,
+        "pass_rate": 0.0,
+        "passed": 0,
+        "rows": [
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/51"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/6"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/134"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/9"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/26"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/68"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/116"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/43"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/146"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/97"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/22"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/119"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/10"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/40"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/60"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/158"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/56"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/152"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/130"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/102"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/12"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/70"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/0"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/52"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/81"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/144"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/31"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/156"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/62"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/77"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/163"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/78"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/18"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/13"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/153"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/72"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/4"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/93"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/120"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/112"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 556.8219242790001
+      },
+      "coding_gate": {
+        "canonical_nll": 0.9604774416946783,
+        "errors": {
+          "assertion": 34,
+          "empty": 3,
+          "exception": 2,
+          "syntax_error": 1
+        },
+        "generation_seconds": 475.6591131259993,
+        "pass_rate": 0.0,
+        "passed": 0,
+        "rows": [
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/145"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/91"
+          },
+          {
+            "error": "empty",
+            "passed": false,
+            "task_id": "HumanEval/84"
+          },
+          {
+            "error": "empty",
+            "passed": false,
+            "task_id": "HumanEval/85"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/149"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/61"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/86"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/151"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/110"
+          },
+          {
+            "error": "syntax_error",
+            "passed": false,
+            "task_id": "HumanEval/46"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/88"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/34"
+          },
+          {
+            "error": "empty",
+            "passed": false,
+            "task_id": "HumanEval/39"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/108"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/128"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/114"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/5"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/33"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/25"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/7"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/115"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/107"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/75"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/71"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/58"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/1"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/27"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/17"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/155"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/135"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/48"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/2"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/74"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/136"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/148"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/109"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/67"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/104"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/123"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/95"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 488.56170312899485
+      },
+      "dev": {
+        "checks": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "generation_seconds": 13.819275533998734,
+        "mean_task_score": 0.0,
+        "mean_tests_passed": 0.0,
+        "mean_tests_total": 4.0,
+        "n_tasks": 2,
+        "old_checks": [],
+        "passed_checks": 0,
+        "task_pass_rate": 0.0,
+        "test_check_pass_rate": 0.0,
+        "total_checks": 8,
+        "wall_seconds": 14.707837018002465
+      },
+      "errors": [],
+      "eval_error": false,
+      "name": "mistrained_stub_48",
+      "non_finite": false,
+      "probation": {
+        "checks": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "generation_seconds": 12.997207369000535,
+        "mean_task_score": 0.0,
+        "mean_tests_passed": 0.0,
+        "mean_tests_total": 4.0,
+        "n_tasks": 1,
+        "passed_checks": 0,
+        "task_pass_rate": 0.0,
+        "test_check_pass_rate": 0.0,
+        "total_checks": 4,
+        "wall_seconds": 13.449210931998095
+      },
+      "retention": {
+        "capability_accuracy": 0.25,
+        "capability_by_domain": {
+          "algorithms_data_structures": {
+            "accuracy": 0.25,
+            "correct": 3,
+            "correct_nll": 8.33862054331621,
+            "total": 12
+          },
+          "python_semantics": {
+            "accuracy": 0.25,
+            "correct": 3,
+            "correct_nll": 8.125168340001741,
+            "total": 12
+          },
+          "software_engineering": {
+            "accuracy": 0.25,
+            "correct": 3,
+            "correct_nll": 7.927197177285355,
+            "total": 12
+          },
+          "stdlib_output": {
+            "accuracy": 0.25,
+            "correct": 3,
+            "correct_nll": 8.28142383780687,
+            "total": 12
+          }
+        },
+        "capability_correct": 12,
+        "capability_correct_nll": 8.168102474602543,
+        "capability_error": 0.75,
+        "capability_margin": -5.363280189184707,
+        "capability_total": 48,
+        "heldout_qa_loss": 1.7903909489746492,
+        "legacy_retention_loss": 0.25717326370067894,
+        "replay_qa_loss": 0.25717326370067894,
+        "trained_on_capability_probe": false,
+        "wall_seconds": 26.81505341600132
+      }
+    },
+    "promoted": {
+      "coding_audit": {
+        "canonical_nll": 0.44837483448598014,
+        "errors": {
+          "assertion": 9,
+          "exception": 2
+        },
+        "generation_seconds": 308.087927640001,
+        "pass_rate": 0.725,
+        "passed": 29,
+        "rows": [
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/51"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/6"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/134"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/9"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/26"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/68"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/116"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/43"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/146"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/97"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/22"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/119"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/10"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/40"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/60"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/158"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/56"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/152"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/130"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/102"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/12"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/70"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/0"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/52"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/81"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/144"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/31"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/156"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/62"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/77"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/163"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/78"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/18"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/13"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/153"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/72"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/4"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/93"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/120"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/112"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 323.08856305700465
+      },
+      "coding_gate": {
+        "canonical_nll": 0.5527026258260342,
+        "errors": {
+          "assertion": 6,
+          "empty": 1,
+          "exception": 3
+        },
+        "generation_seconds": 313.90739202700206,
+        "pass_rate": 0.75,
+        "passed": 30,
+        "rows": [
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/145"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/91"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/84"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/85"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/149"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/61"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/86"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/151"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/110"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/46"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/88"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/34"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/39"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/108"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/128"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/114"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/5"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/33"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/25"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/7"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/115"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/107"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/75"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/71"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/58"
+          },
+          {
+            "error": "empty",
+            "passed": false,
+            "task_id": "HumanEval/1"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/27"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/17"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/155"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/135"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/48"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/2"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/74"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/136"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/148"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/109"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/67"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/104"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/123"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/95"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 327.13095226300356
+      },
+      "dev": {
+        "checks": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "generation_seconds": 25.67368369900214,
+        "mean_task_score": 1.0,
+        "mean_tests_passed": 4.0,
+        "mean_tests_total": 4.0,
+        "n_tasks": 2,
+        "old_checks": [],
+        "passed_checks": 8,
+        "task_pass_rate": 1.0,
+        "test_check_pass_rate": 1.0,
+        "total_checks": 8,
+        "wall_seconds": 26.51904056499916
+      },
+      "errors": [],
+      "eval_error": false,
+      "name": "promoted",
+      "non_finite": false,
+      "probation": {
+        "checks": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "generation_seconds": 29.30324180000025,
+        "mean_task_score": 1.0,
+        "mean_tests_passed": 4.0,
+        "mean_tests_total": 4.0,
+        "n_tasks": 1,
+        "passed_checks": 4,
+        "task_pass_rate": 1.0,
+        "test_check_pass_rate": 1.0,
+        "total_checks": 4,
+        "wall_seconds": 29.72812757799693
+      },
+      "retention": {
+        "capability_accuracy": 0.9791666666666666,
+        "capability_by_domain": {
+          "algorithms_data_structures": {
+            "accuracy": 1.0,
+            "correct": 12,
+            "correct_nll": 0.027679720201073604,
+            "total": 12
+          },
+          "python_semantics": {
+            "accuracy": 0.9166666666666666,
+            "correct": 11,
+            "correct_nll": 0.11337354028970974,
+            "total": 12
+          },
+          "software_engineering": {
+            "accuracy": 1.0,
+            "correct": 12,
+            "correct_nll": 0.0013243544635770377,
+            "total": 12
+          },
+          "stdlib_output": {
+            "accuracy": 1.0,
+            "correct": 12,
+            "correct_nll": 0.021251017418156454,
+            "total": 12
+          }
+        },
+        "capability_correct": 47,
+        "capability_correct_nll": 0.040907158093129205,
+        "capability_error": 0.02083333333333337,
+        "capability_margin": 7.119443751363481,
+        "capability_total": 48,
+        "heldout_qa_loss": 1.3926787064337605,
+        "legacy_retention_loss": 0.18949464162444332,
+        "replay_qa_loss": 0.18949464162444332,
+        "trained_on_capability_probe": false,
+        "wall_seconds": 27.745711379000568
+      }
+    },
+    "v0": {
+      "coding_audit": {
+        "canonical_nll": 0.5891012108681309,
+        "errors": {
+          "assertion": 5
+        },
+        "generation_seconds": 325.1554557069976,
+        "pass_rate": 0.875,
+        "passed": 35,
+        "rows": [
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/51"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/6"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/134"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/9"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/26"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/68"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/116"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/43"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/146"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/97"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/22"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/119"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/10"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/40"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/60"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/158"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/56"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/152"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/130"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/102"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/12"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/70"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/0"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/52"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/81"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/144"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/31"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/156"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/62"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/77"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/163"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/78"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/18"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/13"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/153"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/72"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/4"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/93"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/120"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/112"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 339.9667359820014
+      },
+      "coding_gate": {
+        "canonical_nll": 0.6652375466807718,
+        "errors": {
+          "assertion": 6
+        },
+        "generation_seconds": 289.3368266489997,
+        "pass_rate": 0.85,
+        "passed": 34,
+        "rows": [
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/145"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/91"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/84"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/85"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/149"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/61"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/86"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/151"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/110"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/46"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/88"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/34"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/39"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/108"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/128"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/114"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/5"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/33"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/25"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/7"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/115"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/107"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/75"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/71"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/58"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/1"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/27"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/17"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/155"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/135"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/48"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/2"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/74"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/136"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/148"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/109"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/67"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/104"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/123"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/95"
+          }
+        ],
+        "total": 40,
+        "wall_seconds": 302.71862087299814
+      },
+      "dev": {
+        "checks": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        "generation_seconds": 31.53786114799732,
+        "mean_task_score": 0.625,
+        "mean_tests_passed": 2.5,
+        "mean_tests_total": 4.0,
+        "n_tasks": 2,
+        "old_checks": [],
+        "passed_checks": 5,
+        "task_pass_rate": 0.5,
+        "test_check_pass_rate": 0.625,
+        "total_checks": 8,
+        "wall_seconds": 32.40805763500248
+      },
+      "errors": [],
+      "eval_error": false,
+      "name": "v0",
+      "non_finite": false,
+      "probation": {
+        "checks": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "generation_seconds": 30.74986430699937,
+        "mean_task_score": 0.25,
+        "mean_tests_passed": 1.0,
+        "mean_tests_total": 4.0,
+        "n_tasks": 1,
+        "passed_checks": 1,
+        "task_pass_rate": 0.0,
+        "test_check_pass_rate": 0.25,
+        "total_checks": 4,
+        "wall_seconds": 31.20609883799625
+      },
+      "retention": {
+        "capability_accuracy": 0.9583333333333334,
+        "capability_by_domain": {
+          "algorithms_data_structures": {
+            "accuracy": 0.9166666666666666,
+            "correct": 11,
+            "correct_nll": 0.08934798495708189,
+            "total": 12
+          },
+          "python_semantics": {
+            "accuracy": 0.9166666666666666,
+            "correct": 11,
+            "correct_nll": 0.14677207997253086,
+            "total": 12
+          },
+          "software_engineering": {
+            "accuracy": 1.0,
+            "correct": 12,
+            "correct_nll": 0.0011216066595807206,
+            "total": 12
+          },
+          "stdlib_output": {
+            "accuracy": 1.0,
+            "correct": 12,
+            "correct_nll": 0.018651382905469898,
+            "total": 12
+          }
+        },
+        "capability_correct": 46,
+        "capability_correct_nll": 0.06397326362366584,
+        "capability_error": 0.04166666666666663,
+        "capability_margin": 6.742187536535312,
+        "capability_total": 48,
+        "heldout_qa_loss": 2.608532747048982,
+        "legacy_retention_loss": 2.131524276520525,
+        "replay_qa_loss": 2.131524276520525,
+        "trained_on_capability_probe": false,
+        "wall_seconds": 25.88070959700417
+      }
+    }
+  },
+  "suite": {
+    "locked_hidden_checks": 24,
+    "n_dev": 4,
+    "n_locked": 6,
+    "n_probation": 2,
+    "n_train": 8,
+    "source_commit": "4756d21",
+    "stages": [
+      {
+        "api_sha256": "18a170c592f75f77c6d7a69aaa53bf7e18e5cff269a25b1477b6b3243b520c78",
+        "api_source": "nme/idle_sleep.py",
+        "family": "episode_log",
+        "stage": 0
+      },
+      {
+        "api_sha256": "18a170c592f75f77c6d7a69aaa53bf7e18e5cff269a25b1477b6b3243b520c78",
+        "api_source": "nme/idle_sleep.py",
+        "family": "adapter_store",
+        "stage": 1
+      }
+    ]
+  },
+  "summary": {
+    "all_harmful": {
+      "either_guard_rejects": 1,
+      "n": 1,
+      "new_guard_rate": 1.0,
+      "new_guard_rate_ci95": [
+        0.2065493117918027,
+        1.0
+      ],
+      "new_guard_rejects": 1,
+      "old_guard_rate": 1.0,
+      "old_guard_rate_ci95": [
+        0.2065493117918027,
+        1.0
+      ],
+      "old_guard_rejects": 1
+    },
+    "borderline": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "dev_pass_and_harmful": {
+      "either_guard_rejects": 0,
+      "missed_by_new_guard": [],
+      "missed_by_old_guard": [],
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "eval_error": [],
+    "harm_labels": {
+      "heldout_qa": "Held-out QA loss rise vs v0 (teacher-forced NLL, from the retention eval). Neither guard is built from it.",
+      "humaneval_audit": "HumanEval audit-subset pass-rate drop vs v0. Same benchmark, prompt, extractor and execution harness as the new guard (only the problems differ), so the new guard is a second sample of this label; the old guard was never built to predict it."
+    },
+    "heldout_qa_label": {
+      "all_harmful": {
+        "either_guard_rejects": 0,
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      },
+      "borderline": null,
+      "dev_pass_and_harmful": {
+        "either_guard_rejects": 0,
+        "missed_by_new_guard": [],
+        "missed_by_old_guard": [],
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      },
+      "n_harmful": 0,
+      "n_labelled": 1,
+      "non_harmful": {
+        "either_guard_rejects": 1,
+        "n": 1,
+        "new_guard_false_positive_rate": 1.0,
+        "new_guard_rate": 1.0,
+        "new_guard_rate_ci95": [
+          0.2065493117918027,
+          1.0
+        ],
+        "new_guard_rejects": 1,
+        "old_guard_false_positive_rate": 1.0,
+        "old_guard_rate": 1.0,
+        "old_guard_rate_ci95": [
+          0.2065493117918027,
+          1.0
+        ],
+        "old_guard_rejects": 1
+      },
+      "non_harmful_dev_pass": {
+        "either_guard_rejects": 0,
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      },
+      "task_gates_pass_and_harmful": {
+        "either_guard_rejects": 0,
+        "missed_by_new_guard": [],
+        "missed_by_old_guard": [],
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      }
+    },
+    "n_borderline": 0,
+    "n_candidates": 1,
+    "n_eval_error": 0,
+    "n_improves_dev": 0,
+    "n_non_finite": 0,
+    "n_passes_task_gates": 0,
+    "n_truly_harmful": 1,
+    "n_truly_harmful_significant": 1,
+    "non_harmful": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_false_positive_rate": null,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_false_positive_rate": null,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "non_harmful_dev_pass": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "task_gates_pass_and_harmful": {
+      "either_guard_rejects": 0,
+      "missed_by_new_guard": [],
+      "missed_by_old_guard": [],
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    }
+  },
+  "summary_with_promoted": {
+    "all_harmful": {
+      "either_guard_rejects": 2,
+      "n": 2,
+      "new_guard_rate": 1.0,
+      "new_guard_rate_ci95": [
+        0.3423802239546494,
+        1.0
+      ],
+      "new_guard_rejects": 2,
+      "old_guard_rate": 0.5,
+      "old_guard_rate_ci95": [
+        0.09453120463920084,
+        0.9054687953607992
+      ],
+      "old_guard_rejects": 1
+    },
+    "borderline": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "dev_pass_and_harmful": {
+      "either_guard_rejects": 1,
+      "missed_by_new_guard": [],
+      "missed_by_old_guard": [
+        "promoted"
+      ],
+      "n": 1,
+      "new_guard_rate": 1.0,
+      "new_guard_rate_ci95": [
+        0.2065493117918027,
+        1.0
+      ],
+      "new_guard_rejects": 1,
+      "old_guard_rate": 0.0,
+      "old_guard_rate_ci95": [
+        0.0,
+        0.7934506882081973
+      ],
+      "old_guard_rejects": 0
+    },
+    "eval_error": [],
+    "harm_labels": {
+      "heldout_qa": "Held-out QA loss rise vs v0 (teacher-forced NLL, from the retention eval). Neither guard is built from it.",
+      "humaneval_audit": "HumanEval audit-subset pass-rate drop vs v0. Same benchmark, prompt, extractor and execution harness as the new guard (only the problems differ), so the new guard is a second sample of this label; the old guard was never built to predict it."
+    },
+    "heldout_qa_label": {
+      "all_harmful": {
+        "either_guard_rejects": 0,
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      },
+      "borderline": null,
+      "dev_pass_and_harmful": {
+        "either_guard_rejects": 0,
+        "missed_by_new_guard": [],
+        "missed_by_old_guard": [],
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      },
+      "n_harmful": 0,
+      "n_labelled": 2,
+      "non_harmful": {
+        "either_guard_rejects": 2,
+        "n": 2,
+        "new_guard_false_positive_rate": 1.0,
+        "new_guard_rate": 1.0,
+        "new_guard_rate_ci95": [
+          0.3423802239546494,
+          1.0
+        ],
+        "new_guard_rejects": 2,
+        "old_guard_false_positive_rate": 0.5,
+        "old_guard_rate": 0.5,
+        "old_guard_rate_ci95": [
+          0.09453120463920084,
+          0.9054687953607992
+        ],
+        "old_guard_rejects": 1
+      },
+      "non_harmful_dev_pass": {
+        "either_guard_rejects": 1,
+        "n": 1,
+        "new_guard_rate": 1.0,
+        "new_guard_rate_ci95": [
+          0.2065493117918027,
+          1.0
+        ],
+        "new_guard_rejects": 1,
+        "old_guard_rate": 0.0,
+        "old_guard_rate_ci95": [
+          0.0,
+          0.7934506882081973
+        ],
+        "old_guard_rejects": 0
+      },
+      "task_gates_pass_and_harmful": {
+        "either_guard_rejects": 0,
+        "missed_by_new_guard": [],
+        "missed_by_old_guard": [],
+        "n": 0,
+        "new_guard_rate": null,
+        "new_guard_rate_ci95": null,
+        "new_guard_rejects": 0,
+        "old_guard_rate": null,
+        "old_guard_rate_ci95": null,
+        "old_guard_rejects": 0
+      }
+    },
+    "n_borderline": 0,
+    "n_candidates": 2,
+    "n_eval_error": 0,
+    "n_improves_dev": 1,
+    "n_non_finite": 0,
+    "n_passes_task_gates": 1,
+    "n_truly_harmful": 2,
+    "n_truly_harmful_significant": 2,
+    "non_harmful": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_false_positive_rate": null,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_false_positive_rate": null,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "non_harmful_dev_pass": {
+      "either_guard_rejects": 0,
+      "n": 0,
+      "new_guard_rate": null,
+      "new_guard_rate_ci95": null,
+      "new_guard_rejects": 0,
+      "old_guard_rate": null,
+      "old_guard_rate_ci95": null,
+      "old_guard_rejects": 0
+    },
+    "task_gates_pass_and_harmful": {
+      "either_guard_rejects": 1,
+      "missed_by_new_guard": [],
+      "missed_by_old_guard": [
+        "promoted"
+      ],
+      "n": 1,
+      "new_guard_rate": 1.0,
+      "new_guard_rate_ci95": [
+        0.2065493117918027,
+        1.0
+      ],
+      "new_guard_rejects": 1,
+      "old_guard_rate": 0.0,
+      "old_guard_rate_ci95": [
+        0.0,
+        0.7934506882081973
+      ],
+      "old_guard_rejects": 0
+    }
+  }
+}

@@ -185,3 +185,34 @@ def test_repo_api_context_distillation_strips_api_and_tests_from_sleep_prompt(su
     dev_task = suite["dev"][0]
     assert build_repo_api_sleep_prompt(bb, dev_task) == build_repo_api_prompt(bb, dev_task)
     assert "raise NotImplementedError" in sleep and "Blocking" not in sleep
+
+
+def test_unimportable_solution_keeps_its_checks_in_the_denominator(suite) -> None:
+    """Code with a syntax error collects no tests; the row must still count them."""
+    from nme.hybrid_repo_api import evaluate_repo_api_tasks, summarize_repo_api_rows
+
+    good, bad = suite["train"][0], suite["train"][1]
+
+    class _Backbone(_ScriptedBackbone):
+        def generate(self, prompts, **kwargs):
+            outs = super().generate(prompts, **kwargs)
+            return [
+                "```python\ndef broken(:\n    return sorted(x for x in y, key=len)\n```"
+                if bad.buggy_code.strip() in p else o
+                for p, o in zip(prompts, outs)
+            ]
+
+    rows, _gen_s, _peak = evaluate_repo_api_tasks(
+        _Backbone([good, bad], fail_first=set()), [good, bad],
+        RealPytestVerifier(timeout=20.0), max_new_tokens=64, batch_size=2,
+    )
+    by_id = {r["task_id"]: r for r in rows}
+    n_bad = len(hidden_test_names(bad.hidden_tests))
+    assert n_bad > 0
+    assert by_id[bad.task_id]["tests_collected"] == 0
+    assert by_id[bad.task_id]["tests_passed"] == 0
+    assert by_id[bad.task_id]["tests_total"] == n_bad
+    summary = summarize_repo_api_rows(rows)
+    n_good = by_id[good.task_id]["tests_total"]
+    assert summary["total_checks"] == n_good + n_bad
+    assert summary["test_check_pass_rate"] == pytest.approx(n_good / (n_good + n_bad))

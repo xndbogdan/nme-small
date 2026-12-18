@@ -131,6 +131,130 @@ def chunked_causal_lm_loss(
     return total / max(1, count)
 
 
+def _topk_kl_chunk(
+    logits_part: torch.Tensor,
+    ids: torch.Tensor,
+    t_logp: torch.Tensor,
+    t_tail: torch.Tensor,
+    use_tail: bool,
+    *,
+    want_grad: bool,
+) -> tuple[torch.Tensor, torch.Tensor | None]:
+    """Summed top-k(+tail) KL of one position chunk and, optionally, d/dlogits.
+
+    Everything happens in place on a single fp32 ``(chunk, vocab)`` copy of the
+    logits (never on the caller's tensor): shift by the row max, read the
+    top-k entries, exponentiate, zero the top-k entries and sum what is left
+    for the tail bucket.  With ``want_grad`` the same buffer is then turned
+    into the analytic gradient, so neither pass holds a second vocab-wide
+    tensor.  Must be called under ``torch.no_grad()``.
+    """
+    x = logits_part.to(torch.float32, copy=True)
+    x.sub_(x.amax(dim=1, keepdim=True))
+    top = x.gather(1, ids)  # shifted top-k logits
+    x.exp_()
+    top_exp = top.exp()
+    z = top_exp.sum(dim=1)
+    p_top = t_logp.exp()
+    tiny = torch.finfo(torch.float32).tiny
+    if use_tail:
+        x.scatter_(1, ids, 0.0)
+        tail_sum = x.sum(dim=1).clamp_min(tiny)
+        z = z + tail_sum
+        p_tail = t_tail.exp()
+    log_z = z.log()
+    value = (p_top * (t_logp - (top - log_z[:, None]))).sum()
+    if use_tail:
+        value = value + (p_tail * (t_tail - (tail_sum.log() - log_z))).sum()
+    if not want_grad:
+        return value, None
+    # d/dlogit_v of -sum_j p_j log q_j - p_tail log q_tail (q = softmax):
+    #   top-k token v:  mass * q_v - p_v
+    #   tail token v:   q_v * (mass - p_tail / q_tail)
+    mass = p_top.sum(dim=1)
+    if use_tail:
+        mass = mass + p_tail
+        x.mul_(((mass / z) - (p_tail / tail_sum))[:, None])
+    else:
+        x.zero_()
+    x.scatter_(1, ids, top_exp * (mass / z)[:, None] - p_top)
+    return value, x
+
+
+class _TopkKlChunk(torch.autograd.Function):
+    """Checkpoint-style chunk KL: forward keeps no graph, backward recomputes.
+
+    Plays the role ``torch.utils.checkpoint`` plays in
+    ``chunked_causal_lm_loss`` but with an analytic gradient, so a chunk peaks
+    at one fp32 ``(chunk, vocab)`` buffer instead of the two that autograd
+    needs for ``log_softmax`` + a masked ``logsumexp``.
+    """
+
+    @staticmethod
+    def forward(ctx, logits_part, ids, t_logp, t_tail, use_tail):
+        ctx.save_for_backward(logits_part, ids, t_logp, t_tail)
+        ctx.use_tail = bool(use_tail)
+        value, _ = _topk_kl_chunk(
+            logits_part, ids, t_logp, t_tail, bool(use_tail), want_grad=False
+        )
+        return value
+
+    @staticmethod
+    @torch.autograd.function.once_differentiable
+    def backward(ctx, grad_output):
+        logits_part, ids, t_logp, t_tail = ctx.saved_tensors
+        _, grad = _topk_kl_chunk(
+            logits_part, ids, t_logp, t_tail, ctx.use_tail, want_grad=True
+        )
+        grad.mul_(grad_output.to(grad.dtype))
+        return grad.to(logits_part.dtype), None, None, None, None
+
+
+def chunked_topk_kl_loss(
+    logits: torch.Tensor,
+    topk_ids: torch.Tensor,
+    topk_logp: torch.Tensor,
+    tail_logp: torch.Tensor,
+    *,
+    chunk_size: int = 256,
+    reduction: str = "mean",
+) -> torch.Tensor:
+    """``KL(teacher || student)`` on the teacher's top-k tokens + one tail bucket.
+
+    ``logits`` is the student's ``(positions, vocab)`` slice (any dtype);
+    ``topk_ids`` / ``topk_logp`` are the cached teacher top-k token ids and
+    log-probs per position and ``tail_logp`` the log of the teacher's remaining
+    mass.  Both distributions are coarsened to ``k + 1`` outcomes, so the
+    result is a proper (non-negative) KL.  Like ``chunked_causal_lm_loss`` it
+    works in position chunks whose gradient is recomputed in backward: only
+    one chunk's fp32 ``(chunk, vocab)`` buffer exists at a time (a smaller
+    transient footprint than a cross-entropy chunk), so the full fp32
+    ``(seq, vocab)`` buffer is never materialised.  The tail bucket is dropped
+    when ``k`` covers the whole vocabulary.
+    """
+    n = int(topk_ids.shape[0])
+    if n == 0:
+        return logits.sum() * 0.0
+    if int(logits.shape[0]) != n:
+        raise ValueError(
+            f"logits rows ({int(logits.shape[0])}) != cached positions ({n})"
+        )
+    use_tail = int(topk_ids.shape[1]) < int(logits.shape[-1])
+    chunk = max(1, int(chunk_size))
+    total = logits.new_zeros((), dtype=torch.float32)
+    for start in range(0, n, chunk):
+        end = min(n, start + chunk)
+        ids = topk_ids[start:end].to(logits.device)
+        t_logp = topk_logp[start:end].to(device=logits.device, dtype=torch.float32)
+        t_tail = tail_logp[start:end].to(device=logits.device, dtype=torch.float32)
+        total = total + _TopkKlChunk.apply(
+            logits[start:end], ids, t_logp, t_tail, use_tail
+        )
+    if reduction == "sum":
+        return total
+    return total / n
+
+
 @dataclass
 class AdapterState:
     """CPU snapshot of all active LoRA layers (hot-swappable, rank-aware)."""
@@ -800,6 +924,173 @@ class HybridLlmBackbone:
             "perplexity": float(math.exp(min(mean_loss, 50.0))),
         }
 
+    # Teacher log-probs are clamped here so a (numerically) empty top-k entry
+    # or tail bucket contributes 0 instead of ``0 * -inf = nan``.
+    _DISTILL_MIN_LOGP = -100.0
+
+    DISTILL_POSITIONS = ("completion", "prompt", "all")
+
+    def _build_distill_cache(
+        self,
+        pairs: list[tuple[str, str]],
+        *,
+        topk: int,
+        positions: str = "completion",
+        max_length: int | None = None,
+        chunk_size: int = 256,
+    ) -> tuple[list[dict[str, Any]], dict[str, float]]:
+        """Run the *current* adapter as teacher and cache its top-k targets.
+
+        One entry per ``(prompt, completion)`` pair, all tensors on CPU: the
+        token ids, the logit rows that are distilled, and per row the
+        teacher's top-k ids / log-probs plus the log tail mass.  ``positions``
+        picks the rows: those predicting ``"completion"`` tokens (the
+        teacher-forced targets that hard-target replay already pins),
+        ``"prompt"`` tokens (the teacher's next-token distribution while
+        reading the prompt, which no replay loss constrains) or ``"all"``.
+        Also returns the mean per-position KL of the teacher logits against
+        their own cache (``_distill_summary`` keys; a ~0 sanity value reported
+        as ``distill_loss_before``).
+        """
+        if positions not in self.DISTILL_POSITIONS:
+            raise ValueError(
+                f"unknown distill positions {positions!r}; "
+                f"expected one of {self.DISTILL_POSITIONS}"
+            )
+        cache: list[dict[str, Any]] = []
+        sums = [0.0, 0.0]
+        chunk = max(1, int(chunk_size))
+        self.model.eval()
+        with torch.no_grad():
+            for pair in pairs:
+                batch = self.collate_pairs([pair], max_length=max_length)
+                # Row t predicts token t+1, so a row belongs to the completion
+                # when its *next* label is a completion token and to the
+                # prompt otherwise (prompt rows come first).
+                is_completion = batch["labels"][0, 1:] != -100
+                attended = batch["attention_mask"][0, 1:] != 0
+                if positions == "completion":
+                    keep = is_completion
+                elif positions == "prompt":
+                    keep = attended & ~is_completion
+                else:
+                    keep = attended | is_completion
+                pos = keep.nonzero(as_tuple=True)[0]
+                if int(pos.numel()) == 0:
+                    continue
+                n_prompt = int((keep & ~is_completion).sum().item())
+                out = self.model(
+                    input_ids=batch["input_ids"],
+                    attention_mask=batch["attention_mask"],
+                )
+                rows = self._distill_rows(out.logits, pos)
+                k = max(1, min(int(topk), int(rows.shape[-1])))
+                use_tail = k < int(rows.shape[-1])
+                ids_parts, logp_parts, tail_parts = [], [], []
+                for start in range(0, int(rows.shape[0]), chunk):
+                    logp = torch.log_softmax(rows[start:start + chunk].float(), dim=-1)
+                    vals, ids = torch.topk(logp, k, dim=-1)
+                    if use_tail:
+                        # ``vals`` already holds the top-k log-probs, so the
+                        # buffer can be masked in place (no second copy).
+                        tail = torch.logsumexp(
+                            logp.scatter_(1, ids, float("-inf")), dim=1
+                        )
+                    else:
+                        tail = torch.full_like(vals[:, 0], self._DISTILL_MIN_LOGP)
+                    ids_parts.append(ids.cpu())
+                    logp_parts.append(vals.clamp_min(self._DISTILL_MIN_LOGP).cpu())
+                    tail_parts.append(tail.clamp_min(self._DISTILL_MIN_LOGP).cpu())
+                    del logp, vals, ids, tail
+                entry = {
+                    "input_ids": batch["input_ids"].cpu(),
+                    "attention_mask": batch["attention_mask"].cpu(),
+                    "pos": pos.cpu(),
+                    "n_prompt": n_prompt,
+                    "topk_ids": torch.cat(ids_parts),
+                    "topk_logp": torch.cat(logp_parts),
+                    "tail_logp": torch.cat(tail_parts),
+                }
+                for i, part in enumerate(self._distill_region_sums(rows, entry, chunk)):
+                    sums[i] += part
+                cache.append(entry)
+                del out, rows
+        return cache, self._distill_summary(cache, sums)
+
+    @staticmethod
+    def _distill_rows(logits: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+        """Select the ``(positions, vocab)`` logit rows of a batch-of-one."""
+        pos = pos.to(logits.device)
+        first, last = int(pos[0]), int(pos[-1])
+        if last - first + 1 == int(pos.numel()):
+            return logits[0, first:last + 1]  # contiguous: a view, no copy
+        return logits[0].index_select(0, pos)
+
+    @staticmethod
+    def _distill_region_sums(
+        rows: torch.Tensor, entry: dict[str, Any], chunk_size: int = 256
+    ) -> tuple[float, float]:
+        """Summed KL of ``rows`` vs the cached teacher: (prompt, completion)."""
+        n_prompt = int(entry["n_prompt"])
+        out = []
+        for sl in (slice(0, n_prompt), slice(n_prompt, None)):
+            out.append(
+                float(
+                    chunked_topk_kl_loss(
+                        rows[sl], entry["topk_ids"][sl], entry["topk_logp"][sl],
+                        entry["tail_logp"][sl], chunk_size=chunk_size, reduction="sum",
+                    ).cpu()
+                )
+            )
+        return out[0], out[1]
+
+    @staticmethod
+    def _distill_summary(
+        cache: list[dict[str, Any]], sums: list[float]
+    ) -> dict[str, float]:
+        """Mean per-position KL overall and per region (nan for an empty one)."""
+        n_prompt = sum(int(e["n_prompt"]) for e in cache)
+        n_total = sum(int(e["pos"].numel()) for e in cache)
+        n_completion = n_total - n_prompt
+        nan = float("nan")
+        return {
+            "mean": float((sums[0] + sums[1]) / n_total) if n_total else nan,
+            "prompt": float(sums[0] / n_prompt) if n_prompt else nan,
+            "completion": float(sums[1] / n_completion) if n_completion else nan,
+            "n_positions": int(n_total),
+            "n_prompt_positions": int(n_prompt),
+        }
+
+    def _distill_forward(
+        self, entry: dict[str, Any], *, reduction: str = "mean"
+    ) -> torch.Tensor:
+        """Student forward on one cached distill pair -> KL vs the teacher."""
+        out = self.model(
+            input_ids=entry["input_ids"].to(self.device),
+            attention_mask=entry["attention_mask"].to(self.device),
+        )
+        rows = self._distill_rows(out.logits, entry["pos"])
+        return chunked_topk_kl_loss(
+            rows, entry["topk_ids"], entry["topk_logp"], entry["tail_logp"],
+            reduction=reduction,
+        )
+
+    def _score_distill_cache(self, cache: list[dict[str, Any]]) -> dict[str, float]:
+        """Per-position KL of the current adapter vs the cached teacher."""
+        self.model.eval()
+        sums = [0.0, 0.0]
+        with torch.no_grad():
+            for entry in cache:
+                out = self.model(
+                    input_ids=entry["input_ids"].to(self.device),
+                    attention_mask=entry["attention_mask"].to(self.device),
+                )
+                rows = self._distill_rows(out.logits, entry["pos"])
+                for i, part in enumerate(self._distill_region_sums(rows, entry)):
+                    sums[i] += part
+                del out, rows
+        return self._distill_summary(cache, sums)
+
     def tune(
         self,
         task_examples,
@@ -816,11 +1107,42 @@ class HybridLlmBackbone:
         max_length: int | None = None,
         score_batch_size: int = 2,
         seed: int = 0,
+        frozen_rank: int = 0,
+        distill_examples=None,
+        distill_weight: float = 0.0,
+        distill_topk: int = 64,
+        distill_positions: str = "completion",
+        lora_b_lr_scale: float = 1.0,
     ) -> dict[str, Any]:
         """Gradient steps on active adapter with retention replay + anchor penalty.
 
         ``score_batch_size`` controls only the before/after loss scoring batches;
         long real-world prompts can pass ``1`` to halve the logits memory spike.
+
+        Opt-in extras (defaults leave the update and RNG draws unchanged):
+
+        * ``frozen_rank=k`` keeps rank components ``[0, k)`` of every wrapper
+          (rows ``lora_A[:k]``, columns ``lora_B[:, :k]``) bit-identical: their
+          gradients are zeroed before clipping and their values are restored
+          after each optimizer step (so weight decay cannot move them either).
+        * ``distill_examples`` + ``distill_weight`` add
+          ``distill_weight * KL(teacher || student)`` where the teacher is the
+          adapter exactly as it is on entry.  Its top-``distill_topk`` targets
+          are cached on CPU before the first step; each step draws one pair
+          from a generator of its own, so the task and replay batches are the
+          same, step for step, with and without distillation.
+          ``distill_positions`` selects the distilled rows: ``"completion"``
+          (default), ``"prompt"`` or ``"all"`` (see ``_build_distill_cache``).
+          With ``distill_examples`` but ``distill_weight == 0`` the KL is only
+          measured (``distill_loss_before`` / ``distill_loss_after`` and the
+          per-region ``distill_loss_after_prompt`` / ``_completion``) and the
+          update stays that of the default path.
+        * ``lora_b_lr_scale=c`` trains every ``lora_B`` with ``c * lr``.  After
+          a ``grow_rank`` from ``r`` to ``r'`` the LoRA scale drops from
+          ``alpha/r`` to ``alpha/r'``; with ``c = r'/r`` (and the old
+          components frozen) the new components move the function like a
+          fresh adapter at the original scale would, AdamW's step being
+          independent of the gradient's scale.
         """
         task_pairs = self._resolve_example_pairs(task_examples)
         retention_pairs = self._resolve_example_pairs(retention_examples or [])
@@ -836,7 +1158,23 @@ class HybridLlmBackbone:
             }
         rng = torch.Generator().manual_seed(int(seed))
         params = self.adapter_parameters()
-        optimizer = torch.optim.AdamW(params, lr=float(lr), weight_decay=float(weight_decay))
+        if float(lora_b_lr_scale) != 1.0:
+            b_ids = {id(w.lora_B) for w in self.wrappers.values()}
+            optimizer = torch.optim.AdamW(
+                [
+                    {"params": [p for p in params if id(p) not in b_ids]},
+                    {
+                        "params": [p for p in params if id(p) in b_ids],
+                        "lr": float(lr) * float(lora_b_lr_scale),
+                    },
+                ],
+                lr=float(lr),
+                weight_decay=float(weight_decay),
+            )
+        else:
+            optimizer = torch.optim.AdamW(
+                params, lr=float(lr), weight_decay=float(weight_decay)
+            )
         anchor = None
         if anchor_state is not None and float(anchor_weight) > 0.0:
             # Mapping preserving wrapper order.
@@ -852,9 +1190,37 @@ class HybridLlmBackbone:
                     A.to(device=wrapper.lora_A.device, dtype=wrapper.lora_A.dtype),
                     B.to(device=wrapper.lora_B.device, dtype=wrapper.lora_B.dtype),
                 )
+        frozen: dict[str, tuple[int, torch.Tensor, torch.Tensor]] = {}
+        if int(frozen_rank) > 0:
+            for key, wrapper in self.wrappers.items():
+                k = min(int(frozen_rank), int(wrapper.rank))
+                if k <= 0:
+                    continue
+                frozen[key] = (
+                    k,
+                    wrapper.lora_A.detach()[:k].clone(),
+                    wrapper.lora_B.detach()[:, :k].clone(),
+                )
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
+        distill_pairs = self._resolve_example_pairs(distill_examples or [])
+        distill_cache: list[dict[str, Any]] = []
+        distill_before: dict[str, float] = {}
+        if distill_pairs:
+            # Teacher = the adapter as it is right now (before any step).
+            distill_cache, distill_before = self._build_distill_cache(
+                distill_pairs, topk=int(distill_topk),
+                positions=str(distill_positions), max_length=max_length,
+            )
+        distill_on = bool(distill_cache) and float(distill_weight) > 0.0
+        # Own generator: drawing distill pairs from ``rng`` would shift every
+        # later task/replay draw and unpair the distilled run from its
+        # undistilled twin.
+        distill_rng = (
+            torch.Generator().manual_seed(int(seed) + 7907) if distill_on else None
+        )
+        distill_history: list[float] = []
         score_bs = max(1, int(score_batch_size))
         before_task = self.score_examples(
             task_pairs, batch_size=score_bs, max_length=max_length
@@ -905,6 +1271,22 @@ class HybridLlmBackbone:
                 r_out = self.model(**r_batch)
                 (float(retention_weight) * r_out.loss).backward()
                 del r_out
+            if distill_on:
+                # Third separate backward: the distill graph is built only
+                # after the task and replay graphs have been released.
+                d_idx = int(
+                    torch.randint(
+                        0, len(distill_cache), (1,), generator=distill_rng
+                    ).item()
+                )
+                d_loss = self._distill_forward(distill_cache[d_idx])
+                distill_history.append(float(d_loss.detach().cpu()))
+                if not math.isfinite(distill_history[-1]):
+                    diverged = True
+                    del d_loss
+                    break
+                (float(distill_weight) * d_loss).backward()
+                del d_loss
             if anchor is not None:
                 penalty = 0.0
                 for key, wrapper in self.wrappers.items():
@@ -914,9 +1296,26 @@ class HybridLlmBackbone:
                     penalty = penalty + torch.mean((wrapper.lora_A - a0) ** 2)
                     penalty = penalty + torch.mean((wrapper.lora_B - b0) ** 2)
                 (float(anchor_weight) * penalty).backward()
+            if frozen:
+                # Zero before clipping so frozen components neither move nor
+                # eat into the clip norm of the trainable ones.
+                for key, (k, _a0, _b0) in frozen.items():
+                    wrapper = self.wrappers[key]
+                    if wrapper.lora_A.grad is not None:
+                        wrapper.lora_A.grad[:k].zero_()
+                    if wrapper.lora_B.grad is not None:
+                        wrapper.lora_B.grad[:, :k].zero_()
             if float(grad_clip) > 0:
                 nn.utils.clip_grad_norm_(params, float(grad_clip))
             optimizer.step()
+            if frozen:
+                # A fresh AdamW with zero gradient leaves them untouched, but
+                # decoupled weight decay would still shrink them: restore.
+                with torch.no_grad():
+                    for key, (k, a0, b0) in frozen.items():
+                        wrapper = self.wrappers[key]
+                        wrapper.lora_A[:k].copy_(a0)
+                        wrapper.lora_B[:, :k].copy_(b0)
             steps_done = step + 1
         self.model.eval()
         seconds = float(time.perf_counter() - t0)
@@ -929,9 +1328,39 @@ class HybridLlmBackbone:
             )["loss"]
             if retention_pairs else float("nan")
         )
+        distill_after = (
+            self._score_distill_cache(distill_cache) if distill_cache else {}
+        )
         self._step_counter += int(steps_done)
         report = self.vram_report()
+        extra: dict[str, Any] = {}
+        if int(frozen_rank) > 0:
+            extra["frozen_rank"] = int(frozen_rank)
+        if float(lora_b_lr_scale) != 1.0:
+            extra["lora_b_lr_scale"] = float(lora_b_lr_scale)
+        if distill_pairs:
+            nan = float("nan")
+            extra.update(
+                {
+                    "distill_pairs": int(len(distill_cache)),
+                    "distill_weight": float(distill_weight),
+                    "distill_topk": int(distill_topk),
+                    "distill_positions": str(distill_positions),
+                    "distill_n_positions": int(distill_after.get("n_positions", 0)),
+                    "distill_n_prompt_positions": int(
+                        distill_after.get("n_prompt_positions", 0)
+                    ),
+                    "distill_loss_before": float(distill_before.get("mean", nan)),
+                    "distill_loss_after": float(distill_after.get("mean", nan)),
+                    "distill_loss_after_prompt": float(distill_after.get("prompt", nan)),
+                    "distill_loss_after_completion": float(
+                        distill_after.get("completion", nan)
+                    ),
+                    "distill_loss_history": distill_history,
+                }
+            )
         return {
+            **extra,
             "steps": int(steps_done),
             "diverged": bool(diverged),
             "n_params": int(self.n_adapter_params()),

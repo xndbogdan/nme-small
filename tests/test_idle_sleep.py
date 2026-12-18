@@ -931,3 +931,409 @@ def test_runner_restores_promoted_adapter_across_processes(tmp_path) -> None:
     # Promoted replay from the previous process was loaded and used as replay.
     assert len(backbone2.tune_calls[-1]["retention_examples"]) == 1
     assert runner2.store.load_processed() == {ep0.episode_id, r1["episode_ids"][0]}
+
+
+# ---------------------------------------------------------------------------
+# Opt-in stage isolation (grow-and-freeze) + KL distillation
+# ---------------------------------------------------------------------------
+class StrictFakeBackbone(FakeBackbone):
+    """``tune`` rejects any keyword the pre-isolation runner never passed."""
+
+    def tune(self, task_examples, *, steps, lr, batch_size, retention_examples,
+             retention_weight, anchor_state, anchor_weight, weight_decay, max_length,
+             score_batch_size, seed):
+        return super().tune(
+            task_examples, steps=steps, lr=lr, batch_size=batch_size,
+            retention_examples=retention_examples, retention_weight=retention_weight,
+            anchor_state=anchor_state, anchor_weight=anchor_weight,
+            weight_decay=weight_decay, max_length=max_length, seed=seed,
+        )
+
+
+class IsolationFakeBackbone(FakeBackbone):
+    """Records the opt-in tune kwargs; ``grow_rank`` has no built-in cap."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.extra_calls: list[dict] = []
+        self.grow_seeds: list = []
+        self.diverge = False
+
+    def tune(self, task_examples, **kw):
+        extra = {
+            k: kw.pop(k)
+            for k in ("frozen_rank", "distill_examples", "distill_weight", "distill_topk",
+                      "distill_positions", "lora_b_lr_scale")
+            if k in kw
+        }
+        self.extra_calls.append({**extra, "rank_at_tune": self._rank})
+        res = super().tune(task_examples, **kw)
+        if self.diverge:
+            res["diverged"] = True
+        return res
+
+    def grow_rank(self, k: int = 2, *, seed=None) -> int:
+        self.grow_calls += 1
+        self.grow_seeds.append(seed)
+        self._rank += int(k)
+        return int(k)
+
+
+def _two_stage_setup():
+    dev0 = make_task("dev0", ("test_base0", "test_new0"))
+    dev1 = make_task("dev1", ("test_base1", "test_new1"))
+
+    def outcome(bb, task, name):
+        if name == "test_new0":
+            return bb.weight >= 1.0
+        if name == "test_new1":
+            return bb.weight >= 2.0
+        return True
+
+    return {0: [dev0], 1: [dev1]}, outcome
+
+
+def test_runner_default_config_passes_no_isolation_or_distill_args(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = StrictFakeBackbone(rank=2)
+    runner = make_runner(tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome)
+    cfg = runner.config
+    assert cfg.stage_isolation == "none" and cfg.isolation_rank == 4
+    assert cfg.isolation_max_rank == 16 and cfg.distill_weight == 0.0
+    assert cfg.distill_topk == 64 and cfg.max_distill_pairs == 32
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+    r0 = runner.run_once()
+    r1 = runner.run_once()
+    assert r0["active_after"] == "v1" and r1["active_after"] == "v2"
+    assert backbone.grow_calls == 0 and backbone.rank == 2
+    for rec in (r0, r1):
+        (attempt,) = rec["tune_attempts"]
+        assert "isolation" not in attempt and "distill" not in attempt
+        assert attempt["rank_before"] == 2 and attempt["rank_after"] == 2
+    # The anchor is still the pre-tune snapshot of the active adapter.
+    assert backbone.tune_calls[-1]["anchor_state"].weight == pytest.approx(1.0)
+    assert backbone.tune_calls[-1]["anchor_state"].rank == 2
+
+    with pytest.raises(ValueError, match="stage_isolation"):
+        make_runner(
+            tmp_path / "bad", FakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, stage_isolation="freeze_everything",
+        )
+
+
+def test_runner_grow_freeze_promotes_grown_adapter(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=3, isolation_max_rank=8, seed=5,
+    )
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+
+    # Stage 0 starts from the zero v0: nothing to protect, no grow.
+    r0 = runner.run_once()
+    a0 = r0["tune_attempts"][0]
+    assert a0["status"] == "promoted" and backbone.grow_calls == 0
+    assert a0["isolation"]["applied"] is False
+    assert a0["isolation"]["reason"] == "no_promoted_weights"
+    assert a0["isolation"]["rank_tuned"] == 2
+    assert a0["rank_before"] == 2 and a0["rank_after"] == 2
+    assert backbone.extra_calls[0] == {"rank_at_tune": 2}
+    assert backbone.tune_calls[0]["anchor_state"].rank == 2
+
+    # Stage 1 on the promoted v1: grow by isolation_rank, freeze the old rank.
+    r1 = runner.run_once()
+    a1 = r1["tune_attempts"][0]
+    assert a1["status"] == "promoted" and r1["active_after"] == "v2"
+    assert backbone.grow_calls == 1 and backbone.grow_seeds == [5 + 31 + 11]
+    # lora_B is trained with lr * new_rank/old_rank: the grow lowered the LoRA
+    # scale to old_rank/new_rank of its value, the product is 1.
+    assert backbone.extra_calls[1] == {
+        "frozen_rank": 2, "lora_b_lr_scale": 2.5, "rank_at_tune": 5,
+    }
+    assert a1["rank_before"] == 2 and a1["rank_after"] == 5 and r1["rank_after"] == 5
+    assert a1["isolation"] == {
+        "mode": "grow_freeze", "applied": True, "isolation_rank": 3,
+        "isolation_max_rank": 8, "frozen_rank": 2, "added_rank": 3,
+        "reason": "grown", "rank_tuned": 5,
+        "lora_scale_ratio": 0.4, "lr": 1e-3, "lora_b_lr_scale": 2.5,
+        "lora_b_lr": 2.5e-3, "effective_step_ratio": 1.0,
+    }
+    # The anchor is the grown (same-function) snapshot, not the rank-2 one.
+    anchor = backbone.tune_calls[1]["anchor_state"]
+    assert anchor.rank == 5 and anchor.weight == pytest.approx(1.0)
+    # The grown adapter is what was saved and activated.
+    saved = FakeBackbone.load_adapter_file(runner.store.adapter_path("v2"))
+    assert saved.rank == 5 and saved.weight == pytest.approx(2.0)
+    assert FakeBackbone.load_adapter_file(runner.store.adapter_path("v1")).rank == 2
+    assert runner.store.read_history()[-1]["tune_attempts"][0]["isolation"]["applied"] is True
+
+
+def test_runner_grow_freeze_rejection_restores_old_rank(tmp_path) -> None:
+    gates, _ = _two_stage_setup()
+
+    def outcome(bb, task, name):
+        if name == "test_new0":
+            return bb.weight == pytest.approx(1.0)  # any later tune breaks stage 0
+        if name == "test_new1":
+            return bb.weight >= 2.0
+        return True
+
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=2, old_stage_margin=0.0,
+    )
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+    assert runner.run_once()["active_after"] == "v1"
+
+    r1 = runner.run_once()
+    assert [a["status"] for a in r1["tune_attempts"]] == ["edit_rejected", "edit_rejected"]
+    assert all(a["edit_gate"]["reason"].startswith("old_stage:") for a in r1["tune_attempts"])
+    # Each attempt grew from the restored rank-2 adapter and was rolled back.
+    assert backbone.grow_calls == 2 and len(set(backbone.grow_seeds)) == 2
+    assert [c["rank_at_tune"] for c in backbone.extra_calls[1:]] == [4, 4]
+    assert [c["frozen_rank"] for c in backbone.extra_calls[1:]] == [2, 2]
+    for a in r1["tune_attempts"]:
+        assert a["rank_before"] == 2 and a["rank_after"] == 2
+        assert a["isolation"]["applied"] and a["isolation"]["rank_tuned"] == 4
+    assert backbone.rank == 2 and backbone.weight == pytest.approx(1.0)
+    assert r1["active_after"] == "v1" and r1["rank_after"] == 2
+    assert (runner.store.active_info() or {})["active"] == "v1"
+    assert not runner.store.adapter_path("v2").exists()
+
+    # A diverged grown tune is rolled back to the old rank as well.
+    backbone.diverge = True
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1b", stage=1))
+    r2 = runner.run_once()
+    assert [a["status"] for a in r2["tune_attempts"]] == ["tune_diverged", "tune_diverged"]
+    for a in r2["tune_attempts"]:
+        assert a["rank_before"] == 2 and a["rank_after"] == 2
+        assert a["isolation"]["applied"] and a["isolation"]["rank_tuned"] == 4
+    assert backbone.rank == 2 and backbone.weight == pytest.approx(1.0)
+
+
+def test_runner_grow_freeze_respects_max_rank_cap(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    logs: list[str] = []
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=4, isolation_max_rank=5,
+    )
+    runner.log = logs.append
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+    runner.run_once()
+    # On the zero v0 there is nothing to isolate; that is logged, not silent.
+    assert any("grow_freeze" in m and "no_promoted_weights" in m for m in logs)
+    r1 = runner.run_once()
+    a1 = r1["tune_attempts"][0]
+    # 2 + 4 > 5: shared-subspace fallback, recorded and logged; still promotable.
+    assert backbone.grow_calls == 0 and backbone.rank == 2
+    assert a1["isolation"]["applied"] is False
+    assert a1["isolation"]["reason"] == "isolation_max_rank_reached"
+    assert a1["isolation"]["frozen_rank"] == 0 and a1["isolation"]["added_rank"] == 0
+    assert backbone.extra_calls[1] == {"rank_at_tune": 2}
+    assert backbone.tune_calls[1]["anchor_state"].rank == 2
+    assert a1["status"] == "promoted" and a1["rank_before"] == 2 and a1["rank_after"] == 2
+    assert any(
+        "isolation_max_rank_reached" in m and "falling back to shared-subspace tune" in m
+        for m in logs
+    )
+
+    # A backbone that cannot grow (the base fake caps at rank 4) also falls back.
+    capped = FakeBackbone(rank=4)
+    runner2 = make_runner(
+        tmp_path / "capped", capped, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=2,
+    )
+    append_episode(tmp_path / "capped" / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "capped" / "episodes.jsonl", make_episode("stream1", stage=1))
+    runner2.run_once()
+    r = runner2.run_once()
+    assert r["tune_attempts"][0]["isolation"]["reason"] == "grow_added_no_rank"
+    assert r["tune_attempts"][0]["isolation"]["applied"] is False and capped.rank == 4
+
+
+def test_runner_distill_pool_is_previously_promoted_pairs(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        replay_pairs=[("qa-p", "qa-c")], distill_weight=0.5, distill_topk=16,
+        max_distill_pairs=1,
+    )
+    logs: list[str] = []
+    runner.log = logs.append
+    ep0a = append_episode(tmp_path / "episodes.jsonl", make_episode("stream0a", stage=0))
+    ep0b = append_episode(tmp_path / "episodes.jsonl", make_episode("stream0b", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+
+    r0 = runner.run_once()
+    a0 = r0["tune_attempts"][0]
+    # Nothing promoted yet: no teacher pool, so no distill kwargs at all.
+    assert backbone.extra_calls[0] == {"rank_at_tune": 2}
+    assert a0["distill"] == {
+        "weight": 0.5, "topk": 16, "positions": "completion", "n_pairs": 0,
+        "applied": False, "measured": False, "teacher": "v0",
+    }
+    assert "isolation" not in a0
+    assert any("distillation not applied" in m for m in logs)
+
+    r1 = runner.run_once()
+    a1 = r1["tune_attempts"][0]
+    extra = backbone.extra_calls[1]
+    # Pool = promoted code pairs only (never the QA replay), capped to the newest.
+    assert extra["distill_examples"] == [(ep0b.prompt, ep0b.completion + "<eos>")]
+    assert extra["distill_weight"] == 0.5 and extra["distill_topk"] == 16
+    assert "frozen_rank" not in extra and backbone.grow_calls == 0
+    assert "distill_positions" not in extra  # default positions: not passed
+    assert a1["distill"] == {
+        "weight": 0.5, "topk": 16, "positions": "completion", "n_pairs": 1,
+        "applied": True, "measured": True, "teacher": "v1",
+    }
+    # Hard-target replay is unchanged by distillation.
+    assert backbone.tune_calls[1]["retention_examples"] == [
+        ("qa-p", "qa-c"),
+        (ep0a.prompt, ep0a.completion + "<eos>"),
+        (ep0b.prompt, ep0b.completion + "<eos>"),
+    ]
+    assert a1["status"] == "promoted"
+
+    # Both mechanisms together: the grow happens before tune() caches the
+    # teacher, so the distill kwargs ride along with frozen_rank.
+    both = IsolationFakeBackbone(rank=2)
+    runner2 = make_runner(
+        tmp_path / "both", both, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=2, distill_weight=1.0,
+    )
+    append_episode(tmp_path / "both" / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "both" / "episodes.jsonl", make_episode("stream1", stage=1))
+    runner2.run_once()
+    runner2.run_once()
+    assert both.extra_calls[1]["frozen_rank"] == 2 and both.extra_calls[1]["rank_at_tune"] == 4
+    assert len(both.extra_calls[1]["distill_examples"]) == 1
+    assert both.extra_calls[1]["distill_topk"] == 64
+
+
+def test_runner_isolation_lr_compensation_can_be_disabled(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_freeze", isolation_rank=2, lr=4e-3,
+        isolation_lr_compensation=False,
+    )
+    assert IdleSleepConfig().isolation_lr_compensation is True
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+    runner.run_once()
+    a1 = runner.run_once()["tune_attempts"][0]
+    # No lora_b_lr_scale kwarg; the entry records the halved effective step.
+    assert backbone.extra_calls[1] == {"frozen_rank": 2, "rank_at_tune": 4}
+    iso = a1["isolation"]
+    assert iso["applied"] and iso["lora_scale_ratio"] == 0.5
+    assert iso["lr"] == 4e-3 and iso["lora_b_lr_scale"] == 1.0
+    assert iso["lora_b_lr"] == 4e-3 and iso["effective_step_ratio"] == 0.5
+
+
+def test_runner_distill_measure_only_and_positions(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    cfg = IdleSleepConfig()
+    assert cfg.distill_measure is False and cfg.distill_positions == "completion"
+
+    # Baseline arm: weight 0 + distill_measure passes the pool with weight 0.
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        distill_measure=True, distill_positions="all", distill_topk=8,
+    )
+    ep0 = append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+    a0 = runner.run_once()["tune_attempts"][0]
+    assert backbone.extra_calls[0] == {"rank_at_tune": 2}
+    assert a0["distill"]["applied"] is False and a0["distill"]["measured"] is False
+    a1 = runner.run_once()["tune_attempts"][0]
+    assert backbone.extra_calls[1] == {
+        "distill_examples": [(ep0.prompt, ep0.completion + "<eos>")],
+        "distill_weight": 0.0, "distill_topk": 8, "distill_positions": "all",
+        "rank_at_tune": 2,
+    }
+    assert a1["distill"] == {
+        "weight": 0.0, "topk": 8, "positions": "all", "n_pairs": 1,
+        "applied": False, "measured": True, "teacher": "v1",
+    }
+
+    # Without the flag a zero weight records nothing at all.
+    plain = IsolationFakeBackbone(rank=2)
+    runner2 = make_runner(
+        tmp_path / "plain", plain, gate_tasks_by_stage=gates, outcome_fn=outcome,
+    )
+    append_episode(tmp_path / "plain" / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "plain" / "episodes.jsonl", make_episode("stream1", stage=1))
+    runner2.run_once()
+    assert "distill" not in runner2.run_once()["tune_attempts"][0]
+    assert plain.extra_calls[1] == {"rank_at_tune": 2}
+
+    with pytest.raises(ValueError, match="distill_positions"):
+        make_runner(
+            tmp_path / "bad", FakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, distill_positions="everything",
+        )
+
+
+def test_runner_evaluate_only_gates_every_attempt_without_promoting(tmp_path) -> None:
+    dev0 = make_task("dev0", ("test_base0", "test_new0"))
+    backbone = FakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path,
+        backbone,
+        gate_tasks_by_stage={0: [dev0]},
+        outcome_fn=lambda bb, task, name: name != "test_new0" or bb.weight >= 1.0,
+        tune_attempts=3,
+        evaluate_only=True,
+        log_gate_rows=True,
+    )
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    rec = runner.run_once()
+    assert [a["status"] for a in rec["tune_attempts"]] == ["would_promote"] * 3
+    assert not rec["promoted"] and rec["active_after"] == "v0"
+    assert backbone.weight == pytest.approx(0.0)
+    assert runner.store.load_promoted_pairs() == []
+    assert all("candidate_dev_rows" in a and "active_dev_rows" in a for a in rec["tune_attempts"])
+    # Structural steps never promote in diagnostic mode, even when asked for.
+    rec2 = runner.run_once(allow_prune=True, allow_grow=True)
+    assert runner.store.active_info() is None or runner.store.active_info().get("name", "v0") == "v0"
+    assert "prune" not in rec2 or not (rec2.get("prune") or {}).get("status") == "promoted"
+
+
+def test_runner_general_distill_pairs_join_the_pool_from_the_first_stage(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        distill_weight=0.5, distill_topk=16,
+    )
+    general = [("general-p0", "general-c0"), ("general-p1", "general-c1")]
+    runner.general_distill_pairs = list(general)
+    ep0 = append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+
+    a0 = runner.run_once()["tune_attempts"][0]
+    # First stage: nothing promoted, so the pool is the general pairs and the
+    # teacher is the frozen adapter.
+    assert backbone.extra_calls[0]["distill_examples"] == general
+    assert backbone.extra_calls[0]["distill_weight"] == 0.5
+    assert a0["distill"]["applied"] is True and a0["distill"]["teacher"] == "v0"
+    assert a0["distill"]["n_pairs"] == 2
+    assert a0["distill"]["n_promoted_pairs"] == 0 and a0["distill"]["n_general_pairs"] == 2
+
+    a1 = runner.run_once()["tune_attempts"][0]
+    assert backbone.extra_calls[1]["distill_examples"] == [
+        (ep0.prompt, ep0.completion + "<eos>")
+    ] + general
+    assert a1["distill"]["n_promoted_pairs"] == 1 and a1["distill"]["teacher"] == "v1"

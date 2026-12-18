@@ -101,6 +101,59 @@ Does the adapter beat simply putting the API source in the prompt? This section 
 - The adapter makes in-context use worse: with the API in the prompt it trails frozen at every budget, including on stage A, the stage it was trained on (2/3 tasks vs 3/3). The promotion gate cannot see this, because it only evaluates prompts without the API.
 - So on this suite the weight edit only wins when almost none of the API fits in the prompt, and the suite is too small (6 tasks) to say more than that. The budget sweep was only run for the seed-0 adapter; the stronger seed-1 and seed-2 adapters (18/24 and 15/24 without the API) still trail frozen with the full API (24/24), but were not evaluated with the API in their prompts.
 
+### 5. Why no run kept both stages, and what the old retention probe missed (seed 0, exploratory)
+
+Follow-up to section 3, all on one seed and one starting adapter, so the numbers are descriptive. Rates are per tune attempt; "best of N" results are labelled as such.
+
+**The committed seed-0 run does not reproduce today.** A seed-0 rerun in the current one (torch 2.9.1+rocm7.13) promotes nothing in 2 attempts per stage (3/24 locked). With 6 attempts per stage the same recipe promotes stage A on its 4th attempt (dev 5/8 → 5, 5, 2, 8) and stage B on its 2nd, for 17/24 locked (9/12 + 8/12): the first run that keeps both stages, but a best-of-6. Stage-A candidates do learn the API (`ep.verified` appears in their dev code); they fail by copying idioms from the three training pairs.
+
+**Stage isolation fixes the interference.** Starting every arm from that stage-A adapter and gating six stage-B tunes each without promoting (`--evaluate-only`):
+
+| Stage-B recipe | Old-stage dev kept at 8/8 | Old-stage dev after each tune | New-stage dev (from 0/8) | Would promote |
+|---|---|---|---|---|
+| Shared subspace (section 3 recipe) | 0/6 | 4, 5, 5, 5, 5, 5 | 8, 8, 8, 8, 3, 7 | 0/6 |
+| + KL distillation on the 3 promoted stage-A pairs | 0/6 | 5, 5, 5, 7, 5, 5 | 8, 7, 8, 4, 4, 4 | 0/6 |
+| Grow-and-freeze (`--stage-isolation grow_freeze`) | 5/6 | 8, 8, 6, 8, 8, 8 | 4, 6, 7, 4, 4, 4 | 4/6 |
+| Grow-and-freeze + KL distillation | 4/6 | 5, 8, 8, 8, 5, 8 | 8, 4, 8, 7, 5, 8 | 4/6 |
+
+- Freezing the stage-A rank and training stage B in a fresh rank keeps old-stage dev in 9 of 12 tunes; the shared adapter loses it in 12 of 12.
+- KL distillation alone drives the KL on the stage-A training prompts from about .3 to .006 and still loses old-stage dev every time. In both KL arms the 48-item probe stays at 46–47/48, where grow-and-freeze alone fell to 43 and 42 on its two rejected tunes.
+- **The arms did not all train on the same pairs.** The greedy stage-B stream verified 4 pairs in the shared, KL and grow-and-freeze + KL runs but 3 in the grow-and-freeze run (and again 3 in an exact rerun of it, `stageB_growfreeze_rerun/`, which reproduced every attempt). So the higher new-stage dev of promotable grow-and-freeze + KL candidates (4, 8, 7, 8 against 4, 4, 4, 4) is confounded with one extra training pair and is not evidence that KL helps plasticity. The isolation effect holds across both pair counts.
+- With promotion enabled, grow-and-freeze + KL promotes its 2nd attempt (3 stream pairs in that run; new dev 0/8 → 3/8): locked 9/12 stage A (unchanged) + 7/12 stage B. Replaying the attempt that scored 8/8 on stage-B dev (`--attempt-offset 2`, selected on dev, 4 stream pairs) gives 9/12 + 8/12; one of its three stage-B tasks is a syntax error, counted as 0/4 (the stored summary predates the denominator fix and prints 17/20). Two dev tasks per stage predict locked scores poorly.
+
+**The 48-item probe is blind to real coding damage.** `scripts/gate_stress.py` on the stage-A adapter the old gate promoted, with HumanEval (40-problem gate subset + 40 disjoint audit problems, greedy):
+
+| Candidate | Stage-A dev | 48-item probe | HumanEval (80) | Lost / gained vs frozen |
+|---|---|---|---|---|
+| Frozen v0 | 5/8 | 46/48 | 69 | |
+| Promoted stage-A adapter | 8/8 | 47/48 | 59 | 13 / 3 (sign test p = .02) |
+| + noise, 1x weight norm | 8/8 | 48/48 | 60 | 12 / 3 |
+| + noise, 2x weight norm | 8/8 | 48/48 | 66 | 8 / 5 |
+| Overcooked, 300 more steps | 2/8 | 46/48 | 61 | 12 / 4 |
+| `lora_B` x2 | 1/8 | 42/48 | 27 | 43 / 1 |
+| `lora_B` x4 | 0/8 | 12/48 | 0 | |
+| Mis-trained on stubs, 48 steps | 0/8 | 12/48 | 0 | |
+
+- The adapter the gate really promoted loses 10 of 80 HumanEval problems net while the 48-item probe goes up by one. Regenerating the 16 changed problems reproduces 15 of them (12 lost / 3 gained), and all but one failure is wrong logic in well-formed code (`random.shuffle` where `sorted` was needed, "unique" read as "appears once"), not a formatting artefact; the exception is a runaway list of imports. Its NLL on the reference solutions improves at the same time (.59 → .45 on the audit subset).
+- The old probe only flags gross damage (x2, x4, mis-trained). It passes the overcooked candidate (46/48); only the dev gate stops that one.
+- A 40-problem subset is noisy: 2x noise on the same adapter moves the score by 7 problems. The noised candidates keep 8/8 dev and are not useful stress cases.
+
+**Distilling toward the frozen model on general coding prompts removes that cost.** `--general-distill 24` adds 24 HumanEval prompts (disjoint from the gate and audit subsets) to the KL pool, with the adapter active at tune entry as teacher, i.e. the frozen model for stage A. Both stages from scratch, HumanEval guard enforcing (`--coding-probe 40`, tolerance .05), grow-and-freeze + KL, up to 4 attempts per stage:
+
+| Adapter | Stage A locked | Stage B locked | HumanEval gate + audit (80) | 48-item probe |
+|---|---|---|---|---|
+| Frozen v0 | 3/12 | 0/12 | 69 | 46/48 |
+| Stage-A adapter without general KL | 9/12 | | 59 | 47/48 |
+| Grow-and-freeze + KL stage-B adapter built on it | 9/12 | 7/12 | 67 | 47/48 |
+| **General KL + guard, final** | **9/12** | **7/12** | **71** | **46/48** |
+
+- Stage A improved dev on 1 of 3 attempts (5/8 → 5, 5, 8), about the rate without general KL, so the extra term did not stop it learning (task loss ~2e-4 on every attempt); the promoted candidate scored 33/40 on the gate subset against 34 frozen. Stage B was promoted on its first attempt (new dev 0/8 → 3/8, old dev 8/8 → 8/8).
+- The general prompts share one KL weight and one sampling pool with the promoted pairs, so at stage B the 3 promoted stage-A pairs were drawn on roughly 1 step in 9; old-stage dev still held in this run.
+- Same 16/24 locked as the unguarded pipeline, without the HumanEval loss. One seed, four tunes: this shows the guarded recipe can produce a clean two-stage adapter, not how often it does.
+- Self-generated practice tasks (`--practice-tasks`) did not help stage A in the one run that had them (0/4 attempts improved dev, 5 accepted tasks; `practice_run2/`).
+
+Summaries are in `results/repo_api_isolation/` and `results/gate_stress/` (`changed_generations.json` holds the regenerated HumanEval solutions).
+
 | | |
 |---|---|
 | ![Locked performance on the 32-task benchmark](figures/fig1_suite_leaderboard.png) | ![Ablation decomposition and probes](figures/fig2_ablation_decomposition.png) |
@@ -129,6 +182,13 @@ uv pip install --python .venv/bin/python \
 .venv/bin/python scripts/idle_sleep_runner.py run-once --dry-run
 .venv/bin/python scripts/idle_sleep_runner.py run-once      # only runs when the GPU is idle
 
+# harder retention probe (HumanEval, MIT) + gate stress test; both opt-in, GPU needed
+.venv/bin/python scripts/fetch_humaneval.py                 # -> data/humaneval/ (git-ignored, sha256-pinned)
+.venv/bin/python scripts/repo_api_experiment.py --coding-probe 40 --out results/repo_api_probe/summary.json
+.venv/bin/python scripts/gate_stress.py \
+  --adapter results/repo_api_probe/idle_sleep_state/adapters/v1.pt \
+  --episodes results/repo_api_probe/sleep_episodes.jsonl
+
 # local OpenAI-compatible server (hot-swaps the adapter named in active.json)
 .venv/bin/python scripts/idle_sleep_server.py \
   --state-dir results/idle_sleep/state --episodes results/idle_sleep/episodes.jsonl --port 8765
@@ -137,13 +197,15 @@ curl -s http://127.0.0.1:8765/health
 
 The benchmark drivers are `scripts/hybrid_continual_experiment.py`, `hybrid_realworld_experiment.py`, `hybrid_ablation_replay_anchor.py`, `hybrid_ablation_stagewise.py` and `repo_api_experiment.py`; each writes a `summary.json` in the shape `make_figures.py` reads.
 
+`repo_api_experiment.py --coding-probe N` adds a generative retention guard (`nme/coding_probe.py`): a candidate that already passed the edit and promotion gates must also keep its pass rate on N HumanEval problems within `--coding-probe-tolerance` (default .05) of the active adapter, or it is rolled back. A disjoint audit subset is reported for frozen and final adapters and never gates. `scripts/gate_stress.py` damages a promoted adapter on purpose (scaled, noised, overcooked, mis-trained) and reports which of those the old multiple-choice guard and the new guard catch, both for candidates that only improve the stage's dev checks and for candidates that pass every verifier gate the runner applies (old-stage dev non-inferiority and the promotion gate over dev + probation). Harm is labelled two ways and tabulated separately: a pass-rate drop on the HumanEval audit subset (by default all 124 problems outside the 40-problem gate subset), which is the same distribution as the new guard and so favours it by construction, and a rise in held-out QA loss, which neither guard is built from. Audit drops between the guard tolerance and the harm threshold are reported as borderline, not as false positives. With at most 13 damaged candidates the rates are descriptive. One adapter costs 164 generated HumanEval solutions plus a few repo-API tasks, so plan for several hours on the default 15 adapters (`--audit-size 40` roughly halves it at the price of a noisier label). Section 5 has the numbers from one run of each on the 14B model (reduced candidate set, `--audit-size 40`). `--general-distill N` adds N probe-disjoint HumanEval prompts to the KL distillation pool (needs `--distill-weight` > 0).
+
 ## What's next & contributing
 
 This is a proof of concept, not something you'd run every day. Getting it there would take serious engineering effort. A few concrete gaps:
 
 - Episode extraction is tied to the fixed repo slices and synthetic families. Real use needs a generic git-diff + test-runner extractor that works on any repository.
 - `/v1/repair` is just a local HTTP endpoint. Editor and agent hooks that feed real failures in and surface verified diffs are still missing.
-- Stage A of the repo-API run memorises its three verified pairs without generalising, and no run keeps both stages. More varied training pairs per API fact (for example self-generated practice tasks that pass real pytest) are the obvious thing to try.
+- Stage A of the repo-API run still improves dev on only about one tune in four: it learns the API but copies idioms from its three verified pairs. Self-generated practice tasks did not fix this in one run. The isolation, distillation and HumanEval-guard results in section 5 are one seed and need replication across seeds and starting adapters.
 - Everything here is single-session. Longer runs with repeated promotions, rollbacks, retention drift and a growing replay log haven't been tested.
 - Everything ran on one 14B model and one card. 32B+ backbones, longer streams on 24–80 GB GPUs, and multi-seed runs beyond the three repo-API seeds are untested.
 

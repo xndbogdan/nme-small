@@ -1077,6 +1077,11 @@ def hidden_test_names(hidden_tests: str) -> list[str]:
     )
 
 
+def denominator_tests_total(collected: int, hidden_tests: str) -> int:
+    """Checks a task contributes to a pass rate, even when none were collected."""
+    return max(int(collected), len(hidden_test_names(hidden_tests)))
+
+
 def realworld_check_vector(rows: list[dict], tasks: list[RealCodeTask]) -> list[float]:
     """Canonical per-hidden-test check vector aligned across policies.
 
@@ -1193,7 +1198,10 @@ def evaluate_realworld_tasks(
                 "passed": bool(hidden.passed),
                 "score": float(hidden.score),
                 "tests_passed": int(hidden.tests_passed),
-                "tests_total": int(hidden.tests_total),
+                # Code that fails to import collects no tests: count the task's
+                # declared hidden tests so the row stays in the denominator.
+                "tests_total": denominator_tests_total(hidden.tests_total, task.hidden_tests),
+                "tests_collected": int(hidden.tests_total),
                 "returncode": int(hidden.returncode),
                 "timed_out": bool(hidden.timed_out),
                 "outcomes": [[name, bool(ok)] for name, ok in hidden.outcomes],
@@ -1308,7 +1316,10 @@ def solve_realworld_tasks(
                 "passed": bool(hidden.passed),
                 "score": float(hidden.score),
                 "tests_passed": int(hidden.tests_passed),
-                "tests_total": int(hidden.tests_total),
+                # Code that fails to import collects no tests: count the task's
+                # declared hidden tests so the row stays in the denominator.
+                "tests_total": denominator_tests_total(hidden.tests_total, task.hidden_tests),
+                "tests_collected": int(hidden.tests_total),
                 "returncode": int(hidden.returncode),
                 "timed_out": bool(hidden.timed_out),
                 "outcomes": [[name, bool(ok)] for name, ok in hidden.outcomes],

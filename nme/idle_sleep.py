@@ -666,6 +666,37 @@ def stage_split_edit_gate(
     return GateDecision(accepted, reason, stats)
 
 
+def coding_probe_gate(
+    current_pass_rate: float | None,
+    candidate_pass_rate: float | None,
+    *,
+    tolerance: float = 0.05,
+) -> GateDecision:
+    """Generative coding-probe guard: pass rate may not drop more than ``tolerance``.
+
+    Fails closed when either pass rate is missing or non-finite.  A drop of
+    exactly ``tolerance`` is allowed (a tiny epsilon absorbs float error, e.g.
+    2 of 40 problems at the default 0.05).
+    """
+    try:
+        cur = float(current_pass_rate)  # type: ignore[arg-type]
+        cand = float(candidate_pass_rate)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        cur, cand = float("nan"), float("nan")
+    drop = cur - cand
+    stats = {
+        "current_pass_rate": cur,
+        "candidate_pass_rate": cand,
+        "drop": drop,
+        "tolerance": float(tolerance),
+    }
+    if not np.isfinite(drop):
+        return GateDecision(False, "coding_probe_unavailable", stats)
+    if drop > float(tolerance) + 1e-9:
+        return GateDecision(False, f"coding_probe_drop>{float(tolerance):.3f}", stats)
+    return GateDecision(True, "coding_probe_ok", stats)
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -702,6 +733,59 @@ class IdleSleepConfig:
     min_free_gb: float = 13.0
     max_cpu_load: float = 2.0
     require_no_other_gpu_processes: bool = True
+    # Opt-in stage isolation.  "grow_freeze": when the active adapter already
+    # carries promoted weights, each tune attempt first grows the rank by
+    # ``isolation_rank`` (function-preserving) and trains only the new
+    # components, so earlier stages' components cannot be overwritten.  Above
+    # ``isolation_max_rank`` the attempt falls back to the shared-subspace tune.
+    stage_isolation: str = "none"
+    isolation_rank: int = 4
+    isolation_max_rank: int = 16
+    # A grow from rank r to r' lowers the LoRA scale from alpha/r to alpha/r',
+    # so at a fixed lr the new components would move the function r/r' as far
+    # per step as a shared-subspace tune.  When set (default) an isolated tune
+    # trains lora_B with lr * r'/r, which undoes exactly that.
+    isolation_lr_compensation: bool = True
+    # Opt-in KL distillation against the active (previously promoted) adapter
+    # on the promoted code pairs; weight 0 disables it.  ``distill_measure``
+    # only *measures* that KL (before/after each tune) without changing the
+    # update, so an undistilled baseline reports the same drift numbers.
+    # ``distill_positions``: "completion" (teacher-forced targets, which
+    # hard-target replay already pins near zero loss), "prompt" or "all".
+    distill_weight: float = 0.0
+    distill_topk: int = 64
+    max_distill_pairs: int = 32
+    distill_measure: bool = False
+    distill_positions: str = "completion"
+    # Opt-in (defaults keep the previous behaviour):
+    # episodes whose ``source`` is listed are tuned on but, on promotion, are
+    # not added to the promoted code-replay pool of later stages;
+    replay_exclude_sources: tuple[str, ...] = ()
+    # after a tune, score the candidate separately on the task pairs of each
+    # episode ``source`` (``train.task_loss_after_by_source``).
+    loss_by_source: bool = False
+
+    # Max allowed drop in coding-probe pass rate vs the active adapter; only
+    # used when the runner is given a ``coding_probe_eval``.
+    coding_probe_tolerance: float = 0.05
+    # Diagnostic: record what the active and candidate adapters generated on
+    # the dev tasks of each tune attempt (code + per-check outcomes).
+    log_gate_rows: bool = False
+    # Diagnostic: run every tune attempt through the full gates but never
+    # promote (a passing candidate is recorded as "would_promote" and rolled
+    # back), so all attempts start from the same adapter and can be compared.
+    # The batch is still consumed (marked processed) so a multi-stage driver
+    # moves on; do not point this at a state directory you want to keep.
+    # Grow/prune steps are skipped.
+    evaluate_only: bool = False
+    # Diagnostic: index of the first tune attempt.  Attempt indices drive every
+    # per-attempt seed, so an offset replays one specific attempt of an earlier
+    # run (same sampling) without running the ones before it.
+    attempt_offset: int = 0
+
+
+STAGE_ISOLATION_MODES = ("none", "grow_freeze")
+DISTILL_POSITION_MODES = ("completion", "prompt", "all")
 
 
 class IdleSleepRunner:
@@ -713,6 +797,12 @@ class IdleSleepRunner:
     duck-typed fake for tests; evaluation is injected through ``gate_eval``
     (real pytest hidden checks -> rows) and ``retention_eval`` (audited probes
     -> metrics dict).
+
+    ``coding_probe_eval`` (optional, ``backbone -> {"pass_rate": ...}``) adds a
+    generative coding-probe guard.  It is expensive, so a candidate is only
+    probed after both the edit gate and the promotion gate have accepted it;
+    a pass-rate drop beyond ``config.coding_probe_tolerance`` versus the active
+    adapter blocks the promotion and rolls the candidate back.
     """
 
     def __init__(
@@ -728,9 +818,21 @@ class IdleSleepRunner:
         resource_probe: Callable[[], IdleStatus] | None = None,
         check_vector: Callable[[Sequence[Mapping[str, Any]], Sequence[Any]], list[float]] | None = None,
         logger: Callable[[str], None] | None = None,
+        coding_probe_eval: Callable[[Any], dict[str, Any]] | None = None,
+        general_distill_pairs: Sequence[tuple[str, str]] | None = None,
     ):
         self.backbone = backbone
         self.config = config
+        if str(config.stage_isolation) not in STAGE_ISOLATION_MODES:
+            raise ValueError(
+                f"unknown stage_isolation {config.stage_isolation!r}; "
+                f"expected one of {STAGE_ISOLATION_MODES}"
+            )
+        if str(config.distill_positions) not in DISTILL_POSITION_MODES:
+            raise ValueError(
+                f"unknown distill_positions {config.distill_positions!r}; "
+                f"expected one of {DISTILL_POSITION_MODES}"
+            )
         self.gate_eval = gate_eval
         self.retention_eval = retention_eval
         self.gate_tasks_by_stage: dict[int, list[Any]] = {
@@ -754,6 +856,15 @@ class IdleSleepRunner:
         self.store = AdapterStore(config.state_dir)
         self._row_cache: dict[str, dict[str, dict[str, Any]]] = {}
         self._ret_cache: dict[str, dict[str, Any]] = {}
+        self.coding_probe_eval = coding_probe_eval
+        # (prompt, completion) pairs of general coding prompts, disjoint from
+        # every probe.  They join the KL distillation pool of every tune, with
+        # the adapter active on entry as the teacher -- the frozen model for the
+        # first stage, so a first-stage edit is held near base behaviour too.
+        self.general_distill_pairs = [
+            (str(p), str(c)) for p, c in (general_distill_pairs or [])
+        ]
+        self._coding_cache: dict[str, dict[str, Any]] = {}
         self._active_name: str | None = None
 
     # -- caches / store bookkeeping ----------------------------------------
@@ -788,6 +899,48 @@ class IdleSleepRunner:
         if key not in self._ret_cache:
             self._ret_cache[key] = dict(self.retention_eval(self.backbone))
         return self._ret_cache[key]
+
+    def _store_coding_probe(self, adapter_name: str, result: Mapping[str, Any]) -> None:
+        self._coding_cache[str(adapter_name)] = dict(result)
+
+    def _coding_probe_for(self, adapter_name: str) -> dict[str, Any] | None:
+        """Coding-probe result of the adapter that is loaded right now (cached).
+
+        Must be called while ``adapter_name`` is the loaded adapter, i.e.
+        before a candidate edit is applied.  No-op without a probe.
+        """
+        if self.coding_probe_eval is None:
+            return None
+        key = str(adapter_name)
+        if key not in self._coding_cache:
+            self._coding_cache[key] = dict(self.coding_probe_eval(self.backbone))
+        return self._coding_cache[key]
+
+    def _coding_probe_guard(
+        self, active_name: str
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Probe the loaded candidate against the active adapter's cached value.
+
+        Returns ``(decision_dict, candidate_result)``; both ``None`` when no
+        probe is configured.  A missing active value fails closed.
+        """
+        if self.coding_probe_eval is None:
+            return None, None
+        current = self._coding_cache.get(str(active_name)) or {}
+        candidate = dict(self.coding_probe_eval(self.backbone))
+        decision = coding_probe_gate(
+            current.get("pass_rate"),
+            candidate.get("pass_rate"),
+            tolerance=float(self.config.coding_probe_tolerance),
+        )
+        out = _decision_dict(decision)
+        out["current_pass_rate"] = decision.stats["current_pass_rate"]
+        out["candidate_pass_rate"] = decision.stats["candidate_pass_rate"]
+        for side, res in (("current", current), ("candidate", candidate)):
+            for key in ("passed", "total", "canonical_nll"):
+                if key in res:
+                    out[f"{side}_{key}"] = _jsonable(res[key])
+        return out, candidate
 
     def _ensure_active_loaded(self) -> str:
         info = self.store.active_info()
@@ -892,13 +1045,93 @@ class IdleSleepRunner:
     ) -> tuple[dict[str, Any], str, dict[str, Any], bool]:
         cfg = self.config
         bb = self.backbone
+        # ``before`` is always the active adapter at its promoted rank; every
+        # rejection path restores it, which also undoes an isolation grow.
         before = bb.snapshot_adapter(name=f"before_s{stage}_tune{attempt}")
+        rank_before = int(bb.rank)
         task_pairs = [self._episode_pair(e) for e in batch]
         code_replay = self.store.load_promoted_pairs(
             limit=cfg.max_code_replay_episodes
         )
         replay_pairs = list(self.replay_pairs) + code_replay
         t_edit = time.perf_counter()
+        extra_entry: dict[str, Any] = {}
+        tune_extra: dict[str, Any] = {}
+        anchor_state = before
+        if str(cfg.stage_isolation) == "grow_freeze":
+            isolation = self._isolation_grow(
+                stage=stage, attempt=attempt, rank_before=rank_before
+            )
+            extra_entry["isolation"] = isolation
+            if isolation["applied"]:
+                tune_extra["frozen_rank"] = rank_before
+                # The pre-grow snapshot has the old shape, which would silently
+                # disable the L2 anchor inside tune().  Anchor on the grown
+                # (function-identical) adapter instead: the frozen components
+                # get no gradient anyway, the new ones are held near their
+                # zero-outgoing initialisation.
+                anchor_state = bb.snapshot_adapter(
+                    name=f"grown_s{stage}_tune{attempt}"
+                )
+                rank_grown = int(bb.rank)
+                b_lr_scale = (
+                    float(rank_grown) / float(rank_before)
+                    if cfg.isolation_lr_compensation and rank_before > 0
+                    else 1.0
+                )
+                if b_lr_scale != 1.0:
+                    tune_extra["lora_b_lr_scale"] = b_lr_scale
+                # New-component function step per unit of lora_B change is
+                # ``lora_scale_ratio`` times the pre-grow one; the effective
+                # step relative to a shared-subspace tune is their product.
+                isolation.update(
+                    {
+                        "lora_scale_ratio": float(rank_before) / float(rank_grown),
+                        "lr": float(cfg.lr),
+                        "lora_b_lr_scale": float(b_lr_scale),
+                        "lora_b_lr": float(cfg.lr) * float(b_lr_scale),
+                        "effective_step_ratio": float(b_lr_scale)
+                        * float(rank_before) / float(rank_grown),
+                    }
+                )
+        distill_weight = max(0.0, float(cfg.distill_weight))
+        if distill_weight > 0.0 or cfg.distill_measure:
+            limit = int(cfg.max_distill_pairs)
+            distill_pairs = (
+                self.store.load_promoted_pairs(limit=limit) if limit > 0 else []
+            )
+            n_promoted_distill = int(len(distill_pairs))
+            distill_pairs = list(distill_pairs) + list(self.general_distill_pairs)
+            extra_entry["distill"] = {
+                "weight": distill_weight,
+                "topk": int(cfg.distill_topk),
+                "positions": str(cfg.distill_positions),
+                "n_pairs": int(len(distill_pairs)),
+                # ``applied``: the KL term shaped the update; ``measured``:
+                # the tune result carries distill_loss_before/after.
+                "applied": bool(distill_pairs) and distill_weight > 0.0,
+                "measured": bool(distill_pairs),
+                "teacher": active_name,
+            }
+            if self.general_distill_pairs:
+                extra_entry["distill"]["n_promoted_pairs"] = n_promoted_distill
+                extra_entry["distill"]["n_general_pairs"] = int(
+                    len(self.general_distill_pairs)
+                )
+            if distill_pairs:
+                tune_extra.update(
+                    distill_examples=distill_pairs,
+                    distill_weight=distill_weight,
+                    distill_topk=int(cfg.distill_topk),
+                )
+                if str(cfg.distill_positions) != "completion":
+                    tune_extra["distill_positions"] = str(cfg.distill_positions)
+            else:
+                self.log(
+                    f"stage {stage} tune[{attempt}] distillation not applied "
+                    f"(no promoted or general pairs to distill from: active {active_name}); "
+                    "this attempt is an undistilled tune"
+                )
         tune_res = bb.tune(
             task_pairs,
             steps=int(cfg.tune_steps),
@@ -906,13 +1139,16 @@ class IdleSleepRunner:
             batch_size=1,
             retention_examples=replay_pairs,
             retention_weight=float(cfg.replay_weight),
-            anchor_state=before,
+            anchor_state=anchor_state,
             anchor_weight=float(cfg.anchor_weight),
             weight_decay=float(cfg.weight_decay),
             max_length=int(cfg.max_seq_len),
             score_batch_size=int(cfg.score_batch_size),
             seed=int(cfg.seed) + int(stage) * 101 + int(attempt) * 17 + 1,
+            **tune_extra,
         )
+        if "isolation" in extra_entry:
+            extra_entry["isolation"]["rank_tuned"] = int(bb.rank)
         if tune_res.get("diverged"):
             # Non-finite training loss: discard without spending gate time.
             self._rollback(before, active_name)
@@ -921,7 +1157,7 @@ class IdleSleepRunner:
                     "stage": int(stage),
                     "action": "tune",
                     "attempt": int(attempt),
-                    "rank_before": int(bb.rank),
+                    "rank_before": int(rank_before),
                     "rank_after": int(bb.rank),
                     "n_task_pairs_current": int(len(task_pairs)),
                     "active_before": active_name,
@@ -929,17 +1165,36 @@ class IdleSleepRunner:
                     "accepted": False,
                     "status": "tune_diverged",
                     "wall_seconds": float(time.perf_counter() - t_edit),
+                    **extra_entry,
                 },
                 active_name,
                 dict(active_ret),
                 False,
             )
+        if cfg.loss_by_source and hasattr(bb, "score_examples"):
+            by_source: dict[str, list[tuple[str, str]]] = {}
+            for episode, pair in zip(batch, task_pairs):
+                by_source.setdefault(str(episode.source), []).append(pair)
+            tune_res = dict(tune_res)
+            tune_res["task_loss_after_by_source"] = {
+                source: {
+                    "n_pairs": int(len(pairs)),
+                    "loss": float(
+                        bb.score_examples(
+                            pairs,
+                            batch_size=int(cfg.score_batch_size),
+                            max_length=int(cfg.max_seq_len),
+                        )["loss"]
+                    ),
+                }
+                for source, pairs in by_source.items()
+            }
         cand_ret = dict(self.retention_eval(bb))
         entry: dict[str, Any] = {
             "stage": int(stage),
             "action": "tune",
             "attempt": int(attempt),
-            "rank_before": int(bb.rank),
+            "rank_before": int(rank_before),
             "n_task_pairs_current": int(len(task_pairs)),
             "n_verified_pairs_total": int(
                 len(batch) + len(code_replay)
@@ -949,6 +1204,7 @@ class IdleSleepRunner:
             "active_before": active_name,
             "train": _jsonable(tune_res),
             "candidate_retention": summarize_retention(cand_ret),
+            **extra_entry,
         }
         guards = self._retention_guards(active_ret, cand_ret)
         cand_dev_rows = self.gate_eval(bb, list(seen_dev)) if seen_dev else []
@@ -969,6 +1225,16 @@ class IdleSleepRunner:
             n_old_tasks=len(old_dev),
             **guards,
         )
+        if cfg.log_gate_rows:
+            def _slim(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+                return [
+                    {k: _jsonable(r.get(k)) for k in
+                     ("task_id", "stage", "tests_passed", "tests_total", "outcomes", "code")}
+                    for r in rows
+                ]
+
+            entry["candidate_dev_rows"] = _slim(cand_dev_rows)
+            entry["active_dev_rows"] = _slim(active_dev_rows)
         entry["edit_gate"] = _decision_dict(edit_dec)
         entry["dev_tasks_seen"] = int(len(seen_dev))
         entry["probation_tasks_seen"] = int(len(seen_prob))
@@ -990,13 +1256,37 @@ class IdleSleepRunner:
                 **guards,
             )
             entry["promotion"] = _decision_dict(promo_dec)
-            if promo_dec.accepted:
+            coding, cand_coding = (
+                self._coding_probe_guard(active_name) if promo_dec.accepted else (None, None)
+            )
+            if coding is not None:
+                entry["coding_probe"] = coding
+                if not coding["accepted"]:
+                    entry["reason"] = coding["reason"]
+            if cfg.evaluate_only and promo_dec.accepted and (coding is None or coding["accepted"]):
+                self._rollback(before, active_name)
+                entry["status"] = "would_promote"
+                entry["rank_after"] = int(bb.rank)
+                entry["wall_seconds"] = float(time.perf_counter() - t_edit)
+                return entry, active_name, dict(active_ret), False
+            if promo_dec.accepted and (coding is None or coding["accepted"]):
                 new_name = self._promote(
                     {"action": "tune", "stage": int(stage), "attempt": int(attempt)}
                 )
                 self._store_rows(new_name, list(cand_dev_rows) + list(cand_prob_rows))
                 self._store_retention(new_name, cand_ret)
-                self.store.append_promoted_pairs(task_pairs)
+                if cand_coding is not None:
+                    self._store_coding_probe(new_name, cand_coding)
+                excluded = {str(src) for src in cfg.replay_exclude_sources}
+                if excluded:
+                    replay_new = [
+                        pair for episode, pair in zip(batch, task_pairs)
+                        if str(episode.source) not in excluded
+                    ]
+                    entry["n_pairs_added_to_code_replay"] = int(len(replay_new))
+                    self.store.append_promoted_pairs(replay_new)
+                else:
+                    self.store.append_promoted_pairs(task_pairs)
                 entry["status"] = "promoted"
                 entry["accepted"] = True
                 entry["active_after"] = new_name
@@ -1011,6 +1301,61 @@ class IdleSleepRunner:
         entry["rank_after"] = int(bb.rank)
         entry["wall_seconds"] = float(time.perf_counter() - t_edit)
         return entry, active_name, dict(active_ret), False
+
+    def _isolation_grow(
+        self, *, stage: int, attempt: int, rank_before: int
+    ) -> dict[str, Any]:
+        """Grow-and-freeze stage isolation: add fresh rank for this tune.
+
+        Only applies when the active adapter already carries promoted weights
+        (there is nothing to protect on the zero ``v0``) and the grown rank
+        stays within ``isolation_max_rank``; otherwise the attempt falls back
+        to the normal shared-subspace tune and the reason is logged/recorded.
+        The grow is function-preserving, so the candidate still starts from
+        the active adapter's behaviour.
+        """
+        cfg = self.config
+        bb = self.backbone
+        k = int(cfg.isolation_rank)
+        info: dict[str, Any] = {
+            "mode": "grow_freeze",
+            "applied": False,
+            "isolation_rank": k,
+            "isolation_max_rank": int(cfg.isolation_max_rank),
+            "frozen_rank": 0,
+            "added_rank": 0,
+        }
+        generation = int((self.store.active_info() or {}).get("generation", 0))
+        learned = generation > 0 or bool(self.store.load_promoted_pairs())
+        if not learned:
+            info["reason"] = "no_promoted_weights"
+        elif k <= 0:
+            info["reason"] = "isolation_rank_not_positive"
+        elif rank_before + k > int(cfg.isolation_max_rank):
+            info["reason"] = "isolation_max_rank_reached"
+        else:
+            added = int(
+                bb.grow_rank(
+                    k, seed=int(cfg.seed) + int(stage) * 31 + int(attempt) * 7 + 11
+                )
+            )
+            if added > 0 and int(bb.rank) > rank_before:
+                info.update(
+                    {
+                        "applied": True,
+                        "frozen_rank": int(rank_before),
+                        "added_rank": int(bb.rank) - int(rank_before),
+                        "reason": "grown",
+                    }
+                )
+                return info
+            info["reason"] = "grow_added_no_rank"
+        self.log(
+            f"stage {stage} tune[{attempt}] grow_freeze isolation not applied "
+            f"({info['reason']}: rank {rank_before} + {k}, cap "
+            f"{int(cfg.isolation_max_rank)}); falling back to shared-subspace tune"
+        )
+        return info
 
     def _structural_step(
         self,
@@ -1080,10 +1425,19 @@ class IdleSleepRunner:
                 **guards,
             )
             entry["promotion"] = _decision_dict(promo_dec)
-            if promo_dec.accepted:
+            coding, cand_coding = (
+                self._coding_probe_guard(active_name) if promo_dec.accepted else (None, None)
+            )
+            if coding is not None:
+                entry["coding_probe"] = coding
+                if not coding["accepted"]:
+                    entry["reason"] = coding["reason"]
+            if promo_dec.accepted and (coding is None or coding["accepted"]):
                 new_name = self._promote({"action": action, "stage": int(stage)})
                 self._store_rows(new_name, cand_rows)
                 self._store_retention(new_name, cand_ret)
+                if cand_coding is not None:
+                    self._store_coding_probe(new_name, cand_coding)
                 entry["status"] = "promoted"
                 entry["accepted"] = True
                 entry["active_after"] = new_name
@@ -1154,6 +1508,9 @@ class IdleSleepRunner:
         cfg = self.config
         allow_grow = bool(cfg.allow_grow if allow_grow is None else allow_grow)
         allow_prune = bool(cfg.allow_prune if allow_prune is None else allow_prune)
+        if cfg.evaluate_only:
+            # Diagnostic mode changes nothing durable: no structural promotions.
+            allow_grow = allow_prune = False
 
         if check_resources:
             status = idle_status or self.resource_probe()
@@ -1197,6 +1554,7 @@ class IdleSleepRunner:
         active_ret = self._retention_for(active_name)
         active_dev_rows = self._rows_for(active_name, seen_dev) if seen_dev else []
         active_prob_rows = self._rows_for(active_name, seen_prob) if seen_prob else []
+        active_coding = self._coding_probe_for(active_name)
 
         active_before = active_name
         cycle: dict[str, Any] = {
@@ -1212,9 +1570,16 @@ class IdleSleepRunner:
             "grow": None,
             "prune": None,
         }
+        if active_coding is not None:
+            cycle["active_coding_probe_before"] = {
+                k: active_coding[k]
+                for k in ("passed", "total", "pass_rate", "canonical_nll")
+                if k in active_coding
+            }
 
         tune_promoted = False
-        for attempt in range(max(1, int(cfg.tune_attempts))):
+        first_attempt = max(0, int(cfg.attempt_offset))
+        for attempt in range(first_attempt, first_attempt + max(1, int(cfg.tune_attempts))):
             entry, active_name, active_ret, ok = self._tune_attempt(
                 stage=stage,
                 attempt=attempt,
@@ -1233,6 +1598,11 @@ class IdleSleepRunner:
                 f"stage {stage} tune[{attempt}] status={entry['status']} "
                 f"edit={(entry.get('edit_gate') or {}).get('reason')} "
                 f"promo={(entry.get('promotion') or {}).get('reason')}"
+                + (
+                    f" coding_probe={entry['coding_probe']['reason']}"
+                    if "coding_probe" in entry
+                    else ""
+                )
             )
             if ok:
                 tune_promoted = True
@@ -1300,6 +1670,7 @@ class IdleSleepRunner:
         active_ret = self._retention_for(active_name)
         active_dev_rows = self._rows_for(active_name, seen_dev) if seen_dev else []
         active_prob_rows = self._rows_for(active_name, seen_prob) if seen_prob else []
+        self._coding_probe_for(active_name)
         prune_entry, active_name, active_ret = self._prune_step(
             stage=stage,
             active_name=active_name,
