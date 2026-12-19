@@ -81,6 +81,7 @@ def attempt_rows(summary: dict) -> list[dict]:
             train = att.get("train", {})
             stage = int(att.get("stage", cycle.get("stage", -1)))
             core = core_dev_counts(att, stage)
+            cand_locked = candidate_locked_counts(att)
             rows.append(
                 {
                     "stage": stage,
@@ -100,9 +101,25 @@ def attempt_rows(summary: dict) -> list[dict]:
                     "core_new_dev_before": core[0] if core else None,
                     "core_new_dev_after": core[1] if core else None,
                     "core_new_dev_total": core[2] if core else None,
+                    "candidate_locked": cand_locked,
                 }
             )
     return rows
+
+
+def candidate_locked_counts(att: dict) -> dict[str, list[int]] | None:
+    """``{"stage": [passed, total]}`` locked checks of a tune's candidate, from
+    a --log-candidate-locked run; None when the attempt was not scored.  Keys
+    are strings, like ``locked_checks_by_stage`` (and as JSON stores them)."""
+    block = att.get("candidate_locked")
+    if not isinstance(block, dict):
+        return None
+    out: dict[int, list[int]] = {}
+    for r in block.get("rows", []):
+        cell = out.setdefault(int(r.get("stage", -1)), [0, 0])
+        cell[0] += int(r.get("tests_passed", 0))
+        cell[1] += int(r.get("tests_total", 0))
+    return {str(k): v for k, v in sorted(out.items())}
 
 
 PASSED_GATES = ("promoted", "would_promote")
@@ -302,10 +319,18 @@ def main() -> None:
                     if a.get("core_new_dev_total") is not None
                     else ""
                 )
+                cand = (
+                    ", cand locked "
+                    + " ".join(
+                        f"s{st} {p}/{t}" for st, (p, t) in a["candidate_locked"].items()
+                    )
+                    if a.get("candidate_locked") is not None
+                    else ""
+                )
                 print(
                     f"   stage {a['stage']} try {a['attempt']}: {a['status']:<18} "
                     f"new dev {a['new_dev_before']}->{a['new_dev_after']}/{a['new_dev_total']}{old} "
-                    f"| {a['steps']} steps{' (early stop)' if a['stopped_early'] else ''}{core}"
+                    f"| {a['steps']} steps{' (early stop)' if a['stopped_early'] else ''}{core}{cand}"
                 )
         t = arm["totals"]
         print(

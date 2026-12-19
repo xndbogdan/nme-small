@@ -24,6 +24,7 @@ probe (the trained-on 12-item replay bank is audit-only and never gates).
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import json
 import os
@@ -64,6 +65,21 @@ def _jsonable(value: Any) -> Any:
     if isinstance(value, Path):
         return str(value)
     return value
+
+
+def _has_nonzero_lora_b(state: Any) -> bool:
+    """True when an adapter snapshot carries trained (nonzero) lora_B."""
+    layers = getattr(state, "layers", None)
+    if not isinstance(layers, dict):
+        return False  # duck-typed test stand-ins carry no tensors
+    for value in layers.values():
+        b = value[1]
+        try:
+            if bool((b != 0).any()):
+                return True
+        except Exception:
+            return False
+    return False
 
 
 def _atomic_write_json(path: Path, payload: Any) -> None:
@@ -738,6 +754,11 @@ class IdleSleepConfig:
     # ``isolation_rank`` (function-preserving) and trains only the new
     # components, so earlier stages' components cannot be overwritten.  Above
     # ``isolation_max_rank`` the attempt falls back to the shared-subspace tune.
+    # "grow_mask" grows the same way but trains the new components with
+    # every older component masked out of the forward pass (so the new stage
+    # is learned on the frozen base, KL teacher included), then keeps all
+    # components summed at inference like grow_freeze.  It needs
+    # old_stage_pairs="drop" and never falls back to a shared-subspace tune.
     stage_isolation: str = "none"
     isolation_rank: int = 4
     isolation_max_rank: int = 16
@@ -764,6 +785,13 @@ class IdleSleepConfig:
     # after a tune, score the candidate separately on the task pairs of each
     # episode ``source`` (``train.task_loss_after_by_source``).
     loss_by_source: bool = False
+    # Opt-in: "drop" leaves other stages' promoted code pairs out of a stage's
+    # code replay and KL distillation (QA replay and the general distillation
+    # pairs are kept): a stage replays and distills only the pairs it promoted
+    # itself.  Pairs with no recorded stage (promoted before the runner
+    # tracked stages, or seeded from outside) count as another stage's.
+    # "keep" (default) uses every promoted pair, as before.
+    old_stage_pairs: str = "keep"
 
     # Max allowed drop in coding-probe pass rate vs the active adapter; only
     # used when the runner is given a ``coding_probe_eval``.
@@ -789,7 +817,9 @@ class IdleSleepConfig:
     attempt_offset: int = 0
 
 
-STAGE_ISOLATION_MODES = ("none", "grow_freeze")
+STAGE_ISOLATION_MODES = ("none", "grow_freeze", "grow_mask")
+GROWING_ISOLATION_MODES = ("grow_freeze", "grow_mask")
+OLD_STAGE_PAIR_MODES = ("keep", "drop")
 DISTILL_POSITION_MODES = ("completion", "prompt", "all")
 
 
@@ -825,6 +855,7 @@ class IdleSleepRunner:
         logger: Callable[[str], None] | None = None,
         coding_probe_eval: Callable[[Any], dict[str, Any]] | None = None,
         general_distill_pairs: Sequence[tuple[str, str]] | None = None,
+        candidate_locked_eval: Callable[[Any, int, int], dict[str, Any]] | None = None,
     ):
         self.backbone = backbone
         self.config = config
@@ -838,6 +869,21 @@ class IdleSleepRunner:
                 f"unknown distill_positions {config.distill_positions!r}; "
                 f"expected one of {DISTILL_POSITION_MODES}"
             )
+        if str(config.old_stage_pairs) not in OLD_STAGE_PAIR_MODES:
+            raise ValueError(
+                f"unknown old_stage_pairs {config.old_stage_pairs!r}; "
+                f"expected one of {OLD_STAGE_PAIR_MODES}"
+            )
+        if str(config.stage_isolation) == "grow_mask":
+            # Hard-target replay of another stage's pairs would train the new
+            # block, with the old one masked, to redo the old stage on top of
+            # itself; the masked tune is meant to see the new stage only.
+            if str(config.old_stage_pairs) != "drop":
+                raise ValueError('stage_isolation="grow_mask" needs old_stage_pairs="drop"')
+            # prune_rank reorders components and grow_rank adds shared ones:
+            # either would break the one-block-per-stage layout.
+            if config.allow_grow or config.allow_prune:
+                raise ValueError('stage_isolation="grow_mask" does not support allow_grow/allow_prune')
         self.gate_eval = gate_eval
         self.retention_eval = retention_eval
         self.gate_tasks_by_stage: dict[int, list[Any]] = {
@@ -871,8 +917,78 @@ class IdleSleepRunner:
         ]
         self._coding_cache: dict[str, dict[str, Any]] = {}
         self._active_name: str | None = None
+        # Diagnostic (optional, ``(backbone, stage, attempt) -> dict``): score every
+        # tuned candidate on held-out tasks before any gate decision.  Its
+        # result is only recorded (``candidate_locked``); no gate reads it.
+        self.candidate_locked_eval = candidate_locked_eval
 
     # -- caches / store bookkeeping ----------------------------------------
+    def _pair_stage_path(self) -> Path:
+        # Runner-owned (never an AdapterStore file): the benchmark's hidden
+        # tests import AdapterStore, so its on-disk format stays unchanged.
+        return Path(self.config.state_dir) / "promoted_pair_stages.json"
+
+    def _pair_stage_spans(self) -> list[dict[str, int]]:
+        """``[{"start", "n", "stage"}]``: which stage promoted which pairs."""
+        path = self._pair_stage_path()
+        if not path.exists():
+            return []
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(raw, list):
+                raise TypeError("expected a list")
+            return [
+                {"start": int(x["start"]), "n": int(x["n"]), "stage": int(x["stage"])}
+                for x in raw
+            ]
+        except (ValueError, TypeError, KeyError) as exc:
+            raise RuntimeError(
+                f"unreadable {path} ({exc}); it records which stage promoted each "
+                "code pair (old_stage_pairs); delete it to treat every promoted "
+                "pair as an earlier stage's"
+            ) from exc
+
+    def _append_promoted_pairs(self, pairs: Sequence[tuple[str, str]], stage: int) -> None:
+        start = len(self.store.load_promoted_pairs())
+        self.store.append_promoted_pairs(pairs)
+        if pairs:
+            spans = self._pair_stage_spans()
+            spans.append({"start": int(start), "n": int(len(pairs)), "stage": int(stage)})
+            _atomic_write_json(self._pair_stage_path(), spans)
+
+    def _promoted_pairs(self, stage: int) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+        """Promoted code pairs a tune of ``stage`` may replay / distill.
+
+        "drop" keeps only the pairs this stage promoted itself; pairs another
+        stage promoted, and pairs with no recorded stage (e.g. seeded with
+        ``--init-promoted-pairs``), are left out.
+        """
+        pairs = self.store.load_promoted_pairs()
+        if str(self.config.stage_isolation) == "grow_mask":
+            # Each block is learned on the base with every earlier block --
+            # this stage's own included -- masked; replaying pairs an earlier
+            # block already learned would make the new block learn them again
+            # and apply them twice once the blocks are summed.
+            return [], {
+                "mode": "drop_all (grow_mask)",
+                "n_promoted": int(len(pairs)),
+                "n_dropped_other_stages": int(len(pairs)),
+                "n_kept": 0,
+            }
+        if str(self.config.old_stage_pairs) != "drop":
+            return pairs, {"mode": "keep", "n_promoted": int(len(pairs))}
+        own: set[int] = set()
+        for span in self._pair_stage_spans():
+            if span["stage"] == int(stage):
+                own.update(range(span["start"], span["start"] + span["n"]))
+        kept = [pair for i, pair in enumerate(pairs) if i in own]
+        return kept, {
+            "mode": "drop",
+            "n_promoted": int(len(pairs)),
+            "n_dropped_other_stages": int(len(pairs) - len(kept)),
+            "n_kept": int(len(kept)),
+        }
+
     def _store_rows(self, adapter_name: str, rows: Sequence[Mapping[str, Any]]) -> None:
         cache = self._row_cache.setdefault(str(adapter_name), {})
         for row in rows:
@@ -1055,21 +1171,66 @@ class IdleSleepRunner:
         before = bb.snapshot_adapter(name=f"before_s{stage}_tune{attempt}")
         rank_before = int(bb.rank)
         task_pairs = [self._episode_pair(e) for e in batch]
-        code_replay = self.store.load_promoted_pairs(
-            limit=cfg.max_code_replay_episodes
+        promoted, promoted_info = self._promoted_pairs(int(stage))
+        # Same limit semantics as AdapterStore.load_promoted_pairs.
+        code_replay = (
+            promoted[-int(cfg.max_code_replay_episodes):]
+            if cfg.max_code_replay_episodes is not None and int(cfg.max_code_replay_episodes) > 0
+            else list(promoted)
         )
         replay_pairs = list(self.replay_pairs) + code_replay
         t_edit = time.perf_counter()
         extra_entry: dict[str, Any] = {}
+        if promoted_info["mode"] != "keep":
+            extra_entry["old_stage_pairs"] = promoted_info
         tune_extra: dict[str, Any] = {}
         anchor_state = before
-        if str(cfg.stage_isolation) == "grow_freeze":
+        if str(cfg.stage_isolation) in GROWING_ISOLATION_MODES:
             isolation = self._isolation_grow(
                 stage=stage, attempt=attempt, rank_before=rank_before
             )
             extra_entry["isolation"] = isolation
+            if (
+                str(cfg.stage_isolation) == "grow_mask"
+                and not isolation["applied"]
+                and isolation.get("reason") == "no_promoted_weights"
+                and _has_nonzero_lora_b(before)
+            ):
+                # The store says nothing was promoted, but the loaded adapter
+                # carries weights (e.g. loaded by hand before the runner
+                # started): an unmasked tune would learn on top of them.
+                self._rollback(before, active_name)
+                raise RuntimeError(
+                    f"stage {stage} tune[{attempt}] grow_mask: the active adapter has "
+                    "trained weights but no promotion record; start from a zero "
+                    "adapter or register it as a promoted generation"
+                )
+            if (
+                str(cfg.stage_isolation) == "grow_mask"
+                and not isolation["applied"]
+                and isolation.get("reason") != "no_promoted_weights"
+            ):
+                # Fail closed: a shared-subspace fallback would train with the
+                # old stages active, which is what this mode exists to avoid.
+                self._rollback(before, active_name)
+                raise RuntimeError(
+                    f"stage {stage} tune[{attempt}] grow_mask isolation not applied "
+                    f"({isolation.get('reason')}); raise isolation_max_rank"
+                )
             if isolation["applied"]:
                 tune_extra["frozen_rank"] = rank_before
+                if str(cfg.stage_isolation) == "grow_mask":
+                    grown = int(bb.rank)
+                    tune_extra["train_rank_mask"] = (
+                        [0.0] * int(rank_before) + [1.0] * (grown - int(rank_before))
+                    )
+                    # train.* losses (and loss_by_source) are measured under
+                    # this mask: base + the new block, not the summed candidate
+                    # the gates score.
+                    isolation["train_rank_mask"] = {
+                        "masked": [0, int(rank_before)], "trained": [int(rank_before), grown],
+                        "train_losses_masked": True,
+                    }
                 # The pre-grow snapshot has the old shape, which would silently
                 # disable the L2 anchor inside tune().  Anchor on the grown
                 # (function-identical) adapter instead: the frozen components
@@ -1102,9 +1263,7 @@ class IdleSleepRunner:
         distill_weight = max(0.0, float(cfg.distill_weight))
         if distill_weight > 0.0 or cfg.distill_measure:
             limit = int(cfg.max_distill_pairs)
-            distill_pairs = (
-                self.store.load_promoted_pairs(limit=limit) if limit > 0 else []
-            )
+            distill_pairs = list(promoted[-limit:]) if limit > 0 else []
             n_promoted_distill = int(len(distill_pairs))
             distill_pairs = list(distill_pairs) + list(self.general_distill_pairs)
             extra_entry["distill"] = {
@@ -1116,7 +1275,12 @@ class IdleSleepRunner:
                 # the tune result carries distill_loss_before/after.
                 "applied": bool(distill_pairs) and distill_weight > 0.0,
                 "measured": bool(distill_pairs),
-                "teacher": active_name,
+                # Under a training mask the teacher is the entry adapter with
+                # the same components masked (the base, for a fresh block).
+                "teacher": (
+                    f"base (masked {active_name})"
+                    if "train_rank_mask" in tune_extra else active_name
+                ),
             }
             if self.general_distill_pairs:
                 extra_entry["distill"]["n_promoted_pairs"] = n_promoted_distill
@@ -1181,19 +1345,25 @@ class IdleSleepRunner:
             for episode, pair in zip(batch, task_pairs):
                 by_source.setdefault(str(episode.source), []).append(pair)
             tune_res = dict(tune_res)
-            tune_res["task_loss_after_by_source"] = {
-                source: {
-                    "n_pairs": int(len(pairs)),
-                    "loss": float(
-                        bb.score_examples(
-                            pairs,
-                            batch_size=int(cfg.score_batch_size),
-                            max_length=int(cfg.max_seq_len),
-                        )["loss"]
-                    ),
+            # Scored like task_loss_after: under the training mask, if any.
+            train_mask = tune_extra.get("train_rank_mask")
+            mask_ctx = (
+                bb.fixed_rank_mask(train_mask) if train_mask is not None else contextlib.nullcontext()
+            )
+            with mask_ctx:
+                tune_res["task_loss_after_by_source"] = {
+                    source: {
+                        "n_pairs": int(len(pairs)),
+                        "loss": float(
+                            bb.score_examples(
+                                pairs,
+                                batch_size=int(cfg.score_batch_size),
+                                max_length=int(cfg.max_seq_len),
+                            )["loss"]
+                        ),
+                    }
+                    for source, pairs in by_source.items()
                 }
-                for source, pairs in by_source.items()
-            }
         cand_ret = dict(self.retention_eval(bb))
         entry: dict[str, Any] = {
             "stage": int(stage),
@@ -1213,6 +1383,10 @@ class IdleSleepRunner:
         }
         guards = self._retention_guards(active_ret, cand_ret)
         cand_dev_rows = self.gate_eval(bb, list(seen_dev)) if seen_dev else []
+        if self.candidate_locked_eval is not None:
+            entry["candidate_locked"] = _jsonable(
+                self.candidate_locked_eval(bb, int(stage), int(attempt))
+            )
         cur_new = self._check_vector(active_dev_rows, new_dev)
         cand_new = self._check_vector(cand_dev_rows, new_dev)
         cur_old = self._check_vector(active_dev_rows, old_dev)
@@ -1303,9 +1477,9 @@ class IdleSleepRunner:
                         if str(episode.source) not in excluded
                     ]
                     entry["n_pairs_added_to_code_replay"] = int(len(replay_new))
-                    self.store.append_promoted_pairs(replay_new)
+                    self._append_promoted_pairs(replay_new, int(stage))
                 else:
-                    self.store.append_promoted_pairs(task_pairs)
+                    self._append_promoted_pairs(task_pairs, int(stage))
                 entry["status"] = "promoted"
                 entry["accepted"] = True
                 entry["active_after"] = new_name
@@ -1337,7 +1511,7 @@ class IdleSleepRunner:
         bb = self.backbone
         k = int(cfg.isolation_rank)
         info: dict[str, Any] = {
-            "mode": "grow_freeze",
+            "mode": str(cfg.stage_isolation),
             "applied": False,
             "isolation_rank": k,
             "isolation_max_rank": int(cfg.isolation_max_rank),
@@ -1369,10 +1543,15 @@ class IdleSleepRunner:
                 )
                 return info
             info["reason"] = "grow_added_no_rank"
+        what = (
+            "plain tune of the only block" if info["reason"] == "no_promoted_weights"
+            else "refusing to tune" if str(cfg.stage_isolation) == "grow_mask"
+            else "falling back to shared-subspace tune"
+        )
         self.log(
-            f"stage {stage} tune[{attempt}] grow_freeze isolation not applied "
+            f"stage {stage} tune[{attempt}] {cfg.stage_isolation} isolation not applied "
             f"({info['reason']}: rank {rank_before} + {k}, cap "
-            f"{int(cfg.isolation_max_rank)}); falling back to shared-subspace tune"
+            f"{int(cfg.isolation_max_rank)}); {what}"
         )
         return info
 
@@ -1527,6 +1706,8 @@ class IdleSleepRunner:
         cfg = self.config
         allow_grow = bool(cfg.allow_grow if allow_grow is None else allow_grow)
         allow_prune = bool(cfg.allow_prune if allow_prune is None else allow_prune)
+        if str(cfg.stage_isolation) == "grow_mask" and (allow_grow or allow_prune):
+            raise ValueError('stage_isolation="grow_mask" does not support allow_grow/allow_prune')
         if cfg.evaluate_only:
             # Diagnostic mode changes nothing durable: no structural promotions.
             allow_grow = allow_prune = False

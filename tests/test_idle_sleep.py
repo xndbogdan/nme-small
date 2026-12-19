@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from nme.idle_sleep import (
@@ -963,7 +964,7 @@ class IsolationFakeBackbone(FakeBackbone):
         extra = {
             k: kw.pop(k)
             for k in ("frozen_rank", "distill_examples", "distill_weight", "distill_topk",
-                      "distill_positions", "lora_b_lr_scale")
+                      "distill_positions", "lora_b_lr_scale", "train_rank_mask")
             if k in kw
         }
         self.extra_calls.append({**extra, "rank_at_tune": self._rank})
@@ -1069,6 +1070,81 @@ def test_runner_grow_freeze_promotes_grown_adapter(tmp_path) -> None:
     assert saved.rank == 5 and saved.weight == pytest.approx(2.0)
     assert FakeBackbone.load_adapter_file(runner.store.adapter_path("v1")).rank == 2
     assert runner.store.read_history()[-1]["tune_attempts"][0]["isolation"]["applied"] is True
+
+
+def test_runner_grow_mask_trains_only_the_new_block_and_drops_old_pairs(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        stage_isolation="grow_mask", old_stage_pairs="drop", isolation_rank=3,
+        isolation_max_rank=8, seed=5, replay_pairs=[("qa-p", "qa-c")], distill_weight=0.5,
+    )
+    runner.general_distill_pairs = [("gen-p", "gen-c")]
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1", stage=1))
+
+    # Stage 0 on the zero v0: a plain tune, no mask (there is one block).
+    a0 = runner.run_once()["tune_attempts"][0]
+    assert a0["status"] == "promoted" and backbone.grow_calls == 0
+    assert a0["isolation"]["mode"] == "grow_mask" and a0["isolation"]["applied"] is False
+    assert "train_rank_mask" not in backbone.extra_calls[0]
+
+    # Stage 1: grow 2 -> 5, train components 2..4 with 0..1 masked out.
+    r1 = runner.run_once()
+    a1 = r1["tune_attempts"][0]
+    assert a1["status"] == "promoted" and r1["rank_after"] == 5
+    call = backbone.extra_calls[1]
+    assert call["train_rank_mask"] == [0.0, 0.0, 1.0, 1.0, 1.0]
+    assert call["frozen_rank"] == 2 and call["lora_b_lr_scale"] == 2.5
+    assert a1["isolation"]["train_rank_mask"] == {
+        "masked": [0, 2], "trained": [2, 5], "train_losses_masked": True,
+    }
+    # Old-stage pairs are neither replayed nor distilled; QA replay and the
+    # general distillation pairs stay.
+    assert backbone.tune_calls[1]["retention_examples"] == [("qa-p", "qa-c")]
+    assert call["distill_examples"] == [("gen-p", "gen-c")]
+    assert a1["old_stage_pairs"]["n_dropped_other_stages"] == 1
+    # The KL teacher is the entry adapter under the mask: the base.
+    assert a1["distill"]["teacher"] == "base (masked v1)"
+    assert a1["isolation"]["train_rank_mask"]["train_losses_masked"] is True
+
+    # A second stage-1 batch: the stage's own earlier pair is not replayed
+    # either (its block already learned it; blocks are summed at inference).
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1b", stage=1))
+    runner.run_once()
+    assert backbone.tune_calls[-1]["retention_examples"] == [("qa-p", "qa-c")]
+    assert backbone.extra_calls[-1]["distill_examples"] == [("gen-p", "gen-c")]
+
+
+def test_runner_grow_mask_fails_closed_and_checks_its_config(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    with pytest.raises(ValueError, match="old_stage_pairs"):
+        make_runner(
+            tmp_path / "keep", IsolationFakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, stage_isolation="grow_mask",
+        )
+    with pytest.raises(ValueError, match="allow_grow/allow_prune"):
+        make_runner(
+            tmp_path / "prune", IsolationFakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, stage_isolation="grow_mask", old_stage_pairs="drop",
+            allow_prune=True,
+        )
+    runner = make_runner(
+        tmp_path / "cap", IsolationFakeBackbone(rank=2), gate_tasks_by_stage=gates,
+        outcome_fn=outcome, stage_isolation="grow_mask", old_stage_pairs="drop",
+        isolation_rank=4, isolation_max_rank=4,
+    )
+    append_episode(tmp_path / "cap" / "episodes.jsonl", make_episode("stream0", stage=0))
+    append_episode(tmp_path / "cap" / "episodes.jsonl", make_episode("stream1", stage=1))
+    assert runner.run_once()["promoted"]
+    with pytest.raises(ValueError, match="allow_grow/allow_prune"):
+        runner.run_once(allow_prune=True)
+    # Growing past the cap would need a shared-subspace fallback: refuse, with
+    # the active adapter restored.
+    with pytest.raises(RuntimeError, match="isolation_max_rank_reached"):
+        runner.run_once()
+    assert runner.backbone.rank == 2 and runner.backbone.weight == pytest.approx(1.0)
 
 
 def test_runner_grow_freeze_rejection_restores_old_rank(tmp_path) -> None:
@@ -1337,6 +1413,211 @@ def test_runner_general_distill_pairs_join_the_pool_from_the_first_stage(tmp_pat
         (ep0.prompt, ep0.completion + "<eos>")
     ] + general
     assert a1["distill"]["n_promoted_pairs"] == 1 and a1["distill"]["teacher"] == "v1"
+
+
+def test_runner_old_stage_pairs_drop_leaves_earlier_stages_out_of_replay_and_distill(tmp_path) -> None:
+    gates, outcome = _two_stage_setup()
+    general = [("general-p0", "general-c0")]
+    qa = [("qa-p", "qa-c")]
+
+    def run(name, **config):
+        backbone = IsolationFakeBackbone(rank=2)
+        runner = make_runner(
+            tmp_path / name, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+            replay_pairs=qa, distill_weight=0.5, **config,
+        )
+        runner.general_distill_pairs = list(general)
+        ep0 = append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream0", stage=0))
+        append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream1", stage=1))
+        records = [runner.run_once(), runner.run_once()]
+        assert [r["promoted"] for r in records] == [True, True]
+        return runner, backbone, records, (ep0.prompt, ep0.completion + "<eos>")
+
+    assert IdleSleepConfig().old_stage_pairs == "keep"
+    _r, keep_bb, keep_recs, pair0 = run("keep")
+    # Default: stage 1 replays and distills the stage-0 promoted pair.
+    assert keep_bb.tune_calls[1]["retention_examples"] == qa + [pair0]
+    assert keep_bb.extra_calls[1]["distill_examples"] == [pair0] + general
+    assert all("old_stage_pairs" not in r["tune_attempts"][0] for r in keep_recs)
+
+    runner, drop_bb, drop_recs, pair0 = run("drop", old_stage_pairs="drop")
+    # Stage 0 has nothing earlier; stage 1 keeps QA replay and the general
+    # distillation pairs but not the stage-0 code pair.
+    assert drop_bb.tune_calls[0]["retention_examples"] == qa
+    assert drop_bb.tune_calls[1]["retention_examples"] == qa
+    assert drop_bb.extra_calls[1]["distill_examples"] == general
+    a1 = drop_recs[1]["tune_attempts"][0]
+    assert a1["old_stage_pairs"] == {
+        "mode": "drop", "n_promoted": 1, "n_dropped_other_stages": 1, "n_kept": 0,
+    }
+    assert a1["n_retention_code_pairs"] == 0
+    assert a1["distill"]["n_promoted_pairs"] == 0
+    # The store still holds every promoted pair (its files are unchanged);
+    # which stage promoted which pair lives in the runner's own file.
+    assert len(runner.store.load_promoted_pairs()) == 2
+    assert json.loads((tmp_path / "drop" / "state" / "promoted_pair_stages.json").read_text()) == [
+        {"n": 1, "stage": 0, "start": 0}, {"n": 1, "stage": 1, "start": 1},
+    ]
+    # Everything else about the attempts is as in keep mode.
+    def same(a):
+        skip = ("old_stage_pairs", "n_retention_code_pairs", "n_verified_pairs_total",
+                "n_retention_pairs_total", "distill", "wall_seconds")
+        return {k: v for k, v in a.items() if k not in skip}
+
+    assert [same(r["tune_attempts"][0]) for r in drop_recs] == [
+        same(r["tune_attempts"][0]) for r in keep_recs
+    ]
+
+
+def test_runner_old_stage_pairs_drop_keeps_pairs_promoted_within_the_stage(tmp_path) -> None:
+    # Stage 1 only; each of two successive tunes adds one passing check.
+    dev1 = make_task("dev1", ("test_base1", "test_a1", "test_b1"))
+    gates = {1: [dev1]}
+
+    def outcome(bb, task, name):
+        if name == "test_a1":
+            return bb.weight >= 1.0
+        if name == "test_b1":
+            return bb.weight >= 2.0
+        return True
+
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage=gates, outcome_fn=outcome,
+        old_stage_pairs="drop",
+    )
+    # Pairs promoted before stage 1 first tuned (e.g. --init-promoted-pairs).
+    runner.store.append_promoted_pairs([("old-p", "old-c")])
+    append_episode(tmp_path / "episodes.jsonl", make_episode("stream1a", stage=1))
+    assert runner.run_once()["promoted"]
+    # A second stage-1 batch replays the first stage-1 batch's promoted pair only.
+    ep_b = append_episode(tmp_path / "episodes.jsonl", make_episode("stream1b", stage=1))
+    del ep_b
+    rec = runner.run_once()
+    assert rec["promoted"]
+    pairs = runner.store.load_promoted_pairs()
+    assert len(pairs) == 3 and pairs[0] == ("old-p", "old-c")
+    assert pairs[1] != pairs[2]
+    assert backbone.tune_calls[0]["retention_examples"] == []
+    assert backbone.tune_calls[-1]["retention_examples"] == pairs[1:2]
+    assert rec["tune_attempts"][0]["old_stage_pairs"]["n_dropped_other_stages"] == 1
+
+    # A fresh runner on the same state keeps the boundary.
+    again = make_runner(
+        tmp_path, IsolationFakeBackbone(rank=2), gate_tasks_by_stage=gates,
+        outcome_fn=outcome, old_stage_pairs="drop",
+    )
+    kept, info = again._promoted_pairs(1)
+    assert kept == pairs[1:] and info["n_dropped_other_stages"] == 1
+
+    # A damaged stage file stops the tune with a clear message.
+    (tmp_path / "state" / "promoted_pair_stages.json").write_text("")
+    with pytest.raises(RuntimeError, match="promoted_pair_stages.json"):
+        again._promoted_pairs(1)
+
+    with pytest.raises(ValueError, match="old_stage_pairs"):
+        make_runner(
+            tmp_path / "bad", IsolationFakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, old_stage_pairs="sometimes",
+        )
+
+
+def test_runner_old_stage_pairs_drop_when_an_earlier_stage_is_revisited(tmp_path) -> None:
+    # Episodes arrive s0a, s1a, s0b, s1b: stage 0 is tuned again after stage 1.
+    dev0 = make_task("dev0", ("test_base0", "test_x1", "test_x3"))
+    dev1 = make_task("dev1", ("test_base1", "test_y2", "test_y4"))
+    thresholds = {"test_x1": 1.0, "test_x3": 3.0, "test_y2": 2.0, "test_y4": 4.0}
+
+    def outcome(bb, task, name):
+        return bb.weight >= thresholds.get(name, 0.0)
+
+    backbone = IsolationFakeBackbone(rank=2)
+    runner = make_runner(
+        tmp_path, backbone, gate_tasks_by_stage={0: [dev0], 1: [dev1]}, outcome_fn=outcome,
+        old_stage_pairs="drop", distill_weight=0.5,
+    )
+    eps = tmp_path / "episodes.jsonl"
+    s0a = append_episode(eps, make_episode("s0a", stage=0))
+    s1a = append_episode(eps, make_episode("s1a", stage=1))
+    recs = [runner.run_once(), runner.run_once()]
+    append_episode(eps, make_episode("s0b", stage=0))
+    append_episode(eps, make_episode("s1b", stage=1))
+    recs += [runner.run_once(), runner.run_once()]
+    assert [r["stage"] for r in recs] == [0, 1, 0, 1]
+    assert all(r["promoted"] for r in recs)
+
+    def pair(ep):
+        return (ep.prompt, ep.completion + "<eos>")
+
+    replay = [c["retention_examples"] for c in backbone.tune_calls]
+    distill = [c.get("distill_examples", []) for c in backbone.extra_calls]
+    # Each stage sees only its own earlier pairs, never the other stage's.
+    assert replay == [[], [], [pair(s0a)], [pair(s1a)]]
+    assert distill == [[], [], [pair(s0a)], [pair(s1a)]]
+
+
+def test_runner_scores_each_candidate_on_locked_tasks_only_when_given(tmp_path) -> None:
+    dev0 = make_task("dev0", ("test_base0", "test_new0"))
+    dev1 = make_task("dev1", ("test_base1", "test_new1"))
+    gates = {0: [dev0], 1: [dev1]}
+
+    def outcome(bb, task, name):
+        if name == "test_new0":
+            return bb.weight >= 1.0
+        if name == "test_new1":
+            return bb.weight >= 2.0
+        return True
+
+    def run(name, scorer=None):
+        runner = make_runner(
+            tmp_path / name, FakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome,
+        )
+        assert runner.candidate_locked_eval is None
+        runner.candidate_locked_eval = scorer
+        append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream0", stage=0))
+        append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream1", stage=1))
+        records = [runner.run_once(), runner.run_once()]
+        assert [r["stage"] for r in records] == [0, 1] and all(r["promoted"] for r in records)
+        return [r["tune_attempts"][0] for r in records]
+
+    off = run("off")
+    assert all("candidate_locked" not in a for a in off)
+
+    calls = []
+
+    def scorer(bb, stage, attempt):
+        # Called with the tuned candidate (weight already moved), never the
+        # active adapter.
+        calls.append((stage, attempt, bb.weight))
+        return {"summary": {"passed_checks": int(bb.weight)}, "stage": np.int64(stage)}
+
+    on = run("on", scorer)
+    assert calls == [(0, 0, 1.0), (1, 0, 2.0)]
+    assert on[0]["candidate_locked"] == {"summary": {"passed_checks": 1}, "stage": 0}
+    assert on[1]["candidate_locked"] == {"summary": {"passed_checks": 2}, "stage": 1}
+    json.dumps(on)  # recorded as plain JSON
+
+    # Recording it changes nothing else about an attempt.
+    def rest(attempt):
+        return {k: v for k, v in attempt.items() if k not in ("candidate_locked", "wall_seconds")}
+
+    assert [rest(a) for a in on] == [rest(a) for a in off]
+
+    # A rejected attempt is scored too (the score is taken before the gate).
+    rejected_calls = []
+    rejected = make_runner(
+        tmp_path / "rejected", FakeBackbone(rank=2), gate_tasks_by_stage={0: [dev0]},
+        outcome_fn=lambda bb, task, name: name == "test_base0",
+    )
+    rejected.candidate_locked_eval = (
+        lambda bb, stage, attempt: rejected_calls.append((stage, attempt)) or {"n": 0}
+    )
+    append_episode(tmp_path / "rejected" / "episodes.jsonl", make_episode("stream0", stage=0))
+    attempts = rejected.run_once()["tune_attempts"]
+    assert [a["status"] for a in attempts] == ["edit_rejected", "edit_rejected"]
+    assert rejected_calls == [(0, 0), (0, 1)]
+    assert all(a["candidate_locked"] == {"n": 0} for a in attempts)
 
 
 def test_runner_logs_per_task_dev_checks_only_when_configured(tmp_path) -> None:

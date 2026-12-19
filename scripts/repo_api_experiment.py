@@ -323,6 +323,48 @@ def _build_runner(
         def coding_probe_eval(bb):
             return _measure_coding_probe(bb, coding_ctx["gate"], args)
 
+    candidate_locked_eval = None
+    if _log_candidate_locked(args):
+        # Diagnostic: every tuned candidate is scored on the locked tasks of
+        # its stage and all earlier stages (the batches a final evaluation
+        # after that stage would use).  Recorded only; no gate reads it.
+        save_dir = (
+            state_dir.parent / "candidate_adapters" if _save_candidate_adapters(args) else None
+        )
+
+        def candidate_locked_eval(bb, stage, attempt):
+            saved = None
+            if save_dir is not None:
+                # Before generation, so the file is the exact scored candidate.
+                save_dir.mkdir(parents=True, exist_ok=True)
+                saved = save_dir / f"s{int(stage)}_t{int(attempt)}.pt"
+                bb.save_adapter(
+                    bb.snapshot_adapter(name=f"candidate_s{int(stage)}_t{int(attempt)}"), saved
+                )
+            tasks = tasks_for_stages(
+                suite["locked"], [s for s in stage_ids if int(s) <= int(stage)]
+            )
+            rows, gen_s, _peak = evaluate_repo_api_tasks(
+                bb,
+                list(tasks),
+                verifier,
+                max_new_tokens=int(args.max_new_tokens),
+                batch_size=int(args.batch_size),
+            )
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            from nme.hybrid_repo_api import summarize_repo_api_rows
+
+            keep = ("task_id", "stage", "tests_passed", "tests_total", "outcomes", "code")
+            out = {
+                "summary": summarize_repo_api_rows(rows),
+                "generation_seconds": float(gen_s),
+                "rows": [{k: r.get(k) for k in keep} for r in rows],
+            }
+            if saved is not None:
+                out["adapter_path"] = str(saved)
+            return out
+
     cfg = IdleSleepConfig(
         state_dir=state_dir,
         episodes_path=episodes_path,
@@ -348,6 +390,7 @@ def _build_runner(
             (PRACTICE_SOURCE,) if _practice_config(args)["practice_exclude_from_replay"] else ()
         ),
         loss_by_source=_practice_config(args)["practice_tasks"] > 0,
+        old_stage_pairs=_old_stage_pairs(args),
         allow_grow=False,
         max_rank=int(args.max_rank),
         allow_prune=False,
@@ -384,6 +427,7 @@ def _build_runner(
         logger=lambda msg: print("  " + str(msg), flush=True),
         coding_probe_eval=coding_probe_eval,
         general_distill_pairs=_general_distill_pairs(backbone, args),
+        candidate_locked_eval=candidate_locked_eval,
     )
 
 
@@ -581,6 +625,25 @@ def _practice_stages(args) -> list[int] | None:
     return sorted(stages) or None
 
 
+def _old_stage_pairs(args) -> str:
+    """--old-stage-pairs, defaulting to drop under --stage-isolation grow_mask
+    (which needs it) and keep otherwise."""
+    value = getattr(args, "old_stage_pairs", None)
+    if value is None:
+        return "drop" if str(getattr(args, "stage_isolation", "none")) == "grow_mask" else "keep"
+    return str(value)
+
+
+def _log_candidate_locked(args) -> bool:
+    """Diagnostic: score every tuned candidate on the locked tasks."""
+    return bool(getattr(args, "log_candidate_locked", False))
+
+
+def _save_candidate_adapters(args) -> bool:
+    """Diagnostic (with --log-candidate-locked): keep every scored candidate."""
+    return bool(getattr(args, "save_candidate_adapters", False))
+
+
 def _practice_no_train(args) -> bool:
     """Generate practice tasks but leave them out of training (a control that
     keeps the process history of a practice run)."""
@@ -731,6 +794,10 @@ def run_nme(
         shutil.rmtree(state_dir)
     if episodes_path.exists():
         episodes_path.unlink()
+    # --save-candidate-adapters output of an earlier run in this out dir.
+    candidates_dir = out_dir / "candidate_adapters"
+    if candidates_dir.exists():
+        shutil.rmtree(candidates_dir)
     runner = _build_runner(
         backbone,
         args,
@@ -1121,11 +1188,24 @@ def main() -> None:
     parser.add_argument("--max-code-replay-episodes", type=int, default=32)
     parser.add_argument("--verifier-timeout", type=float, default=15.0)
     parser.add_argument(
-        "--stage-isolation", choices=("none", "grow_freeze"), default="none",
+        "--stage-isolation", choices=("none", "grow_freeze", "grow_mask"), default="none",
         help="grow_freeze: once an adapter has been promoted, each later tune "
-        "grows the rank by --isolation-rank and trains only the new components",
+        "grows the rank by --isolation-rank and trains only the new components; "
+        "grow_mask: the same, but the older components are also masked out of "
+        "the forward pass while the new ones train (the new stage is learned on "
+        "the frozen base, KL teacher included); all components are summed at "
+        "inference.  grow_mask implies --old-stage-pairs drop",
     )
     parser.add_argument("--isolation-rank", type=int, default=4)
+    parser.add_argument(
+        "--old-stage-pairs", choices=("keep", "drop"), default=None,
+        help="drop: a stage's code replay and KL distillation use only the "
+        "code pairs that stage promoted itself, never earlier stages' (nor "
+        "--init-promoted-pairs).  This driver runs one sleep cycle per stage, "
+        "so with drop a stage tune replays and distills no promoted code pairs "
+        "at all (QA replay and --general-distill pairs remain); default keep "
+        "(drop under --stage-isolation grow_mask)",
+    )
     parser.add_argument("--isolation-max-rank", type=int, default=16)
     parser.add_argument(
         "--distill-weight", type=float, default=0.0,
@@ -1218,6 +1298,17 @@ def main() -> None:
         "default: every stage that runs",
     )
     parser.add_argument(
+        "--log-candidate-locked", action="store_true",
+        help="diagnostic: score every tuned candidate (promoted or not) on the "
+        "locked tasks of its stage and earlier stages; recorded per tune attempt "
+        "as candidate_locked, never used by a gate",
+    )
+    parser.add_argument(
+        "--save-candidate-adapters", action="store_true",
+        help="with --log-candidate-locked: also save every scored candidate's "
+        "adapter to <out dir>/candidate_adapters/s<stage>_t<attempt>.pt",
+    )
+    parser.add_argument(
         "--practice-no-train", action="store_true",
         help="control: generate and verify practice tasks as usual, then leave "
         "them out of training (same process history as a practice run)",
@@ -1283,6 +1374,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.init_promoted_pairs and not args.init_adapter:
         parser.error("--init-promoted-pairs needs --init-adapter")
+    if args.save_candidate_adapters and not args.log_candidate_locked:
+        parser.error("--save-candidate-adapters needs --log-candidate-locked")
+    if args.stage_isolation == "grow_mask" and _old_stage_pairs(args) != "drop":
+        parser.error("--stage-isolation grow_mask needs --old-stage-pairs drop")
     for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary, args.stream_from):
         if path is not None and not Path(path).is_file():
             parser.error(f"file not found: {path}")
@@ -1410,8 +1505,11 @@ def main() -> None:
             "practice_mode": _practice_mode(args),
             "practice_stages": _practice_stages(args),
             "practice_no_train": _practice_no_train(args),
+            "log_candidate_locked": _log_candidate_locked(args),
+            "save_candidate_adapters": _save_candidate_adapters(args),
             "seed": int(args.seed),
             "stage_isolation": str(args.stage_isolation),
+            "old_stage_pairs": _old_stage_pairs(args),
             "isolation_rank": int(args.isolation_rank),
             "isolation_max_rank": int(args.isolation_max_rank),
             "distill_weight": float(args.distill_weight),

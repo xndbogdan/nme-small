@@ -216,7 +216,10 @@ def test_summary_without_dev_task_checks_reports_as_before(tmp_path, monkeypatch
     path = tmp_path / "plain.json"
     path.write_text(json.dumps(summary))
     run = mod.run_row(path)
-    core_keys = ("core_new_dev_before", "core_new_dev_after", "core_new_dev_total")
+    # Fields added later (core dev counts, --log-candidate-locked) are None.
+    core_keys = (
+        "core_new_dev_before", "core_new_dev_after", "core_new_dev_total", "candidate_locked",
+    )
     assert all(a[k] is None for a in run["attempts"] for k in core_keys)
 
     def row(stage, attempt, status, new, old):
@@ -227,7 +230,7 @@ def test_summary_without_dev_task_checks_reports_as_before(tmp_path, monkeypatch
             "steps": 48, "stopped_early": False, "task_loss_after": None, "tune_seconds": None,
         }
 
-    # Every field the report had before the core counts were added.
+    # Every field the report had before those were added.
     assert [{k: v for k, v in a.items() if k not in core_keys} for a in run["attempts"]] == [
         row(0, 0, "edit_rejected", (5, 5), (0, 0, 0)),
         row(0, 1, "promoted", (5, 8), (0, 0, 0)),

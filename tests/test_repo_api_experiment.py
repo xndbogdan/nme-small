@@ -272,12 +272,15 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
     assert (cfg.distill_topk, cfg.max_distill_pairs) == (64, 32)
     assert cfg.isolation_lr_compensation is True and cfg.distill_measure is False
     assert cfg.distill_positions == "completion"
+    assert cfg.old_stage_pairs == "keep"
 
     cfg = build(
         "opt_in", stage_isolation="grow_freeze", isolation_rank=2, isolation_max_rank=8,
         distill_weight=1.5, distill_topk=32, max_distill_pairs=4,
         isolation_lr_compensation=False, distill_measure=True, distill_positions="all",
+        old_stage_pairs="drop",
     )
+    assert cfg.old_stage_pairs == "drop"
     assert cfg.isolation_lr_compensation is False and cfg.distill_measure is True
     assert cfg.distill_positions == "all"
     assert cfg.stage_isolation == "grow_freeze"
@@ -309,7 +312,8 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
          "--stage-isolation", "grow_freeze", "--isolation-rank", "2",
          "--distill-weight", "0.75", "--distill-topk", "48",
          "--distill-measure", "--distill-positions", "prompt",
-         "--no-isolation-lr-compensation", "--start-stage", "1"],
+         "--no-isolation-lr-compensation", "--start-stage", "1",
+         "--old-stage-pairs", "drop"],
     )
     with pytest.raises(_Stop):
         driver.main()
@@ -320,6 +324,7 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
     assert args.distill_measure is True and args.distill_positions == "prompt"
     assert args.isolation_lr_compensation is False and args.start_stage == 1
     assert args.init_adapter is None and args.init_promoted_pairs is None
+    assert args.old_stage_pairs == "drop"
     monkeypatch.setattr("sys.argv", ["repo_api_experiment.py", "--out", str(tmp_path / "cli2" / "s.json")])
     with pytest.raises(_Stop):
         driver.main()
@@ -327,6 +332,17 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
     assert seen["args"].distill_measure is False and seen["args"].start_stage == 0
     assert seen["args"].isolation_lr_compensation is True
     assert seen["args"].distill_positions == "completion"
+    assert driver._old_stage_pairs(seen["args"]) == "keep"
+    assert driver._old_stage_pairs(SimpleNamespace(stage_isolation="grow_mask")) == "drop"
+    assert driver._old_stage_pairs(SimpleNamespace(stage_isolation="grow_freeze")) == "keep"
+    # grow_mask cannot keep old-stage pairs.
+    monkeypatch.setattr(
+        "sys.argv",
+        ["repo_api_experiment.py", "--out", str(tmp_path / "cli4" / "s.json"),
+         "--stage-isolation", "grow_mask", "--old-stage-pairs", "keep"],
+    )
+    with pytest.raises(SystemExit):
+        driver.main()
     # Inconsistent / missing init files are rejected before anything loads.
     pairs_file = tmp_path / "pairs.jsonl"
     pairs_file.write_text("")
@@ -344,7 +360,8 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
     source = Path(driver.__file__).read_text()
     for key in ("stage_isolation", "isolation_rank", "distill_weight", "distill_topk",
                 "isolation_lr_compensation", "distill_measure", "distill_positions",
-                "init_adapter", "init_promoted_pairs", "init_summary", "start_stage"):
+                "init_adapter", "init_promoted_pairs", "init_summary", "start_stage",
+                "old_stage_pairs"):
         assert f'"{key}": ' in source
 
 
@@ -1150,3 +1167,96 @@ def test_repo_api_driver_practice_variation_mode_passes_solved_stream_examples(t
         )
         assert report["episode_ids"] == [] and calls[-1]["solved_examples"] == expected
         assert calls[-1]["seen_solutions"] == ["code_a", "code_b"]
+
+
+def test_repo_api_driver_log_candidate_locked_scores_every_tuned_candidate(tmp_path, monkeypatch, capsys) -> None:
+    driver = _load_driver()
+    monkeypatch.setattr(driver, "evaluate_retention", _fake_retention)
+    suite = make_repo_api_suite()
+    all_tasks = [t for tasks in suite.values() for t in tasks]
+    train_ids = {t.task_id for t in suite["train"]}
+
+    def run(name, *flags):
+        backbone = FakeBackbone(all_tasks, train_ids, rank=4)
+        backbone.wrappers = []  # main() prints the wrapper count
+        monkeypatch.setattr(driver.HybridLlmBackbone, "load", staticmethod(lambda cfg: backbone))
+        out = tmp_path / name / "summary.json"
+        monkeypatch.setattr(
+            "sys.argv",
+            ["repo_api_experiment.py", "--out", str(out), "--bootstrap-samples", "200",
+             "--max-new-tokens", "64", "--tune-steps", "16", "--verifier-timeout", "20", *flags],
+        )
+        driver.main()
+        return json.loads(out.read_text())
+
+    off = run("off")
+    assert off["config"]["log_candidate_locked"] is False
+    off_attempts = [
+        a for c in off["nme"]["sleep_history"] if c.get("event") == "sleep_cycle"
+        for a in c["tune_attempts"]
+    ]
+    assert off_attempts and all("candidate_locked" not in a for a in off_attempts)
+
+    on = run("on", "--log-candidate-locked", "--save-candidate-adapters")
+    assert on["config"]["log_candidate_locked"] is True
+    assert on["config"]["save_candidate_adapters"] is True
+    assert off["config"]["save_candidate_adapters"] is False
+    cycles = [c for c in on["nme"]["sleep_history"] if c.get("event") == "sleep_cycle"]
+    assert [c["stage"] for c in cycles] == [0, 1]
+    for cycle in cycles:
+        (attempt,) = cycle["tune_attempts"]
+        assert attempt["status"] == "promoted"
+        block = attempt["candidate_locked"]
+        stage = int(cycle["stage"])
+        # The locked tasks of this stage and every earlier stage, scored with
+        # the candidate (FakeBackbone level = stage + 1 solves all of them).
+        want = [t.task_id for t in tasks_for_stages(suite["locked"], list(range(stage + 1)))]
+        assert [r["task_id"] for r in block["rows"]] == want
+        assert all(r["tests_passed"] == r["tests_total"] > 0 for r in block["rows"])
+        assert block["summary"]["passed_checks"] == block["summary"]["total_checks"]
+        assert set(block["rows"][0]) == {
+            "task_id", "stage", "tests_passed", "tests_total", "outcomes", "code"
+        }
+        # The saved file is the scored candidate (level = stage + 1).
+        saved = Path(block["adapter_path"])
+        assert saved == tmp_path / "on" / "candidate_adapters" / f"s{stage}_t0.pt"
+        assert json.loads(saved.read_text())["level"] == stage + 1
+    # A re-run into the same out dir starts without the old candidate files.
+    stale = tmp_path / "on" / "candidate_adapters" / "s9_t9.pt"
+    stale.write_text("stale")
+    run("on", "--log-candidate-locked")
+    assert not (tmp_path / "on" / "candidate_adapters").exists()
+    # The last promoted candidate is the final adapter: same locked rows.
+    final = {r["task_id"]: r["tests_passed"] for r in on["nme"]["rows"]}
+    last = {r["task_id"]: r["tests_passed"] for r in cycles[-1]["tune_attempts"][0]["candidate_locked"]["rows"]}
+    assert final == last
+    # Everything the gates and the final evaluation saw is unchanged.
+    def scores(summary):
+        return {k: v for k, v in summary.items() if not k.endswith("_seconds")}
+
+    assert scores(on["nme"]["summary"]) == scores(off["nme"]["summary"])
+    assert [a["status"] for a in off_attempts] == ["promoted", "promoted"]
+
+    # The seed report shows per-stage candidate locked checks.
+    spec = importlib.util.spec_from_file_location(
+        "repo_api_seed_report", Path(driver.__file__).with_name("repo_api_seed_report.py")
+    )
+    report = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(report)
+    rows = report.run_row(tmp_path / "on" / "summary.json")["attempts"]
+    assert [r["candidate_locked"] for r in rows] == [
+        {"0": [12, 12]}, {"0": [12, 12], "1": [12, 12]}
+    ]
+    assert [r.get("candidate_locked") for r in report.run_row(tmp_path / "off" / "summary.json")["attempts"]] == [None, None]
+
+
+def test_repo_api_driver_save_candidate_adapters_needs_log_candidate_locked(tmp_path, monkeypatch, capsys) -> None:
+    driver = _load_driver()
+    monkeypatch.setattr(
+        "sys.argv",
+        ["repo_api_experiment.py", "--out", str(tmp_path / "s.json"), "--save-candidate-adapters"],
+    )
+    with pytest.raises(SystemExit):
+        driver.main()
+    assert "--save-candidate-adapters needs --log-candidate-locked" in capsys.readouterr().err

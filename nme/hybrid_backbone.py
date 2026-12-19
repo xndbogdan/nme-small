@@ -21,6 +21,7 @@ import copy
 import math
 import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -343,6 +344,10 @@ class LoraLinearWrapper(nn.Module):
             torch.empty(self.out_features, 0, dtype=adapter_dtype, device=device)
         )
         self._init_rank(int(rank), seed=seed)
+        # Optional rank-component mask (stage routing): shape [rank] for every
+        # row, or [batch, rank] for one mask per batch row.  None = all on.
+        # Set and cleared by HybridLlmBackbone (fixed_rank_mask / routed).
+        self.rank_mask: torch.Tensor | None = None
 
     @property
     def rank(self) -> int:
@@ -394,6 +399,21 @@ class LoraLinearWrapper(nn.Module):
             return base_out
         x_float = self.lora_dropout(x.float())
         hidden = x_float @ self.lora_A.t()
+        mask = self.rank_mask
+        if mask is not None:
+            if int(mask.shape[-1]) != self._rank:
+                raise RuntimeError(
+                    f"{self.layer_name}: rank mask has {int(mask.shape[-1])} entries "
+                    f"for rank {self._rank}"
+                )
+            if mask.dim() == 2:
+                if int(mask.shape[0]) != int(hidden.shape[0]):
+                    raise RuntimeError(
+                        f"{self.layer_name}: per-row rank mask for {int(mask.shape[0])} "
+                        f"rows, batch has {int(hidden.shape[0])}"
+                    )
+                mask = mask.view((mask.shape[0],) + (1,) * (hidden.dim() - 2) + (mask.shape[1],))
+            hidden = hidden * mask
         delta = (hidden @ self.lora_B.t()) * self.scale
         return base_out + delta.to(base_out.dtype)
 
@@ -512,6 +532,13 @@ class HybridLlmBackbone:
         self.adapter_bank: dict[str, AdapterState] = {}
         self.active_adapter_name = "v0"
         self._step_counter = 0
+        # Stage routing (opt-in): ``rank_mask_fn(prompt) -> mask over the
+        # current rank`` (1 = component on) or None (all on).  When set, every
+        # generate / score_examples / ``routed`` forward masks each batch row
+        # by its own prompt; batching itself is unchanged.  A
+        # ``fixed_rank_mask`` (training) takes precedence.
+        self.rank_mask_fn: Any = None
+        self._fixed_rank_mask: tuple[float, ...] | None = None
         initial = self.snapshot_adapter(name="v0")
         self.adapter_bank["v0"] = initial
         # Make generation/tokenization predictable for decoder-only padding.
@@ -631,6 +658,71 @@ class HybridLlmBackbone:
 
     def n_adapter_params(self) -> int:
         return int(sum(w.n_params for w in self.wrappers.values()))
+
+    # ------------------------------------------------------------------
+    # rank masks (stage routing)
+    def _set_wrapper_masks(self, mask: torch.Tensor | None) -> None:
+        by_device: dict[Any, torch.Tensor] = {}
+        for wrapper in self.wrappers.values():
+            if mask is None:
+                wrapper.rank_mask = None
+                continue
+            dev = wrapper.lora_A.device
+            if dev not in by_device:
+                by_device[dev] = mask.to(device=dev, dtype=torch.float32)
+            wrapper.rank_mask = by_device[dev]
+
+    @contextmanager
+    def fixed_rank_mask(self, mask):
+        """One rank mask for every forward inside the block (None: no-op)."""
+        if mask is None:
+            yield
+            return
+        values = tuple(float(v) for v in mask)
+        if len(values) != int(self.rank):
+            raise ValueError(f"rank mask has {len(values)} entries for rank {self.rank}")
+        previous = self._fixed_rank_mask
+        self._fixed_rank_mask = values
+        self._set_wrapper_masks(torch.tensor(values, dtype=torch.float32))
+        try:
+            yield
+        finally:
+            self._fixed_rank_mask = previous
+            self._set_wrapper_masks(
+                None if previous is None else torch.tensor(previous, dtype=torch.float32)
+            )
+
+    def route_masks(self, prompts) -> list[tuple[float, ...]] | None:
+        """Per-prompt masks from ``rank_mask_fn``; None when nothing is masked."""
+        if self.rank_mask_fn is None or self._fixed_rank_mask is not None:
+            return None
+        rank = int(self.rank)
+        rows: list[tuple[float, ...]] = []
+        masked = False
+        for prompt in prompts:
+            mask = self.rank_mask_fn(str(prompt))
+            if mask is None:
+                rows.append((1.0,) * rank)
+                continue
+            row = tuple(float(v) for v in mask)
+            if len(row) != rank:
+                raise ValueError(f"route mask has {len(row)} entries for rank {rank}")
+            masked = masked or any(v != 1.0 for v in row)
+            rows.append(row)
+        return rows if masked else None
+
+    @contextmanager
+    def routed(self, prompts):
+        """Mask each batch row by its prompt's route for one forward batch."""
+        rows = self.route_masks(prompts)
+        if rows is None:
+            yield
+            return
+        self._set_wrapper_masks(torch.tensor(rows, dtype=torch.float32))
+        try:
+            yield
+        finally:
+            self._set_wrapper_masks(None)
 
     def snapshot_adapter(
         self, *, name: str | None = None, metadata: dict[str, Any] | None = None
@@ -913,7 +1005,8 @@ class HybridLlmBackbone:
             for start in range(0, len(pairs), int(batch_size)):
                 batch_pairs = pairs[start:start + int(batch_size)]
                 batch = self.collate_pairs(batch_pairs, max_length=max_length)
-                out = self.model(**batch)
+                with self.routed([p for p, _c in batch_pairs]):
+                    out = self.model(**batch)
                 n_tokens = int((batch["labels"] != -100).sum().item())
                 total_loss += float(out.loss.detach().cpu()) * max(1, n_tokens)
                 total_tokens += max(1, n_tokens)
@@ -1091,7 +1184,26 @@ class HybridLlmBackbone:
                 del out, rows
         return self._distill_summary(cache, sums)
 
-    def tune(
+    def tune(self, task_examples, *, train_rank_mask=None, **kwargs) -> dict[str, Any]:
+        """Gradient steps on the active adapter (see ``_tune``).
+
+        ``train_rank_mask`` (opt-in, stage isolation): every forward of the
+        tune -- the KL teacher cache taken on entry, the before/after scoring
+        and every step -- runs with this one rank mask, so masked components
+        neither act nor get gradients.  Weight decay would still shrink them:
+        pair the mask with ``frozen_rank`` covering the masked prefix (the
+        runner does).  None (default) changes nothing.  A ``rank_mask_fn``
+        router never applies inside a tune: without a training mask every
+        forward of the tune uses the full adapter.
+        """
+        router, self.rank_mask_fn = self.rank_mask_fn, None
+        try:
+            with self.fixed_rank_mask(train_rank_mask):
+                return self._tune(task_examples, **kwargs)
+        finally:
+            self.rank_mask_fn = router
+
+    def _tune(
         self,
         task_examples,
         *,
@@ -1451,7 +1563,8 @@ class HybridLlmBackbone:
                         gen_kwargs["stopping_criteria"] = stopping_criteria
                     if do_sample:
                         gen_kwargs["temperature"] = float(temperature)
-                    generated = self.model.generate(**enc, **gen_kwargs)
+                    with self.routed(batch_prompts):
+                        generated = self.model.generate(**enc, **gen_kwargs)
                     for row in generated:
                         new_tokens = row[input_width:]
                         outputs_text.append(

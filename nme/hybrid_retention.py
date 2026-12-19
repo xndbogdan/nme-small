@@ -62,7 +62,12 @@ def per_pair_token_nll(
         for start in range(0, len(pairs), max(1, int(batch_size))):
             batch_pairs = pairs[start:start + int(batch_size)]
             batch = backbone.collate_pairs(batch_pairs, max_length=max_length)
-            logits = backbone.model(**batch).logits
+            routed = getattr(backbone, "routed", None)
+            if routed is None:
+                logits = backbone.model(**batch).logits
+            else:
+                with routed([p for p, _c in batch_pairs]):
+                    logits = backbone.model(**batch).logits
             labels = batch["labels"][:, 1:].clone()
             shift_logits = logits[:, :-1, :].float()
             token_losses = F.cross_entropy(
