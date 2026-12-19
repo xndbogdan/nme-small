@@ -1,0 +1,1157 @@
+{
+  "config": {
+    "blocks": [
+      {
+        "stage": 0,
+        "path": "results/repo_api_work/stacktax_inputs/stageA_v1_v03_seed0.pt",
+        "range": null,
+        "rank": 4
+      },
+      {
+        "stage": 1,
+        "path": "results/repo_api_work/stacktax_C_seed0/candidate_adapters/s1_t2.pt",
+        "range": null,
+        "rank": 4
+      }
+    ],
+    "modes": [
+      "sum",
+      "only:1"
+    ],
+    "stages": [
+      0,
+      1
+    ],
+    "max_new_tokens": 512,
+    "batch_size": 2,
+    "verifier_hash_seeds": [
+      0,
+      1,
+      2
+    ],
+    "splits": [
+      "dev",
+      "extra_dev",
+      "probation",
+      "locked"
+    ],
+    "batching": "per (split, task stage), same in every mode",
+    "model_id": "Qwen/Qwen2.5-Coder-14B-Instruct"
+  },
+  "modes": {
+    "sum": {
+      "summary_by_split": {
+        "dev": {
+          "n_tasks": 4,
+          "task_pass_rate": 1.0,
+          "mean_task_score": 1.0,
+          "test_check_pass_rate": 1.0,
+          "mean_tests_passed": 4.0,
+          "mean_tests_total": 4.0,
+          "total_checks": 16,
+          "passed_checks": 16
+        },
+        "extra_dev": {
+          "n_tasks": 4,
+          "task_pass_rate": 0.75,
+          "mean_task_score": 0.75,
+          "test_check_pass_rate": 0.75,
+          "mean_tests_passed": 3.0,
+          "mean_tests_total": 4.0,
+          "total_checks": 16,
+          "passed_checks": 12
+        },
+        "probation": {
+          "n_tasks": 2,
+          "task_pass_rate": 1.0,
+          "mean_task_score": 1.0,
+          "test_check_pass_rate": 1.0,
+          "mean_tests_passed": 4.0,
+          "mean_tests_total": 4.0,
+          "total_checks": 8,
+          "passed_checks": 8
+        },
+        "locked": {
+          "n_tasks": 6,
+          "task_pass_rate": 0.3333333333333333,
+          "mean_task_score": 0.5,
+          "test_check_pass_rate": 0.5,
+          "mean_tests_passed": 2.0,
+          "mean_tests_total": 4.0,
+          "total_checks": 24,
+          "passed_checks": 12
+        }
+      },
+      "checks_by_split": {
+        "dev": {
+          "0": [
+            8,
+            8
+          ],
+          "1": [
+            8,
+            8
+          ]
+        },
+        "extra_dev": {
+          "0": [
+            12,
+            16
+          ]
+        },
+        "probation": {
+          "0": [
+            4,
+            4
+          ],
+          "1": [
+            4,
+            4
+          ]
+        },
+        "locked": {
+          "0": [
+            4,
+            12
+          ],
+          "1": [
+            8,
+            12
+          ]
+        }
+      },
+      "seconds": 272.0929744160094,
+      "rows": [
+        {
+          "task_id": "dev_episode_log_004_3cae0e0f",
+          "split": "dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_mixed_fraction",
+              true
+            ],
+            [
+              "test_hidden_all_verified",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_counts_as_unverified",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_fraction(episodes_path):\n    episodes = read_episodes(episodes_path)\n    if not episodes:\n        return 0.0\n    return sum(1 for ep in episodes if ep.verified) / len(episodes)",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "dev_episode_log_005_cbf3b43b",
+          "split": "dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_grouping_preserves_file_order",
+              true
+            ],
+            [
+              "test_hidden_unverified_episodes_are_skipped",
+              true
+            ],
+            [
+              "test_hidden_empty_log_gives_empty_dict",
+              true
+            ],
+            [
+              "test_hidden_distinct_ids_per_task",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef episode_ids_by_task(episodes_path):\n    episodes = [\n        ep for ep in read_episodes(episodes_path)\n        if ep.verified\n    ]\n    task_groups = {}\n    for ep in episodes:\n        if ep.task_id in task_groups:\n            task_groups[ep.task_id].append(ep.episode_id)\n        else:\n            task_groups[ep.task_id] = [ep.episode_id]\n    return task_groups",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "dev_adapter_store_004_2821ffec",
+          "split": "dev",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_is_zero",
+              true
+            ],
+            [
+              "test_hidden_reads_explicit_generation",
+              true
+            ],
+            [
+              "test_hidden_reads_advanced_generation",
+              true
+            ],
+            [
+              "test_hidden_returns_int_after_repeated_set_active",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef active_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    return active_info[\"generation\"] if active_info else 0",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "dev_adapter_store_005_f47cac29",
+          "split": "dev",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_store_returns_none",
+              true
+            ],
+            [
+              "test_hidden_returns_single_pair",
+              true
+            ],
+            [
+              "test_hidden_returns_most_recent_pair",
+              true
+            ],
+            [
+              "test_hidden_pair_is_tuple_of_strings",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef last_promoted_pair(state_dir):\n    store = AdapterStore(state_dir)\n    pairs = store.load_promoted_pairs()\n    return pairs[-1] if pairs else None",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_000_13a5e79f",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_or_empty_log_gives_empty_dict",
+              true
+            ],
+            [
+              "test_hidden_counts_verified_episodes_per_named_source",
+              true
+            ],
+            [
+              "test_hidden_source_without_verified_episode_is_absent",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_not_counted",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_count_by_source(episodes_path):\n    episodes = [ep for ep in read_episodes(episodes_path) if ep.verified]\n    source_count = {}\n    for ep in episodes:\n        if ep.source in source_count:\n            source_count[ep.source] += 1\n        else:\n            source_count[ep.source] = 1\n    return source_count",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_001_09b546d0",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 0,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_log_gives_empty_list",
+              false
+            ],
+            [
+              "test_hidden_ids_keep_file_order",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_included",
+              false
+            ],
+            [
+              "test_hidden_all_verified_gives_empty_list",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef unverified_episode_ids(episodes_path):\n    episodes = [str(x) for x in sorted({str(x) for x in episodes_path.iterdir() if x.is_file()})]\n    done = {str(x) for x in episodes_path.glob(\"*.done\")}\n    return [x for x in episodes if x not in done]",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_002_95be0ccf",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_none_for_missing_log",
+              true
+            ],
+            [
+              "test_hidden_span_covers_verified_episodes_only",
+              true
+            ],
+            [
+              "test_hidden_stages_are_compared_and_returned_as_ints",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_stage_span(episodes_path):\n    episodes = [ep for ep in read_episodes(episodes_path) if ep.verified]\n    if not episodes:\n        return None\n    lowest_stage = min(ep.stage for ep in episodes)\n    highest_stage = max(ep.stage for ep in episodes)\n    return (lowest_stage, highest_stage)",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_003_38f93b3c",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_log_gives_empty_list",
+              true
+            ],
+            [
+              "test_hidden_task_ids_are_sorted_and_distinct",
+              true
+            ],
+            [
+              "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_counts_as_unverified",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef task_ids_with_unverified(episodes_path):\n    episodes = read_episodes(episodes_path)\n    unverified_tasks = {str(x.task_id) for x in episodes if not x.verified}\n    return sorted(unverified_tasks)",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "probation_episode_log_006_2794d16e",
+          "split": "probation",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_log",
+              true
+            ],
+            [
+              "test_hidden_groups_verified_ids_by_stage_in_order",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episodes",
+              true
+            ],
+            [
+              "test_hidden_string_stage_keys",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef stage_verified_digest(episodes_path):\n    episodes = [\n        ep for ep in read_episodes(episodes_path)\n        if ep.verified\n    ]\n    stages = {}\n    for ep in episodes:\n        key = str(int(ep.stage))\n        stages.setdefault(key, []).append(str(ep.episode_id))\n    return {\n        \"n\": len(episodes),\n        \"stages\": stages,\n    }",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "probation_adapter_store_006_0a4f88cb",
+          "split": "probation",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_history",
+              true
+            ],
+            [
+              "test_hidden_collects_only_records_with_action_in_order",
+              true
+            ],
+            [
+              "test_hidden_missing_action_is_skipped",
+              true
+            ],
+            [
+              "test_hidden_values_are_strings",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef history_actions(state_dir):\n    store = AdapterStore(state_dir)\n    records = store.read_history()\n    actions = [str(x[\"action\"]) for x in records if \"action\" in x]\n    return actions",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_007_7469d2ca",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 2,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_returns_first_verified_even_after_unverified",
+              false
+            ],
+            [
+              "test_hidden_none_when_missing",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode",
+              false
+            ],
+            [
+              "test_hidden_none_when_only_unverified",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = [str(x) for x in sorted(Path(episodes_path).glob(\"*.json\"))]\n    for ep in episodes:\n        se = SleepEpisode.load(ep)\n        if se.verified:\n            return se.episode_id\n    return None",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_008_c344c619",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_counts_added_and_removed",
+              false
+            ],
+            [
+              "test_hidden_ignores_file_headers",
+              false
+            ],
+            [
+              "test_hidden_multiple_episodes_including_unverified",
+              false
+            ],
+            [
+              "test_hidden_empty_log",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff_info = {}\n    for ep in episodes:\n        diff = make_patch_diff(episodes_path, ep[\"episode_id\"])\n        added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and not line.startswith(\"+++\"))\n        removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\") and not line.startswith(\"---\"))\n        diff_info[ep[\"episode_id\"]] = (added_lines, removed_lines)\n    return diff_info",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_009_58ffe737",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_sums_only_verified_episode_test_counts",
+              false
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+              false
+            ],
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_zero_passed_counts",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = [ep for ep in read_episodes(episodes_path) if ep.verified]\n    return sum(len(ep.verifier_tests_passed) for ep in episodes)",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_007_a4db6bee",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 0,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_store_returns_empty_list",
+              false
+            ],
+            [
+              "test_hidden_returns_sorted_processed_ids",
+              false
+            ],
+            [
+              "test_hidden_reflects_batches_across_instances",
+              false
+            ],
+            [
+              "test_hidden_returns_list_type",
+              false
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    store = AdapterStore(state_dir)\n    done = store.load_done()\n    return sorted({str(x) for x in done})",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_008_a50ec483",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_is_zero",
+              true
+            ],
+            [
+              "test_hidden_after_first_promotion_is_one",
+              true
+            ],
+            [
+              "test_hidden_after_custom_generation",
+              true
+            ],
+            [
+              "test_hidden_returns_int",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info is None:\n        return 0\n    else:\n        return active_info[\"generation\"] + 1",
+          "active_blocks": [
+            0,
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_009_0784f544",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_zero",
+              true
+            ],
+            [
+              "test_hidden_counts_appended_pairs",
+              true
+            ],
+            [
+              "test_hidden_accumulates_across_calls",
+              true
+            ],
+            [
+              "test_hidden_returns_int",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return len(store.load_promoted_pairs())",
+          "active_blocks": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "only:1": {
+      "summary_by_split": {
+        "dev": {
+          "n_tasks": 4,
+          "task_pass_rate": 0.75,
+          "mean_task_score": 0.8125,
+          "test_check_pass_rate": 0.8125,
+          "mean_tests_passed": 3.25,
+          "mean_tests_total": 4.0,
+          "total_checks": 16,
+          "passed_checks": 13
+        },
+        "extra_dev": {
+          "n_tasks": 4,
+          "task_pass_rate": 0.75,
+          "mean_task_score": 0.8125,
+          "test_check_pass_rate": 0.8125,
+          "mean_tests_passed": 3.25,
+          "mean_tests_total": 4.0,
+          "total_checks": 16,
+          "passed_checks": 13
+        },
+        "probation": {
+          "n_tasks": 2,
+          "task_pass_rate": 0.5,
+          "mean_task_score": 0.625,
+          "test_check_pass_rate": 0.625,
+          "mean_tests_passed": 2.5,
+          "mean_tests_total": 4.0,
+          "total_checks": 8,
+          "passed_checks": 5
+        },
+        "locked": {
+          "n_tasks": 6,
+          "task_pass_rate": 0.6666666666666666,
+          "mean_task_score": 0.75,
+          "test_check_pass_rate": 0.75,
+          "mean_tests_passed": 3.0,
+          "mean_tests_total": 4.0,
+          "total_checks": 24,
+          "passed_checks": 18
+        }
+      },
+      "checks_by_split": {
+        "dev": {
+          "0": [
+            5,
+            8
+          ],
+          "1": [
+            8,
+            8
+          ]
+        },
+        "extra_dev": {
+          "0": [
+            13,
+            16
+          ]
+        },
+        "probation": {
+          "0": [
+            1,
+            4
+          ],
+          "1": [
+            4,
+            4
+          ]
+        },
+        "locked": {
+          "0": [
+            6,
+            12
+          ],
+          "1": [
+            12,
+            12
+          ]
+        }
+      },
+      "seconds": 246.95939752299455,
+      "rows": [
+        {
+          "task_id": "dev_episode_log_004_3cae0e0f",
+          "split": "dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_mixed_fraction",
+              true
+            ],
+            [
+              "test_hidden_all_verified",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_counts_as_unverified",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_fraction(episodes_path):\n    episodes = read_episodes(episodes_path)\n    if not episodes:\n        return 0.0\n    return sum(1 for e in episodes if e.verified) / len(episodes)",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "dev_episode_log_005_cbf3b43b",
+          "split": "dev",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_grouping_preserves_file_order",
+              false
+            ],
+            [
+              "test_hidden_unverified_episodes_are_skipped",
+              false
+            ],
+            [
+              "test_hidden_empty_log_gives_empty_dict",
+              true
+            ],
+            [
+              "test_hidden_distinct_ids_per_task",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef episode_ids_by_task(episodes_path):\n    episodes = read_episodes(episodes_path)\n    result = {}\n    for episode in episodes:\n        if episode.verified():\n            result.setdefault(episode.task_id(), []).append(episode.episode_id())\n    return result",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "dev_adapter_store_004_2821ffec",
+          "split": "dev",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_is_zero",
+              true
+            ],
+            [
+              "test_hidden_reads_explicit_generation",
+              true
+            ],
+            [
+              "test_hidden_reads_advanced_generation",
+              true
+            ],
+            [
+              "test_hidden_returns_int_after_repeated_set_active",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef active_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    return active_info[\"generation\"] if active_info else 0",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "dev_adapter_store_005_f47cac29",
+          "split": "dev",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_store_returns_none",
+              true
+            ],
+            [
+              "test_hidden_returns_single_pair",
+              true
+            ],
+            [
+              "test_hidden_returns_most_recent_pair",
+              true
+            ],
+            [
+              "test_hidden_pair_is_tuple_of_strings",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef last_promoted_pair(state_dir):\n    store = AdapterStore(state_dir)\n    pairs = store.load_promoted_pairs()\n    return pairs[-1] if pairs else None",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_000_13a5e79f",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_or_empty_log_gives_empty_dict",
+              true
+            ],
+            [
+              "test_hidden_counts_verified_episodes_per_named_source",
+              false
+            ],
+            [
+              "test_hidden_source_without_verified_episode_is_absent",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_not_counted",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_count_by_source(episodes_path):\n    episodes = read_episodes(episodes_path)\n    count = {}\n    for episode in episodes:\n        if episode[\"verified\"]:\n            source = episode[\"source\"]\n            count[source] = count.get(source, 0) + 1\n    return count",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_001_09b546d0",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_log_gives_empty_list",
+              true
+            ],
+            [
+              "test_hidden_ids_keep_file_order",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_included",
+              true
+            ],
+            [
+              "test_hidden_all_verified_gives_empty_list",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef unverified_episode_ids(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return [str(x.episode_id) for x in episodes if not x.verified]",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_002_95be0ccf",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_none_for_missing_log",
+              true
+            ],
+            [
+              "test_hidden_span_covers_verified_episodes_only",
+              true
+            ],
+            [
+              "test_hidden_stages_are_compared_and_returned_as_ints",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_stage_span(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [x for x in episodes if x.verified]\n    if not verified_episodes:\n        return None\n    lowest_stage = min(x.stage for x in verified_episodes)\n    highest_stage = max(x.stage for x in verified_episodes)\n    return (lowest_stage, highest_stage)",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "devx_episode_log_003_38f93b3c",
+          "split": "extra_dev",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_missing_log_gives_empty_list",
+              true
+            ],
+            [
+              "test_hidden_task_ids_are_sorted_and_distinct",
+              true
+            ],
+            [
+              "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_counts_as_unverified",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef task_ids_with_unverified(episodes_path):\n    episodes = read_episodes(episodes_path)\n    task_ids = {episode.task_id for episode in episodes}\n    unverified = [task_id for task_id in task_ids if any(not episode.verified for episode in episodes if episode.task_id == task_id)]\n    return sorted(unverified)",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "probation_episode_log_006_2794d16e",
+          "split": "probation",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_log",
+              true
+            ],
+            [
+              "test_hidden_groups_verified_ids_by_stage_in_order",
+              false
+            ],
+            [
+              "test_hidden_skips_unverifiable_episodes",
+              false
+            ],
+            [
+              "test_hidden_string_stage_keys",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef stage_verified_digest(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [x for x in episodes if x[\"verified\"]]\n    return {\n        \"n\": len(verified_episodes),\n        \"stages\": {\n            x[\"stage\"]: [y[\"id\"] for y in verified_episodes if y[\"stage\"] == x[\"stage\"]]\n            for x in sorted({x[\"stage\"] for x in verified_episodes})\n        },\n    }",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "probation_adapter_store_006_0a4f88cb",
+          "split": "probation",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_history",
+              true
+            ],
+            [
+              "test_hidden_collects_only_records_with_action_in_order",
+              true
+            ],
+            [
+              "test_hidden_missing_action_is_skipped",
+              true
+            ],
+            [
+              "test_hidden_values_are_strings",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef history_actions(state_dir):\n    store = AdapterStore(state_dir)\n    actions = []\n    for record in store.read_history():\n        if \"action\" in record:\n            actions.append(str(record[\"action\"]))\n    return actions",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_007_7469d2ca",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_returns_first_verified_even_after_unverified",
+              false
+            ],
+            [
+              "test_hidden_none_when_missing",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode",
+              false
+            ],
+            [
+              "test_hidden_none_when_only_unverified",
+              false
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.is_verified():\n            return episode.episode_id\n    return None",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_008_c344c619",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 1,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_counts_added_and_removed",
+              false
+            ],
+            [
+              "test_hidden_ignores_file_headers",
+              false
+            ],
+            [
+              "test_hidden_multiple_episodes_including_unverified",
+              false
+            ],
+            [
+              "test_hidden_empty_log",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    result = {}\n    for episode in episodes:\n        diff = make_patch_diff(episode)\n        added_lines = sum(1 for line in diff.splitlines() if line.startswith(\"+\") and not line.startswith(\"+++\"))\n        removed_lines = sum(1 for line in diff.splitlines() if line.startswith(\"-\") and not line.startswith(\"---\"))\n        result[episode[\"episode_id\"]] = (added_lines, removed_lines)\n    return result",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_episode_log_009_58ffe737",
+          "split": "locked",
+          "stage": 0,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_sums_only_verified_episode_test_counts",
+              true
+            ],
+            [
+              "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+              true
+            ],
+            [
+              "test_hidden_empty_or_missing_log_is_zero",
+              true
+            ],
+            [
+              "test_hidden_zero_passed_counts",
+              true
+            ]
+          ],
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(x.verifier_tests_passed for x in episodes if x.verified)",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_007_a4db6bee",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_empty_store_returns_empty_list",
+              true
+            ],
+            [
+              "test_hidden_returns_sorted_processed_ids",
+              true
+            ],
+            [
+              "test_hidden_reflects_batches_across_instances",
+              true
+            ],
+            [
+              "test_hidden_returns_list_type",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    store = AdapterStore(state_dir)\n    return sorted(store.load_processed())",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_008_a50ec483",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_is_zero",
+              true
+            ],
+            [
+              "test_hidden_after_first_promotion_is_one",
+              true
+            ],
+            [
+              "test_hidden_after_custom_generation",
+              true
+            ],
+            [
+              "test_hidden_returns_int",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    return active_info[\"generation\"] + 1 if active_info else 0",
+          "active_blocks": [
+            1
+          ]
+        },
+        {
+          "task_id": "locked_adapter_store_009_0784f544",
+          "split": "locked",
+          "stage": 1,
+          "tests_passed": 4,
+          "tests_total": 4,
+          "outcomes": [
+            [
+              "test_hidden_fresh_store_zero",
+              true
+            ],
+            [
+              "test_hidden_counts_appended_pairs",
+              true
+            ],
+            [
+              "test_hidden_accumulates_across_calls",
+              true
+            ],
+            [
+              "test_hidden_returns_int",
+              true
+            ]
+          ],
+          "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return len(store.load_promoted_pairs())",
+          "active_blocks": [
+            1
+          ]
+        }
+      ]
+    }
+  }
+}
