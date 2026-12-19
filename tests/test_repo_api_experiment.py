@@ -1323,3 +1323,44 @@ def test_mechanism_report_counts_route_first_blocks_as_routed() -> None:
     bare = {"isolation": {"applied": False, "reason": "no_promoted_weights"}}
     _flags, warnings = driver._mechanism_report(SimpleNamespace(stage_isolation="grow_mask"), [bare])
     assert len(warnings) == 1 and "shared-subspace baseline" in warnings[0]
+
+
+def test_forced_block_audit_scores_each_stage_block_and_the_sum(monkeypatch) -> None:
+    import contextlib
+
+    driver = _load_driver()
+    masks_seen: list = []
+
+    class BB:
+        rank = 6
+        current = None
+
+        @contextlib.contextmanager
+        def fixed_rank_mask(self, mask):
+            self.current = list(mask)
+            try:
+                yield
+            finally:
+                self.current = None
+
+    bb = BB()
+
+    def fake_probe(backbone, problems, args):
+        masks_seen.append(backbone.current)
+        n = int(sum(backbone.current))
+        return {"passed": 40 - n, "total": 40, "pass_rate": (40 - n) / 40, "canonical_nll": 0.5, "rows": [1]}
+
+    monkeypatch.setattr(driver, "_measure_coding_probe", fake_probe)
+    ctx = {"audit": ["p"] * 40}
+    assert driver._forced_block_audit(bb, SimpleNamespace(router=None), ctx, None) == {}
+    runner = SimpleNamespace(
+        router=object(),
+        _read_stage_blocks=lambda: [
+            {"stage": 0, "start": 0, "end": 2}, {"stage": 1, "start": 2, "end": 4},
+            {"stage": 0, "start": 4, "end": 6},
+        ],
+    )
+    out = driver._forced_block_audit(bb, runner, ctx, None)
+    assert masks_seen == [[1, 1, 0, 0, 1, 1], [0, 0, 1, 1, 0, 0], [1] * 6]
+    assert list(out) == ["stage_0", "stage_1", "all_blocks"]
+    assert out["stage_1"]["passed"] == 38 and "rows" not in out["stage_1"]

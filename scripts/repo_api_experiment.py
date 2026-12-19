@@ -76,6 +76,7 @@ from nme.coding_probe import (  # noqa: E402
     canonical_pair,
     distill_humaneval,
     split_humaneval,
+    summarize_coding_probe,
 )
 from nme.hybrid_backbone import HybridBackboneConfig, HybridLlmBackbone  # noqa: E402
 from nme.hybrid_bugfix import RealPytestVerifier  # noqa: E402
@@ -301,6 +302,35 @@ def _routing_report(backbone, runner, suite: dict, args, retention_ctx: dict) ->
                 build_probe_prompt(backbone, p) for p in coding_ctx[key]
             )
     return report
+
+
+def _forced_block_audit(backbone, runner, coding_ctx: dict, args) -> dict:
+    """Under --stage-isolation route the router sends HumanEval prompts to
+    the frozen base, so the routed audit says nothing about the blocks.  This
+    scores the audit subset with each stage's blocks forced on (and with all
+    blocks summed): what a misrouted general prompt would get.  Diagnostic."""
+    if getattr(runner, "router", None) is None:
+        return {}
+    blocks = runner._read_stage_blocks()
+    rank = int(backbone.rank)
+    if not blocks:
+        return {}
+    masks: dict[str, list[float]] = {}
+    for stage in sorted({int(b["stage"]) for b in blocks}):
+        mask = [0.0] * rank
+        for b in blocks:
+            if int(b["stage"]) == stage:
+                mask[int(b["start"]):int(b["end"])] = [1.0] * (int(b["end"]) - int(b["start"]))
+        masks[f"stage_{stage}"] = mask
+    if len(masks) > 1:
+        masks["all_blocks"] = [1.0] * rank
+    out: dict = {}
+    for name, mask in masks.items():
+        with backbone.fixed_rank_mask(mask):
+            res = _measure_coding_probe(backbone, coding_ctx["audit"], args)
+        out[name] = {"mask": mask, **summarize_coding_probe(res)}
+        print(_fmt_coding_probe(f"{name} forced on", {"audit": res}), flush=True)
+    return out
 
 
 def _fmt_routing(report: dict) -> str:
@@ -1224,6 +1254,9 @@ def run_nme(
             "gate": gate_probe,
             "audit": audit_probe,
         }
+        forced = _forced_block_audit(backbone, runner, coding_ctx, args)
+        if forced:
+            result["coding_probe"]["audit_blocks_forced_on"] = forced
     payload["nme"] = result
     _save_summary(out_path, payload)
     return result
