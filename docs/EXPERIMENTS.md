@@ -9,6 +9,9 @@ new experiments are added here.
   plus its driver-flag reference and the open gaps as they stood before v0.3.
 - [Part 3](#part-3-v03-the-stacking-tax-and-the-fix): v0.3, the stage-stacking ablation, the fix it points to and the
   [flags added in v0.3](#flags-added-in-v03).
+- [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
+  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline and the
+  [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -1473,3 +1476,56 @@ Defaults behave as before.
 - `--old-stage-pairs drop` keeps earlier stages' code pairs out of a stage's replay and KL distillation; QA replay and the `--general-distill` pairs stay.
 - `--stage-isolation grow_mask` trains each new block on the frozen base (older blocks masked out, KL teacher included) and sums all blocks at inference. `--stage-isolation route` trains the same way and routes at inference. Both imply `--old-stage-pairs drop`, and `route` cannot be combined with `--init-adapter`. `grow_mask` was not run end to end. The summed row of the composition check stands in for what a `grow_mask` block does at inference: arm-C blocks train on the frozen base with the same pairs and KL teacher, and differ from a `grow_mask` block only in the parametrisation (a plain rank-4 tune instead of a new block inside a grown adapter). It does not stand in for a gated `grow_mask` run. Every summed candidate is below `v1`'s 24/24 on stage-A dev (14–22/24), and section 8's gate rejected candidates at 21/24 and below, so such a run would most likely have kept `v1`.
 - `scripts/compose_adapters_eval.py --block STAGE=PATH[:START:END] --modes base,sum,oracle,only:S` scores saved blocks alone, summed, or routed by true stage, on one loaded model. It scores the locked tasks by default; `--splits dev,extra_dev,probation,locked` adds the dev, extended dev and probation tasks used in the composition check above.
+
+---
+
+# Part 4: Qwen2.5-Coder-7B-Instruct, a mechanism bake-off (in progress)
+
+Qwen2.5-Coder-7B-Instruct replaces the 14B backbone to cut per-seed wall-clock time (the v0.3 14B runs took 66–96 minutes per seed, about 90 for the routed recipe, and peaked at up to 14.2 GB) and to free VRAM for multi-seed mechanism comparisons.
+
+The plan is a head-to-head comparison on the same two stages, the same deterministic pytest verifier and the same HumanEval guard: routed LoRA (section 9's recipe), per-stage KV-cache cartridges, and disjoint sparse weight updates, optionally followed by a renamed-API unlearning probe. Every mechanism is judged on three things: whether it lifts 0%-context recall of the repository API, whether the model still reads the API when it is in the prompt, and whether general coding holds.
+
+### 10. A 100%-context doc-following guard
+
+Section 4 found that the 14B stage-A adapter read the API worse than the frozen model when the source was in its prompt (17/24 locked checks against 24/24). None of the existing gates could see this: the dev and probation tasks are scored without the API source. `--doc-guard` adds that check as a gate.
+
+- **Tasks.** The dev, extra dev and probation tasks of both stages (10 tasks, 40 hidden checks: 28 stage A, 12 stage B), each with its stage's full API source in the prompt, exactly as `scripts/repo_api_context_budget.py` shows it at 100% (no visible tests). The extra dev tasks are always included, so the set does not depend on `--extended-dev`. Locked tasks never enter it.
+- **Rule.** After the promotion gate accepts a candidate and before the HumanEval probe, the candidate is blocked when its pass rate falls more than `--doc-guard-tolerance` (default 0.05, i.e. 2 of 40 checks) below the frozen model's. The reference is fixed: the frozen model is measured once per run, so drift cannot accumulate over stages. A missing reference, a non-finite pass rate or a non-finite tolerance blocks promotion. A candidate the guard blocks is not probed on HumanEval.
+- **Every candidate.** `--doc-guard-log-all` scores every tuned candidate on the guard, including those the dev gates reject, so each mechanism gets a per-attempt 100%-context rate. Only candidates both gates accepted are gated by it.
+- **Locked reports.** With `--doc-guard`, the locked tasks are also scored with the API source in the prompt: frozen, after each stage, and final, with a paired comparison. This is a separate generate call; no gate reads it, and the 0%-context locked results are unchanged (a driver test pins that every other generate call is identical with and without the flag).
+
+**Repetition penalty.** The 7B checkpoint's `generation_config.json` sets `repetition_penalty` to 1.1 (the 14B's sets 1.05), and greedy generation applies it. It penalises every token already in the input, including API names and starter code that the model should copy from its prompt, while knowledge held in weights or a KV cache escapes it. All 7B runs therefore pass `--repetition-penalty 1.0`, recorded in the summary config. The frozen baseline was also run at the default 1.1; section 11 shows what that changed.
+
+### 11. Frozen 7B baseline
+
+`--frozen-only` measures the frozen model and stops. Both runs used the pinned verifier (`--verifier-hash-seeds 0,1,2`) and the HumanEval gate and audit subsets of section 6 (40 problems each).
+
+| Frozen model | Locked, no API (24 checks) | Locked, API in prompt | Doc-guard tasks, no API (40) | Doc-guard tasks, API in prompt | HumanEval gate / audit (40 each) | Multiple choice (48) |
+|---|---|---|---|---|---|---|
+| 7B, repetition penalty 1.0 | 7 (A 7, B 0) | 21 (A 9, B 12) | 19 (A 19/28, B 0/12) | **37** (A 25/28, B 12/12) | 36 / 33 | 42 |
+| 7B, default penalty 1.1 | 7 (A 7, B 0) | 24 (A 12, B 12) | 0 (A 0/28, B 0/12) | **37** (A 25/28, B 12/12) | 36 / 34 | 42 |
+| 14B (penalty 1.05; sections 4 and 6) | 3 (A 3, B 0) | 24 (A 12, B 12) | – | – | 34 / 35 | 46 |
+
+- **The guard's reference is 37/40.** A 7B candidate must keep at least 35 of the 40 doc-guard checks with the API in its prompt.
+- **7B starts with more stage-A recall than 14B.** Blind, it passes 7 of 12 stage-A locked checks (14B: 3) and, at 1.0, 19 of 28 stage-A doc-guard checks; stage B is 0 for both models. Stage A has more room to show a gain on 14B than on 7B.
+- **7B reads the API in its prompt about as well as 14B.** With the source in its prompt it reaches 21/24 locked at 1.0 and 24/24 at 1.1 (14B: 24/24); the gap at 1.0 is one `diff_line_counts` answer (below). On the doc-guard tasks the three misses (25/28 stage A) are the same tasks at both settings. A mechanism that only reproduces in-context reading, such as a cartridge built from the source, should reach about these numbers at best.
+- **General coding is level on HumanEval.** 36 + 33 of 80 at 1.0 against 14B's 34 + 35; multiple choice is 42/48 against 46/48.
+- **Cost.** A frozen-only run took 11.5 and 12.4 minutes; the model loads in 11–20 seconds and occupies 5.6 GB, and peak VRAM during evaluation was 5.94 GB in both runs (14B: up to 14.2 GB).
+
+What the default penalty changed:
+
+- **The default penalty makes the model rewrite the starter code's import line.** Every prompt, with or without the API, shows the function to implement beneath its stage's import line (`from nme.idle_sleep import SleepEpisode, append_episode, …`). At 1.0 the model keeps that line. At 1.1 it rewrote it in all seven stage-A doc-guard tasks, to names `nme.idle_sleep` does not have (`Episode`, `get_verified_episodes`, `get_verified_episodes_by_task`, …), so each solution fails at import and every check fails: 0/40 against 19/40. The three stage-A locked tasks have prompts of the same shape, yet kept the line at 1.1 and scored the same 7/24 as at 1.0. Why the two sets differ is not yet known.
+- **With the API in the prompt, the penalty changed one task.** The doc-guard tasks scored 37/40 at both settings, task by task. On the locked tasks 1.1 scored 24/24 against 21/24, but all three checks come from one stage-A task (`diff_line_counts`): the 1.0 output used the API correctly and then counted `+` and `-` characters instead of changed lines. HumanEval moved by one audit problem (34 against 33), and two gate problems swapped.
+- **All 7B runs use 1.0.** At 1.1 the 0%-context numbers, which the dev gates also see, would partly measure the import rewrite rather than what the model knows about the API.
+
+Summaries are in `results/repo_api_v04/frozen_rp10/` and `results/repo_api_v04/frozen_rpdefault/`.
+
+### Flags added in v0.4
+
+Defaults behave as before.
+
+- `--doc-guard`, `--doc-guard-tolerance` (0.05), `--doc-guard-log-all`: the guard and reports of section 10. Runner side: `doc_following_gate` and `IdleSleepRunner(doc_guard_eval=…, doc_guard_reference=…)`, also applied to grow/prune steps.
+- `--repetition-penalty`: passed to every generate call (default: the model's `generation_config` value).
+- `--frozen-only`: measure the frozen model (locked tasks and retention; with `--doc-guard` also the API-in-prompt and doc-guard measurements; with `--coding-probe N` also HumanEval) and stop. Its default output is `results/repo_api/<model>/frozen_only/summary.json`.
+- The summary's architecture label and the default `--out` now follow `--model-id`; the 14B values are unchanged.
+- The API definitions that the benchmark extracts from `nme/idle_sleep.py` are hash-pinned by a test (`tests/test_doc_guard.py`).
