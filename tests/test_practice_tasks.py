@@ -1187,3 +1187,63 @@ def test_repair_missing_imports_adds_only_unambiguous_names() -> None:
     assert sorted(added) == ["from solution import my_fn", "import datetime"]
     assert repair_missing_imports("x = datetime.now()\n")[1] == ["from datetime import datetime"]
     assert repair_missing_imports("def broken(:\n")[1] == []
+
+
+def test_variation_mode_asks_for_a_variation_of_each_solved_stream_exercise(suite, verifier) -> None:
+    train0 = [t for t in suite["train"] if t.stage == 0]
+    solved = [(train0[1], "SOLVED_CODE_ONE = 1\n" + train0[1].reference_code),
+              (train0[2], "SOLVED_CODE_TWO = 2\n" + train0[2].reference_code)]
+    common = dict(heldout_tasks=heldout_tasks_of(suite), train_tasks=suite["train"],
+                  attempts_per_member=1, batch_size=2,
+                  members=["SleepEpisode.diff", "SleepEpisode.to_dict", "SleepEpisode.prompt"])
+    canned = {"SleepEpisode.diff": (GOOD_DIFF, "accepted"),
+              "SleepEpisode.to_dict": (GOOD_TO_DICT, "accepted"),
+              "SleepEpisode.prompt": ("garbage", "parse_error")}
+
+    # Default (member) mode: the fixed format example, no variation wording.
+    bb0 = CannedBackbone(canned)
+    _t, report0 = generate_practice_tasks(bb0, 0, verifier, max_tasks=3, **common)
+    assert report0["config"]["mode"] == "member"
+    assert report0["config"]["solved_example_task_ids"] == []
+    assert report0["config"]["format_example_task_id"] is not None
+    assert all("VARIATION of the solved exercise" not in p for p in bb0.prompts)
+    assert all("Format example (an existing exercise" in p for p in bb0.prompts)
+    assert all("solved_example_task_id" not in row for row in report0["candidates"])
+
+    bb = CannedBackbone(canned)
+    tasks, report = generate_practice_tasks(
+        bb, 0, verifier, max_tasks=3, solved_examples=solved, **common
+    )
+    assert report["config"]["mode"] == "variation"
+    assert report["config"]["solved_example_task_ids"] == [train0[1].task_id, train0[2].task_id]
+    assert report["config"]["format_example_task_id"] is None
+    assert len(bb.prompts) == 3 and len(tasks) == 2
+    # Candidate k varies solved example k (round-robin), and the prompt shows
+    # the model's own solution with the task's VISIBLE tests only.
+    used = [row["solved_example_task_id"] for row in report["candidates"]]
+    assert used == [train0[1].task_id, train0[2].task_id, train0[1].task_id]
+    for prompt, (task, code) in zip(bb.prompts, [solved[0], solved[1], solved[0]]):
+        assert "VARIATION of the solved exercise" in prompt
+        assert "Solved exercise (invent a DIFFERENT one in this style):" in prompt
+        assert "Format example (an existing exercise" not in prompt
+        assert code.strip() in prompt and f"FUNCTION: {task.function_name}" in prompt
+        visible = set(re.findall(r"def (test_\w+)", task.visible_tests))
+        hidden_only = set(re.findall(r"def (test_\w+)", task.hidden_tests)) - visible
+        assert visible and hidden_only
+        assert all(f"def {name}(" in prompt for name in visible)
+        assert not any(f"def {name}(" in prompt for name in hidden_only)
+        assert "same helper functions the solved exercise's" in prompt
+    # Acceptance checks are the same as in member mode.
+    assert [r["outcome"] for r in report["candidates"]] == [
+        r["outcome"] for r in report0["candidates"]
+    ]
+
+    # Only train tasks of the same stage can be solved examples.
+    dev0 = [t for t in suite["dev"] if t.stage == 0][0]
+    train1 = [t for t in suite["train"] if t.stage == 1][0]
+    for bad in (dev0, train1):
+        with pytest.raises(ValueError, match="solved_examples"):
+            generate_practice_tasks(
+                CannedBackbone(canned), 0, verifier, max_tasks=1,
+                solved_examples=[(bad, bad.reference_code)], **common,
+            )

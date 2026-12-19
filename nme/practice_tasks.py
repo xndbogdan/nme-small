@@ -259,15 +259,41 @@ def practice_request_message(
     avoid_names: Sequence[str] = (),
     api_source: str | None = None,
     example_max_tests: int = 3,
+    solved_example: tuple[RepoApiTask, str] | None = None,
 ) -> str:
+    """User message asking for one practice exercise on ``member``.
+
+    ``solved_example`` (opt-in, "variation" mode) is ``(stream task, the
+    model's own visible-verified solution)``.  The request then asks for a
+    variation of that solved exercise: same structure and the same rule for
+    which records count, a different question built around ``member``.  The
+    block shows the solution the model itself wrote and the task's VISIBLE
+    tests, i.e. nothing the wake prompt did not already contain.
+    """
     if example_task is not None and example_task.split != "train":
         raise ValueError(
             f"practice format example must be a train-split task, got {example_task.split!r}"
         )
+    if solved_example is not None and solved_example[0].split != "train":
+        raise ValueError(
+            f"solved example must be a train-split task, got {solved_example[0].split!r}"
+        )
     source = api_excerpt(int(stage)) if api_source is None else str(api_source)
+    if solved_example is not None:
+        intro = (
+            f"{PRACTICE_PROMPT_MARKER} for the repository API shown below. The exercise is a "
+            "VARIATION of the solved exercise at the end: keep its structure and its rule for which "
+            "records count (if it only uses verified episodes, yours must too, in the same way), and "
+            "change what is grouped, counted, filtered or returned so that it is built around the "
+            "target API member."
+        )
+    else:
+        intro = (
+            f"{PRACTICE_PROMPT_MARKER} for the repository API shown below. The exercise is a "
+            "single new Python function whose reference solution uses the target API member."
+        )
     parts = [
-        f"{PRACTICE_PROMPT_MARKER} for the repository API shown below. The exercise is a "
-        "single new Python function whose reference solution uses the target API member.",
+        intro,
         "",
         f"Target API member: {member}",
         "",
@@ -289,7 +315,23 @@ def practice_request_message(
         "- The tests must fail when the function body is not implemented, and pass "
         "with your solution.",
     ]
-    if example_task is not None:
+    if solved_example is not None:
+        solved_task, solved_code = solved_example
+        parts.extend(
+            [
+                "- Build the test data with the same helper functions the solved exercise's "
+                "tests use (copy the helpers you need into your test file).",
+                "",
+                "Solved exercise (invent a DIFFERENT one in this style):",
+                format_practice_exercise(
+                    solved_task.function_name,
+                    solved_task.description,
+                    str(solved_code),
+                    trim_test_functions(solved_task.visible_tests, example_max_tests),
+                ),
+            ]
+        )
+    elif example_task is not None:
         parts.extend(
             [
                 "",
@@ -331,6 +373,7 @@ def build_practice_request_prompt(
     system_prompt: str = PRACTICE_SYSTEM_PROMPT,
     api_source: str | None = None,
     example_max_tests: int = 3,
+    solved_example: tuple[RepoApiTask, str] | None = None,
 ) -> str:
     """Chat prompt asking the model for one practice exercise on ``member``."""
     return backbone.format_prompt(
@@ -345,6 +388,7 @@ def build_practice_request_prompt(
                     avoid_names=avoid_names,
                     api_source=api_source,
                     example_max_tests=example_max_tests,
+                    solved_example=solved_example,
                 ),
             },
         ]
@@ -1145,6 +1189,7 @@ def generate_practice_tasks(
     behaviour_guard: bool = True,
     example_max_tests: int = 3,
     member_order: str = "least_used",
+    solved_examples: Sequence[tuple[RepoApiTask, str]] = (),
 ) -> tuple[list[PracticeTask], dict[str, Any]]:
     """Ask the model for practice exercises and keep the pytest-verified ones.
 
@@ -1171,6 +1216,12 @@ def generate_practice_tasks(
     additionally puts functions / classes / methods / properties before plain
     data fields.  ``report["member_usage"]`` gives, per member, how many seen
     and how many accepted practice solutions use it.
+
+    ``solved_examples`` (opt-in, "variation" mode): ``(stream task, verified
+    solution code)`` pairs of this stage.  When given, every request asks for
+    a variation of one of them (round-robin over the candidates, in order)
+    instead of showing the fixed format example; see
+    ``practice_request_message``.  Acceptance checks are unchanged.
     """
     if member_order not in MEMBER_ORDERS:
         raise ValueError(f"member_order must be one of {MEMBER_ORDERS}, got {member_order!r}")
@@ -1180,6 +1231,10 @@ def generate_practice_tasks(
     if bad:
         raise ValueError(f"train_tasks must be train-split tasks, got {bad[:3]}")
     stage_train = [t for t in train_tasks if int(t.stage) == stage]
+    solved_examples = [(t, str(code)) for t, code in solved_examples]
+    bad = [t.task_id for t, _ in solved_examples if t.split != "train" or int(t.stage) != stage]
+    if bad:
+        raise ValueError(f"solved_examples must be train tasks of stage {stage}, got {bad[:3]}")
     surface = api_surface(stage)
     kinds = api_member_kinds(stage)
     if seen_solutions is None:
@@ -1267,12 +1322,21 @@ def generate_practice_tasks(
             batch_members = queue[:min(bs, remaining)]
             tried.update(batch_members)
             avoid = base_avoid + [p.function_name for p in accepted]
+            # Variation mode: candidate k is asked to vary solved example k.
+            batch_solved = [
+                solved_examples[(len(candidates) + j) % len(solved_examples)]
+                if solved_examples else None
+                for j in range(len(batch_members))
+            ]
             prompts = [
                 build_practice_request_prompt(
-                    backbone, stage, m, example_task=example, avoid_names=avoid,
+                    backbone, stage, m,
+                    example_task=None if solved is not None else example,
+                    avoid_names=avoid,
                     example_max_tests=example_max_tests,
+                    solved_example=solved,
                 )
-                for m in batch_members
+                for m, solved in zip(batch_members, batch_solved)
             ]
             call_seed = int(seed) + n_calls
             t0 = time.perf_counter()
@@ -1291,11 +1355,13 @@ def generate_practice_tasks(
             n_calls += 1
             peak = max(peak, _peak_vram_gb(backbone))
             t0 = time.perf_counter()
-            for member, output in zip(batch_members, list(outputs)):
+            for member, output, solved in zip(batch_members, list(outputs), batch_solved):
                 row: dict[str, Any] = {
                     "member": member, "attempt": int(attempt), "seed": call_seed,
                     "reply_chars": int(len(str(output))),
                 }
+                if solved is not None:
+                    row["solved_example_task_id"] = solved[0].task_id
                 n_tokens = _reply_tokens(str(output))
                 if n_tokens is not None:
                     row["reply_tokens"] = n_tokens
@@ -1399,7 +1465,11 @@ def generate_practice_tasks(
             "explicit_members": bool(explicit_members),
             "member_order": "explicit" if explicit_members else str(member_order),
             "example_max_tests": int(example_max_tests),
-            "format_example_task_id": example.task_id if example is not None else None,
+            "format_example_task_id": (
+                example.task_id if example is not None and not solved_examples else None
+            ),
+            "mode": "variation" if solved_examples else "member",
+            "solved_example_task_ids": [t.task_id for t, _ in solved_examples],
             "n_heldout_tasks": int(len(heldout_tasks)),
         },
         "generate_calls": int(n_calls),

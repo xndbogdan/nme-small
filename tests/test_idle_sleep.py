@@ -1337,3 +1337,74 @@ def test_runner_general_distill_pairs_join_the_pool_from_the_first_stage(tmp_pat
         (ep0.prompt, ep0.completion + "<eos>")
     ] + general
     assert a1["distill"]["n_promoted_pairs"] == 1 and a1["distill"]["teacher"] == "v1"
+
+
+def test_runner_logs_per_task_dev_checks_only_when_configured(tmp_path) -> None:
+    dev0 = make_task("dev0", ("test_base0", "test_new0"))
+    devx0 = make_task("devx0", ("test_x_base", "test_x_new", "test_x_never"))
+    dev1 = make_task("dev1", ("test_base1", "test_new1"))
+    gates = {0: [dev0, devx0], 1: [dev1]}
+
+    def outcome(bb, task, name):
+        if name in ("test_new0", "test_x_new"):
+            return bb.weight >= 1.0
+        if name == "test_new1":
+            return bb.weight >= 2.0
+        return name != "test_x_never"
+
+    def run(name, **config):
+        runner = make_runner(
+            tmp_path / name, FakeBackbone(rank=2), gate_tasks_by_stage=gates,
+            outcome_fn=outcome, **config,
+        )
+        append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream0", stage=0))
+        append_episode(tmp_path / name / "episodes.jsonl", make_episode("stream1", stage=1))
+        records = [runner.run_once(), runner.run_once()]
+        assert [r["stage"] for r in records] == [0, 1] and all(r["promoted"] for r in records)
+        return [r["tune_attempts"][0] for r in records]
+
+    assert IdleSleepConfig().log_dev_task_checks is False
+    off = run("off")
+    assert all("dev_task_checks" not in a for a in off)
+
+    on = run("on", log_dev_task_checks=True)
+    # [passed, total] hidden checks per dev task, for the active adapter and
+    # the candidate; a later stage also lists the earlier stages' dev tasks.
+    assert on[0]["dev_task_checks"] == {
+        "dev0": {"active": [1, 2], "candidate": [2, 2]},
+        "devx0": {"active": [1, 3], "candidate": [2, 3]},
+    }
+    assert on[1]["dev_task_checks"] == {
+        "dev0": {"active": [2, 2], "candidate": [2, 2]},
+        "devx0": {"active": [2, 3], "candidate": [2, 3]},
+        "dev1": {"active": [1, 2], "candidate": [2, 2]},
+    }
+    # The per-task counts add up to the numbers the edit gate decided on ...
+    for attempt, new_ids, old_ids in (
+        (on[0], ("dev0", "devx0"), ()),
+        (on[1], ("dev1",), ("dev0", "devx0")),
+    ):
+        checks = attempt["dev_task_checks"]
+        stats = attempt["edit_gate"]["stats"]
+        for key, ids in (("new_stage", new_ids), ("previous_stages", old_ids)):
+            assert stats[key]["current_passed"] == sum(checks[i]["active"][0] for i in ids)
+            assert stats[key]["candidate_passed"] == sum(checks[i]["candidate"][0] for i in ids)
+            assert stats[key]["n_checks"] == sum(checks[i]["candidate"][1] for i in ids)
+
+    # ... and recording them changes nothing else about an attempt.
+    def rest(attempt):
+        return {k: v for k, v in attempt.items() if k not in ("dev_task_checks", "wall_seconds")}
+
+    assert [rest(a) for a in on] == [rest(a) for a in off]
+
+    # A rejected attempt carries them too (they are taken before the gate).
+    rejected = make_runner(
+        tmp_path / "rejected", FakeBackbone(rank=2), gate_tasks_by_stage={0: [dev0]},
+        outcome_fn=lambda bb, task, name: name == "test_base0", log_dev_task_checks=True,
+    )
+    append_episode(tmp_path / "rejected" / "episodes.jsonl", make_episode("stream0", stage=0))
+    attempts = rejected.run_once()["tune_attempts"]
+    assert [a["status"] for a in attempts] == ["edit_rejected", "edit_rejected"]
+    assert all(
+        a["dev_task_checks"] == {"dev0": {"active": [1, 2], "candidate": [1, 2]}} for a in attempts
+    )

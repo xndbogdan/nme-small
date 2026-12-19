@@ -20,6 +20,16 @@ Diagnostic runs are read as what they are:
     is attempt N; only attempt 0 counts as a first attempt.
   * ``--start-stage`` runs begin from a promoted adapter: the skipped stages
     count as already promoted when later first attempts are classified.
+  * ``--extended-dev`` runs gate stage A on extra dev tasks, so their ``new
+    dev`` counts cover more checks.  Their attempt lines end with ``core dev``:
+    the counts on the suite's own dev tasks of that stage, which is the number
+    to compare with runs gated without the extra tasks.  Caveats: the core
+    tasks are generated in the same batch as in a non-extended run only with
+    ``--batch-size`` 1 or 2 (padding changes generations otherwise), and only
+    ``--evaluate-only`` runs keep the same attempt sequence (elsewhere a
+    different gate decision changes which adapter later attempts start from).
+    ``old dev``, ``regressed old dev`` and the first-attempt lines still count
+    every gate task, the extra ones included.
 """
 
 from __future__ import annotations
@@ -28,6 +38,35 @@ import argparse
 import glob
 import json
 from pathlib import Path
+
+
+# Task families in stage order (REPO_API_FAMILIES in nme/hybrid_repo_api.py),
+# repeated here so the report does not import the model code.
+STAGE_FAMILIES = ("episode_log", "adapter_store")
+CORE_DEV_PREFIX = "dev_"
+
+
+def core_dev_counts(att: dict, stage: int) -> tuple[int, int, int] | None:
+    """(before, after, total) checks on the suite dev tasks of ``stage``.
+
+    Runs with ``--extended-dev`` gate on extra dev tasks (ids ``devx_...``)
+    and record per-task counts in ``dev_task_checks``; the suite's own dev
+    tasks (ids ``dev_<family>_...``) give the dev rate that is comparable with
+    runs gated without the extra tasks.  None when the attempt has no such
+    counts.
+    """
+    checks = att.get("dev_task_checks")
+    if not isinstance(checks, dict) or not 0 <= stage < len(STAGE_FAMILIES):
+        return None
+    prefix = f"{CORE_DEV_PREFIX}{STAGE_FAMILIES[stage]}_"
+    core = [c for task_id, c in checks.items() if str(task_id).startswith(prefix)]
+    if not core:
+        return None
+    return (
+        sum(int(c["active"][0]) for c in core),
+        sum(int(c["candidate"][0]) for c in core),
+        sum(int(c["candidate"][1]) for c in core),
+    )
 
 
 def attempt_rows(summary: dict) -> list[dict]:
@@ -40,9 +79,11 @@ def attempt_rows(summary: dict) -> list[dict]:
             new = stats.get("new_stage", {})
             old = stats.get("previous_stages", {})
             train = att.get("train", {})
+            stage = int(att.get("stage", cycle.get("stage", -1)))
+            core = core_dev_counts(att, stage)
             rows.append(
                 {
-                    "stage": int(att.get("stage", cycle.get("stage", -1))),
+                    "stage": stage,
                     "attempt": int(att.get("attempt", -1)),
                     "status": str(att.get("status", "")),
                     "reason": str(att.get("edit_gate", {}).get("reason", "")),
@@ -56,6 +97,9 @@ def attempt_rows(summary: dict) -> list[dict]:
                     "stopped_early": bool(train.get("stopped_early", False)),
                     "task_loss_after": train.get("task_loss_after"),
                     "tune_seconds": train.get("seconds"),
+                    "core_new_dev_before": core[0] if core else None,
+                    "core_new_dev_after": core[1] if core else None,
+                    "core_new_dev_total": core[2] if core else None,
                 }
             )
     return rows
@@ -132,6 +176,8 @@ def arm_totals(runs: list[dict]) -> dict:
     def kept_old(a: dict) -> bool:
         return a["old_dev_after"] >= a["old_dev_before"]
 
+    with_core = [a for a in attempts if a.get("core_new_dev_total") is not None]
+
     # First attempts are the ungated endpoint: a retry only exists when the
     # first attempt was rejected, and promotions / locked checks mostly encode
     # the gate decision.  Stage >= 1 is split by whether an earlier stage was
@@ -177,6 +223,12 @@ def arm_totals(runs: list[dict]) -> dict:
         ),
         "attempts_improving_new_and_keeping_old": sum(
             1 for a in attempts if learned(a) and kept_old(a)
+        ),
+        # Suite dev tasks only (see core_dev_counts); 0 for runs without
+        # per-task dev counts.
+        "attempts_with_core_dev": len(with_core),
+        "attempts_improving_core_new_dev": sum(
+            1 for a in with_core if a["core_new_dev_after"] > a["core_new_dev_before"]
         ),
         "locked_checks": sum(r["locked_checks"] for r in done),
         "locked_checks_total": sum(r["locked_checks_total"] for r in done),
@@ -244,10 +296,16 @@ def main() -> None:
                     if a["old_dev_total"]
                     else ""
                 )
+                core = (
+                    f", core dev {a['core_new_dev_before']}->{a['core_new_dev_after']}"
+                    f"/{a['core_new_dev_total']}"
+                    if a.get("core_new_dev_total") is not None
+                    else ""
+                )
                 print(
                     f"   stage {a['stage']} try {a['attempt']}: {a['status']:<18} "
                     f"new dev {a['new_dev_before']}->{a['new_dev_after']}/{a['new_dev_total']}{old} "
-                    f"| {a['steps']} steps{' (early stop)' if a['stopped_early'] else ''}"
+                    f"| {a['steps']} steps{' (early stop)' if a['stopped_early'] else ''}{core}"
                 )
         t = arm["totals"]
         print(
@@ -259,7 +317,13 @@ def main() -> None:
                 if t["evaluate_only_runs"] else ""
             )
             + f"{t['attempts_passing_gates']}/{t['attempts']} attempts passed every gate; "
-            f"{t['attempts_improving_new_dev']}/{t['attempts']} attempts improved new dev, "
+            f"{t['attempts_improving_new_dev']}/{t['attempts']} attempts improved new dev"
+            + (
+                f" ({t['attempts_improving_core_new_dev']}/{t['attempts_with_core_dev']} on the "
+                "core dev tasks)"
+                if t["attempts_with_core_dev"] else ""
+            )
+            + ", "
             f"{t['attempts_regressing_old_dev']}/{t['attempts_with_old_dev']} regressed old dev; "
             f"locked {t['locked_checks']}/{t['locked_checks_total']} checks, "
             f"{t['locked_tasks_passed']}/{t['locked_tasks']} tasks"

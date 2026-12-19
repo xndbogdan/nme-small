@@ -771,6 +771,11 @@ class IdleSleepConfig:
     # Diagnostic: record what the active and candidate adapters generated on
     # the dev tasks of each tune attempt (code + per-check outcomes).
     log_gate_rows: bool = False
+    # Diagnostic: record, per dev task of each tune attempt, how many hidden
+    # checks the active and the candidate adapter passed, so a report can give
+    # the dev rate of a subset of the gate tasks (e.g. the original two when
+    # the gate was run with extra dev tasks).
+    log_dev_task_checks: bool = False
     # Diagnostic: run every tune attempt through the full gates but never
     # promote (a passing candidate is recorded as "would_promote" and rolled
     # back), so all attempts start from the same adapter and can be compared.
@@ -1235,6 +1240,20 @@ class IdleSleepRunner:
 
             entry["candidate_dev_rows"] = _slim(cand_dev_rows)
             entry["active_dev_rows"] = _slim(active_dev_rows)
+        if cfg.log_dev_task_checks:
+            # One task at a time through the gate's own check vector, so the
+            # per-task counts add up to the passed/total numbers of the gate.
+            def _passed_total(rows: Sequence[Mapping[str, Any]], task: Any) -> list[int]:
+                checks = self._check_vector(rows, [task])
+                return [int(round(sum(checks))), int(len(checks))]
+
+            entry["dev_task_checks"] = {
+                str(task.task_id): {
+                    "active": _passed_total(active_dev_rows, task),
+                    "candidate": _passed_total(cand_dev_rows, task),
+                }
+                for task in seen_dev
+            }
         entry["edit_gate"] = _decision_dict(edit_dec)
         entry["dev_tasks_seen"] = int(len(seen_dev))
         entry["probation_tasks_seen"] = int(len(seen_prob))

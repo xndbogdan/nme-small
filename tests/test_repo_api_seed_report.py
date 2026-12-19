@@ -117,3 +117,136 @@ def test_all_rejected_evaluate_only_run_needs_the_arm_override(tmp_path) -> None
     summary["config"]["evaluate_only"] = False
     path.write_text(json.dumps(summary))
     assert not mod.run_row(path, assume_evaluate_only=True)["evaluate_only"]
+
+
+# ---------------------------------------------------------------------------
+# --extended-dev runs: "core" dev counts from the per-task dev checks
+# ---------------------------------------------------------------------------
+S0_DEV = ("dev_episode_log_004_3cae0e0f", "dev_episode_log_005_cbf3b43b")
+S0_EXTRA = tuple(f"devx_episode_log_{i:03d}_0000000{i}" for i in range(4))
+S1_DEV = ("dev_adapter_store_004_2821ffec", "dev_adapter_store_005_f47cac29")
+
+
+def _checked_attempt(stage, attempt, status, new, old=None):
+    """Attempt with ``dev_task_checks``; ``new``/``old`` map task id -> (before, after) of 4."""
+    att = _attempt(
+        stage, attempt, status,
+        (sum(b for b, _ in new.values()), sum(a for _, a in new.values())),
+        None if old is None else (sum(b for b, _ in old.values()), sum(a for _, a in old.values())),
+    )
+    stats = att["edit_gate"]["stats"]
+    stats["new_stage"]["n_checks"] = 4 * len(new)
+    if old is not None:
+        stats["previous_stages"]["n_checks"] = 4 * len(old)
+    att["dev_task_checks"] = {
+        task_id: {"active": [before, 4], "candidate": [after, 4]}
+        for task_id, (before, after) in {**(old or {}), **new}.items()
+    }
+    return att
+
+
+def _report_text(mod, monkeypatch, capsys, label, path) -> str:
+    monkeypatch.setattr("sys.argv", ["repo_api_seed_report.py", f"{label}={path}"])
+    capsys.readouterr()
+    mod.main()
+    return capsys.readouterr().out.split("\nNote:")[0]
+
+
+def test_core_dev_counts_cover_only_the_suite_dev_tasks_of_the_stage(tmp_path, monkeypatch, capsys) -> None:
+    from nme.hybrid_repo_api import REPO_API_FAMILIES
+
+    mod = _load()
+    assert mod.STAGE_FAMILIES == REPO_API_FAMILIES
+    all_s0 = {**{t: (4, 4) for t in S0_DEV}, **{t: (4, 4) for t in S0_EXTRA}}
+    summary = _summary(
+        {
+            # The extra tasks improve, the two suite dev tasks do not.
+            0: [_checked_attempt(0, 0, "edit_rejected", {
+                    S0_DEV[0]: (4, 4), S0_DEV[1]: (1, 1),
+                    S0_EXTRA[0]: (0, 3), S0_EXTRA[1]: (0, 3), S0_EXTRA[2]: (0, 3), S0_EXTRA[3]: (0, 0)}),
+                _checked_attempt(0, 1, "promoted", {
+                    S0_DEV[0]: (4, 4), S0_DEV[1]: (1, 4), **{t: (0, 4) for t in S0_EXTRA}})],
+            # Stage 1 has no extra tasks; stage 0's dev tasks are its old dev.
+            1: [_checked_attempt(1, 0, "promoted", {S1_DEV[0]: (0, 3), S1_DEV[1]: (0, 0)}, old=all_s0)],
+        },
+        config={"extended_dev": True, "extended_dev_task_ids": list(S0_EXTRA)}, promotions=2,
+    )
+    path = tmp_path / "extended.json"
+    path.write_text(json.dumps(summary))
+    run = mod.run_row(path)
+    a0, a1, b0 = run["attempts"]
+    assert (a0["new_dev_before"], a0["new_dev_after"], a0["new_dev_total"]) == (5, 14, 24)
+    assert (a0["core_new_dev_before"], a0["core_new_dev_after"], a0["core_new_dev_total"]) == (5, 5, 8)
+    assert (a1["new_dev_before"], a1["new_dev_after"], a1["new_dev_total"]) == (5, 24, 24)
+    assert (a1["core_new_dev_before"], a1["core_new_dev_after"], a1["core_new_dev_total"]) == (5, 8, 8)
+    # Stage 1: only its own suite dev tasks, not the stage-0 ones it also saw.
+    assert (b0["old_dev_before"], b0["old_dev_after"], b0["old_dev_total"]) == (24, 24, 24)
+    assert (b0["core_new_dev_before"], b0["core_new_dev_after"], b0["core_new_dev_total"]) == (0, 3, 8)
+
+    totals = mod.arm_totals([run])
+    assert totals["attempts"] == 3 and totals["attempts_improving_new_dev"] == 3
+    assert totals["attempts_with_core_dev"] == 3 and totals["attempts_improving_core_new_dev"] == 2
+
+    lines = _report_text(mod, monkeypatch, capsys, "extended", path).splitlines()
+    assert "   stage 0 try 0: edit_rejected      new dev 5->14/24 | 48 steps, core dev 5->5/8" in lines
+    assert "   stage 0 try 1: promoted           new dev 5->24/24 | 48 steps, core dev 5->8/8" in lines
+    assert (
+        "   stage 1 try 0: promoted           new dev 0->3/8, old dev 24->24/24 | 48 steps, "
+        "core dev 0->3/8"
+    ) in lines
+
+    # No suite dev task of the attempt's own stage among the counts: no core counts.
+    one = {"active": [0, 4], "candidate": [4, 4]}
+    assert mod.core_dev_counts({"dev_task_checks": {S0_DEV[0]: one}}, 0) == (0, 4, 4)
+    assert mod.core_dev_counts({"dev_task_checks": {S0_EXTRA[0]: one}}, 0) is None
+    assert mod.core_dev_counts({"dev_task_checks": {S0_DEV[0]: one}}, 1) is None
+    # A stage the report cannot place (missing -> -1) has none either.
+    assert mod.core_dev_counts({"dev_task_checks": {S1_DEV[0]: one}}, -1) is None
+    assert mod.core_dev_counts({"dev_task_checks": {S0_DEV[0]: one}}, 7) is None
+    assert mod.core_dev_counts({}, 0) is None
+
+
+def test_summary_without_dev_task_checks_reports_as_before(tmp_path, monkeypatch, capsys) -> None:
+    mod = _load()
+    summary = _summary(
+        {0: [_attempt(0, 0, "edit_rejected", (5, 5)), _attempt(0, 1, "promoted", (5, 8))],
+         1: [_attempt(1, 0, "promoted", (0, 3), (8, 8))]},
+        promotions=2,
+    )
+    path = tmp_path / "plain.json"
+    path.write_text(json.dumps(summary))
+    run = mod.run_row(path)
+    core_keys = ("core_new_dev_before", "core_new_dev_after", "core_new_dev_total")
+    assert all(a[k] is None for a in run["attempts"] for k in core_keys)
+
+    def row(stage, attempt, status, new, old):
+        return {
+            "stage": stage, "attempt": attempt, "status": status, "reason": "",
+            "new_dev_before": new[0], "new_dev_after": new[1], "new_dev_total": 8,
+            "old_dev_before": old[0], "old_dev_after": old[1], "old_dev_total": old[2],
+            "steps": 48, "stopped_early": False, "task_loss_after": None, "tune_seconds": None,
+        }
+
+    # Every field the report had before the core counts were added.
+    assert [{k: v for k, v in a.items() if k not in core_keys} for a in run["attempts"]] == [
+        row(0, 0, "edit_rejected", (5, 5), (0, 0, 0)),
+        row(0, 1, "promoted", (5, 8), (0, 0, 0)),
+        row(1, 0, "promoted", (0, 3), (8, 8, 8)),
+    ]
+    totals = mod.arm_totals([run])
+    assert totals["attempts_with_core_dev"] == 0 and totals["attempts_improving_core_new_dev"] == 0
+    assert totals["attempts"] == 3 and totals["attempts_improving_new_dev"] == 2
+    assert totals["attempts_improving_new_and_keeping_old"] == 2 and totals["promotions"] == 2
+    # The printed report is character for character what it was.
+    assert _report_text(mod, monkeypatch, capsys, "plain", path) == (
+        "\n== plain (1 runs) ==\n"
+        " seed 0: final v1, promotions 2, locked 3/6 tasks, 9/24 checks "
+        "(by stage {'0': [9, 12], '1': [0, 12]}; frozen 3)\n"
+        "   stage 0 try 0: edit_rejected      new dev 5->5/8 | 48 steps\n"
+        "   stage 0 try 1: promoted           new dev 5->8/8 | 48 steps\n"
+        "   stage 1 try 0: promoted           new dev 0->3/8, old dev 8->8/8 | 48 steps\n"
+        " total: 2 promotions over 1 runs (1 with a stage-1 promotion); 2/3 attempts passed every "
+        "gate; 2/3 attempts improved new dev, 0/1 regressed old dev; locked 9/24 checks, 3/6 tasks\n"
+        "   first attempts, stage0: 0/1 improved new dev\n"
+        "   first attempts, stage1_after_promotion: 1/1 improved new dev, 0/1 regressed old dev\n"
+    )

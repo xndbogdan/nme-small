@@ -31,6 +31,12 @@ dev/probation/locked task are logged as additional context-distilled sleep
 episodes (``source="practice"``) for the same stage.  ``--practice-scale-steps``
 keeps the tune steps per pair constant; ``--tune-steps-by-stage`` replays those
 step counts in a practice-off control run.
+
+Optional (``--extended-dev``, default off): the stage-A edit/promotion gate also
+runs on four extra dev tasks (``make_repo_api_extra_dev``) and every tune
+attempt records its per-task dev counts, from which
+``scripts/repo_api_seed_report.py`` still reports the two-task dev counts.  The
+suite, the stream tasks and the locked tasks are the same with or without it.
 """
 
 from __future__ import annotations
@@ -79,6 +85,7 @@ from nme.hybrid_repo_api import (  # noqa: E402
     build_repo_api_sleep_prompt,
     evaluate_repo_api_tasks,
     format_retrieval_example,
+    make_repo_api_extra_dev,
     make_repo_api_suite,
     repo_api_check_vector,
     solve_repo_api_tasks,
@@ -254,6 +261,21 @@ def _general_distill_pairs(backbone, args) -> list[tuple[str, str]]:
     return [canonical_pair(backbone, p) for p in problems]
 
 
+def _extra_dev_tasks(args) -> dict:
+    """``--extended-dev`` extra dev tasks per stage index; empty when off."""
+    if not bool(getattr(args, "extended_dev", False)):
+        return {}
+    return make_repo_api_extra_dev()
+
+
+def _extended_dev_config(args) -> dict:
+    extra = _extra_dev_tasks(args)
+    return {
+        "extended_dev": bool(getattr(args, "extended_dev", False)),
+        "extended_dev_task_ids": [t.task_id for s in sorted(extra) for t in extra[s]],
+    }
+
+
 def _build_runner(
     backbone,
     args,
@@ -265,7 +287,13 @@ def _build_runner(
     retention_ctx: dict,
     stage_ids: list[int],
 ) -> IdleSleepRunner:
-    gate_tasks = {s: tasks_for_stages(suite["dev"], [s]) for s in stage_ids}
+    # Opt-in --extended-dev: a stage's extra dev tasks follow its suite dev
+    # tasks in the edit/promotion gate.  Probation and locked are untouched.
+    extra_dev = _extra_dev_tasks(args)
+    gate_tasks = {
+        s: tasks_for_stages(suite["dev"], [s]) + list(extra_dev.get(s, []))
+        for s in stage_ids
+    }
     prob_tasks = {s: tasks_for_stages(suite["probation"], [s]) for s in stage_ids}
 
     def gate_eval(bb, tasks):
@@ -339,6 +367,9 @@ def _build_runner(
         distill_positions=str(getattr(args, "distill_positions", "completion")),
         coding_probe_tolerance=float(getattr(args, "coding_probe_tolerance", 0.05)),
         log_gate_rows=bool(getattr(args, "log_gate_rows", False)),
+        # Per-task dev counts let a report recover the two-task dev rate of
+        # runs gated without the extra tasks.
+        log_dev_task_checks=bool(getattr(args, "extended_dev", False)),
         evaluate_only=bool(getattr(args, "evaluate_only", False)),
         attempt_offset=int(getattr(args, "attempt_offset", 0)),
     )
@@ -519,6 +550,72 @@ def _practice_config(args) -> dict:
     }
 
 
+def _practice_mode(args) -> str:
+    """member: one fixed format example per request; variation: each request
+    varies one of the stage's solved stream exercises."""
+    mode = str(getattr(args, "practice_mode", "member") or "member")
+    if mode not in ("member", "variation"):
+        raise ValueError(f"--practice-mode must be member or variation, got {mode!r}")
+    return mode
+
+
+def _practice_stages(args) -> list[int] | None:
+    """Stages that get practice tasks; ``None`` (flag not given) = every stage."""
+    raw = getattr(args, "practice_stages", "") or ""
+    if isinstance(raw, str):
+        raw = [x for x in raw.split(",") if x.strip()]
+    stages: list[int] = []
+    for item in raw:
+        try:
+            stage = int(str(item).strip())
+        except ValueError:
+            raise ValueError(
+                f"--practice-stages must be comma-separated stage indices, got {item!r}"
+            ) from None
+        if not 0 <= stage < len(REPO_API_FAMILIES):
+            raise ValueError(
+                f"--practice-stages: stage {stage} is outside [0, {len(REPO_API_FAMILIES) - 1}]"
+            )
+        if stage not in stages:
+            stages.append(stage)
+    return sorted(stages) or None
+
+
+def _practice_no_train(args) -> bool:
+    """Generate practice tasks but leave them out of training (a control that
+    keeps the process history of a practice run)."""
+    return bool(getattr(args, "practice_no_train", False))
+
+
+def _check_practice_flags(args, stage_ids: list[int]) -> None:
+    """Reject practice flags that cannot take effect in this run."""
+    n_tasks = _practice_config(args)["practice_tasks"]
+    stages = _practice_stages(args)
+    if n_tasks <= 0:
+        given = [
+            flag for flag, on in (
+                ("--practice-mode variation", _practice_mode(args) != "member"),
+                ("--practice-stages", stages is not None),
+                ("--practice-no-train", _practice_no_train(args)),
+            ) if on
+        ]
+        if given:
+            raise ValueError(f"{', '.join(given)} needs --practice-tasks > 0")
+        return
+    if stages is not None and not set(stages) & set(stage_ids):
+        raise ValueError(
+            f"--practice-stages {stages} names no stage this run tunes (stages {stage_ids})"
+        )
+
+
+def _practice_enabled(args, stage: int) -> bool:
+    """Whether this stage generates practice tasks."""
+    if _practice_config(args)["practice_tasks"] <= 0:
+        return False
+    stages = _practice_stages(args)
+    return stages is None or int(stage) in stages
+
+
 def _tune_steps_by_stage(args) -> list[int]:
     raw = getattr(args, "tune_steps_by_stage", "") or ""
     if isinstance(raw, str):
@@ -559,6 +656,7 @@ def _generate_practice_episodes(
     stage: int,
     episodes_path: Path,
     stream_solutions: list[str],
+    solved_examples: list[tuple] | None = None,
 ) -> dict:
     """Wake-time practice: self-generated, pytest-verified extra sleep pairs.
 
@@ -569,11 +667,15 @@ def _generate_practice_episodes(
     pcfg = _practice_config(args)
     surface = api_surface(int(stage))
     members = [m for m in pcfg["practice_members"] if m in surface] or None
+    # With --extended-dev the extra dev tasks gate edits too, so the leak
+    # guard must also keep practice exercises away from them.
+    extra_dev = _extra_dev_tasks(args)
+    extra_heldout = [t for s in sorted(extra_dev) for t in extra_dev[s]]
     practice, report = generate_practice_tasks(
         backbone,
         int(stage),
         verifier,
-        heldout_tasks=heldout_tasks_of(suite),
+        heldout_tasks=heldout_tasks_of(suite) + extra_heldout,
         train_tasks=list(suite["train"]),
         max_tasks=pcfg["practice_tasks"],
         attempts_per_member=pcfg["practice_attempts_per_member"],
@@ -585,17 +687,26 @@ def _generate_practice_episodes(
         seen_solutions=stream_solutions,
         members=members,
         member_order=pcfg["practice_member_order"],
+        solved_examples=(
+            list(solved_examples or []) if _practice_mode(args) == "variation" else []
+        ),
         max_samples=pcfg["practice_max_samples"],
         max_seconds=pcfg["practice_max_seconds"],
     )
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
     episode_ids: list[str] = []
-    for item in practice:
-        ep = practice_episode(backbone, item)
-        append_episode(episodes_path, ep)
-        episode_ids.append(ep.episode_id)
+    trained = not _practice_no_train(args)
+    if trained:
+        for item in practice:
+            ep = practice_episode(backbone, item)
+            append_episode(episodes_path, ep)
+            episode_ids.append(ep.episode_id)
+    # ``episode_ids`` lists the practice episodes the stage tunes on; with
+    # --practice-no-train the accepted exercises are generated and recorded
+    # (``accepted``) but never written to the episode log.
     report["episode_ids"] = episode_ids
+    report["trained"] = bool(trained)
     return report
 
 
@@ -796,15 +907,33 @@ def run_nme(
         )
 
         practice_report = None
-        if _practice_config(args)["practice_tasks"] > 0:
+        practice_skipped = None
+        solved_examples = [
+            (task_by_id[rec["task_id"]], rec["code"])
+            for rec in records if rec["visible_passed"]
+        ]
+        if (
+            _practice_enabled(args, int(stage))
+            and _practice_mode(args) == "variation"
+            and not solved_examples
+        ):
+            # Without a solved stream exercise there is nothing to vary; do
+            # not fall back to member mode under a run labelled "variation".
+            practice_skipped = "variation mode: no visible-verified stream task"
+            print(f"  practice stage {stage}: skipped ({practice_skipped})", flush=True)
+        elif _practice_enabled(args, int(stage)):
             # Practice episodes carry this stage's id and are still pending,
-            # so the runner tunes on them together with the stream episodes.
+            # so the runner tunes on them together with the stream episodes
+            # (unless --practice-no-train drops them after generation).
             practice_report = _generate_practice_episodes(
                 backbone, suite, verifier, args, int(stage), episodes_path,
                 [rec["code"] for rec in records if rec["visible_passed"]],
+                solved_examples=solved_examples,
             )
             print(
-                f"  practice stage {stage}: accepted {practice_report['n_accepted']}/"
+                f"  practice stage {stage} ({practice_report['config']['mode']}"
+                f"{', not trained on' if not practice_report['trained'] else ''}): "
+                f"accepted {practice_report['n_accepted']}/"
                 f"{practice_report['requested']} from {practice_report['n_candidates']} candidates "
                 f"{ {k: v for k, v in practice_report['outcomes'].items() if v} } "
                 f"members covered {len(practice_report['members_covered'])}/"
@@ -858,6 +987,8 @@ def run_nme(
         )
         if practice_report is not None:
             stage_history[-1]["practice"] = practice_report
+        if practice_skipped is not None:
+            stage_history[-1]["practice_skipped"] = practice_skipped
         if stage_steps is not None:
             stage_history[-1]["tune_steps"] = int(stage_steps)
         payload["nme"] = {
@@ -1075,6 +1206,23 @@ def main() -> None:
         "callables_first: functions/methods/properties before plain dataclass fields",
     )
     parser.add_argument(
+        "--practice-mode", choices=("member", "variation"), default="member",
+        help="member: each request shows one fixed format example; variation: each "
+        "request asks for a variation of one of the stage's solved stream exercises "
+        "(the model's own verified solution + the task's visible tests), keeping its "
+        "structure and its rule for which records count",
+    )
+    parser.add_argument(
+        "--practice-stages", type=str, default="",
+        help="comma-separated stage indices that get practice tasks (e.g. '0'); "
+        "default: every stage that runs",
+    )
+    parser.add_argument(
+        "--practice-no-train", action="store_true",
+        help="control: generate and verify practice tasks as usual, then leave "
+        "them out of training (same process history as a practice run)",
+    )
+    parser.add_argument(
         "--practice-scale-steps", action="store_true",
         help="keep tune steps per pair constant: steps = tune_steps * (stream + practice) / stream",
     )
@@ -1109,6 +1257,12 @@ def main() -> None:
                         help="index of the first tune attempt (replays a specific attempt's seeds; diagnostic)")
     parser.add_argument("--log-gate-rows", action="store_true",
                         help="record active/candidate dev-task outputs in each tune attempt")
+    parser.add_argument(
+        "--extended-dev", action="store_true",
+        help="add the extra stage-A dev tasks to the edit/promotion gate (four more "
+             "episode-log tasks after the two suite dev tasks) and record per-task dev "
+             "counts in each tune attempt; the locked tasks are unchanged",
+    )
     parser.add_argument(
         "--coding-probe-tolerance", type=float, default=0.05,
         help="max allowed drop in gate-subset pass rate vs the active adapter",
@@ -1147,6 +1301,11 @@ def main() -> None:
     suite = make_repo_api_suite()
     try:
         hash_seeds = _parse_hash_seeds(args.verifier_hash_seeds)
+        last_stage = (
+            len(REPO_API_FAMILIES) - 1 if args.stop_after_stage is None
+            else int(args.stop_after_stage)
+        )
+        _check_practice_flags(args, list(range(int(args.start_stage or 0), last_stage + 1)))
     except ValueError as exc:
         parser.error(str(exc))
     if args.stream_from:
@@ -1185,6 +1344,13 @@ def main() -> None:
         f"probation={len(suite['probation'])}, locked={len(locked_tasks)}) ...",
         flush=True,
     )
+    extended_dev = _extended_dev_config(args)
+    if extended_dev["extended_dev"]:
+        print(
+            f"extended dev: +{len(extended_dev['extended_dev_task_ids'])} extra stage-A dev "
+            "tasks in the edit/promotion gate (locked tasks unchanged)",
+            flush=True,
+        )
     t0 = time.perf_counter()
     backbone = HybridLlmBackbone.load(backbone_cfg)
     load_seconds = float(time.perf_counter() - t0)
@@ -1215,6 +1381,7 @@ def main() -> None:
             "evaluate_only": bool(getattr(args, "evaluate_only", False)),
             "attempt_offset": int(getattr(args, "attempt_offset", 0) or 0),
             "log_gate_rows": bool(getattr(args, "log_gate_rows", False)),
+            **extended_dev,
             "architecture": "dense_qwen25_coder_14b_locked",
             "load_in_4bit": True,
             "target_modules": list(target_modules),
@@ -1240,6 +1407,9 @@ def main() -> None:
             "verifier_hash_seeds": [int(x) for x in hash_seeds],
             "stream_from": str(args.stream_from) if args.stream_from else None,
             "stop_after_stage": args.stop_after_stage,
+            "practice_mode": _practice_mode(args),
+            "practice_stages": _practice_stages(args),
+            "practice_no_train": _practice_no_train(args),
             "seed": int(args.seed),
             "stage_isolation": str(args.stage_isolation),
             "isolation_rank": int(args.isolation_rank),

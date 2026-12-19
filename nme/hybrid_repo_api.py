@@ -20,6 +20,9 @@ Protocol:
 Splits per stage: 4 train (stream) / 2 dev / 1 probation / 3 locked -> 8 / 4 /
 2 / 6 tasks across two stages.  Every hidden test is a real pytest test run by
 ``RealPytestVerifier`` against the real repo API.
+
+``make_repo_api_extra_dev`` builds four more stage-A dev tasks for an opt-in
+larger dev gate.  They are not part of the suite above.
 """
 
 from __future__ import annotations
@@ -1295,6 +1298,225 @@ def test_hidden_zero_passed_counts(tmp_path):
 ]
 
 # ---------------------------------------------------------------------------
+# Stage A extra dev tasks (opt-in, see make_repo_api_extra_dev)
+# ---------------------------------------------------------------------------
+# The frozen model already passes verified_fraction, so the two suite dev tasks
+# give the stage-A gate a single pass/fail signal.  These four add graded
+# checks that an adapter which learned ``ep.verified`` but over-copies a
+# training idiom fails: ids and sources are not numeric (``str(int(...))``
+# raises), an episode can have verifier_pass=True and still be unverified, and
+# results have a fixed order.  The descriptions say "verified episodes" like
+# the other held-out tasks and never name the ``verified`` property:
+# verified_fraction does, which is how the frozen model solves it.
+# They are NOT part of ``_S0_TASKS``: the suite, its task ids and its
+# fingerprint must stay exactly as they are.
+_S0_EXTRA_DEV_TASKS: list[dict[str, Any]] = [
+    {
+        "split": "dev", "fn": "verified_count_by_source", "variant": 2,
+        "description": "Count the verified episodes in the log per source: return a dict {source: number of verified episodes with that source}. Keys are the episode source strings exactly as stored; a source without a verified episode is absent, and a missing or empty log gives {}. Use the repo's episode-log API.",
+        "reference": _S0_IMPORTS + '''def verified_count_by_source(episodes_path):
+    counts = {}
+    for ep in read_episodes(episodes_path):
+        if ep.verified:
+            counts[ep.source] = counts.get(ep.source, 0) + 1
+    return counts
+''',
+        "buggy": _S0_IMPORTS + '''def verified_count_by_source(episodes_path):
+    raise NotImplementedError("implement using the nme.idle_sleep API")
+''',
+        "visible": "",
+        # _ep/_raw_ep always write the default source, so named sources go
+        # through a local helper (the shared helper text must not change).
+        "hidden": _EP_HELPER + r'''
+from solution import verified_count_by_source
+
+
+def _src_ep(path, eid, source, *, verifier_pass=True):
+    return append_episode(path, SleepEpisode(
+        episode_id=eid, task_id="task", stage=0, prompt="PROMPT",
+        completion="```python\nx = 1\n```", diff=make_patch_diff("x = 0\n", "x = 1\n"),
+        verifier_pass=bool(verifier_pass), source=source,
+    ))
+
+
+def test_hidden_missing_or_empty_log_gives_empty_dict(tmp_path):
+    assert verified_count_by_source(tmp_path / "missing.jsonl") == {}
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("")
+    assert verified_count_by_source(empty) == {}
+
+
+def test_hidden_counts_verified_episodes_per_named_source(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _src_ep(path, "e1", "nightly")
+    _src_ep(path, "e2", "practice")
+    _src_ep(path, "e3", "nightly")
+    _src_ep(path, "e4", "practice", verifier_pass=False)
+    assert verified_count_by_source(path) == {"nightly": 2, "practice": 1}
+
+
+def test_hidden_source_without_verified_episode_is_absent(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _src_ep(path, "e1", "repo_api_stream", verifier_pass=False)
+    _src_ep(path, "e2", "manual-review")
+    out = verified_count_by_source(path)
+    assert out == {"manual-review": 1}
+    assert "repo_api_stream" not in out
+
+
+def test_hidden_unverifiable_episode_is_not_counted(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1")
+    _raw_ep(path, "e2", verifier_pass=True, prompt="")
+    _src_ep(path, "e3", "nightly")
+    assert verified_count_by_source(path) == {"local_use": 1, "nightly": 1}
+''',
+    },
+    {
+        "split": "dev", "fn": "unverified_episode_ids", "variant": 3,
+        "description": "Return the list of episode_id values, in file order, of the episodes in the log that are not verified ([] for a missing or empty log). Use the repo's episode-log API.",
+        "reference": _S0_IMPORTS + '''def unverified_episode_ids(episodes_path):
+    return [ep.episode_id for ep in read_episodes(episodes_path) if not ep.verified]
+''',
+        "buggy": _S0_IMPORTS + '''def unverified_episode_ids(episodes_path):
+    raise NotImplementedError("implement using the nme.idle_sleep API")
+''',
+        "visible": "",
+        "hidden": _EP_HELPER + r'''
+from solution import unverified_episode_ids
+
+
+def test_hidden_missing_log_gives_empty_list(tmp_path):
+    assert unverified_episode_ids(tmp_path / "missing.jsonl") == []
+
+
+def test_hidden_ids_keep_file_order(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "zeta", task_id="task-b", verifier_pass=False)
+    _ep(path, "kept", task_id="task-a")
+    _ep(path, "alpha", task_id="task-a", verifier_pass=False)
+    _ep(path, "mid", task_id="task-c", stage=1, verifier_pass=False)
+    _ep(path, "beta", task_id="task-b", stage=1, verifier_pass=False)
+    _ep(path, "omega", task_id="task-c", stage=1, verifier_pass=False)
+    _ep(path, "delta", task_id="task-a", stage=2, verifier_pass=False)
+    assert unverified_episode_ids(path) == ["zeta", "alpha", "mid", "beta", "omega", "delta"]
+
+
+def test_hidden_unverifiable_episode_is_included(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "ok-1")
+    _raw_ep(path, "blank-prompt", verifier_pass=True, prompt="")
+    _ep(path, "failed-1", verifier_pass=False)
+    _ep(path, "ok-2")
+    assert unverified_episode_ids(path) == ["blank-prompt", "failed-1"]
+
+
+def test_hidden_all_verified_gives_empty_list(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="task-a")
+    _ep(path, "e2", task_id="task-b", stage=1)
+    out = unverified_episode_ids(path)
+    assert isinstance(out, list) and out == []
+''',
+    },
+    {
+        "split": "dev", "fn": "verified_stage_span", "variant": 4,
+        "description": "Return the tuple (lowest_stage, highest_stage) of the stage numbers, as ints, of the verified episodes in the log, or None if the log has no verified episode. Use the repo's episode-log API.",
+        "reference": _S0_IMPORTS + '''def verified_stage_span(episodes_path):
+    stages = [int(ep.stage) for ep in read_episodes(episodes_path) if ep.verified]
+    if not stages:
+        return None
+    return (min(stages), max(stages))
+''',
+        "buggy": _S0_IMPORTS + '''def verified_stage_span(episodes_path):
+    raise NotImplementedError("implement using the nme.idle_sleep API")
+''',
+        "visible": "",
+        "hidden": _EP_HELPER + r'''
+from solution import verified_stage_span
+
+
+def test_hidden_none_for_missing_log(tmp_path):
+    assert verified_stage_span(tmp_path / "missing.jsonl") is None
+
+
+def test_hidden_span_covers_verified_episodes_only(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="task-a", stage=3)
+    _ep(path, "e2", task_id="task-b", stage=1)
+    _ep(path, "e3", task_id="task-a", stage=0, verifier_pass=False)
+    _ep(path, "e4", task_id="task-c", stage=7, verifier_pass=False)
+    assert verified_stage_span(path) == (1, 3)
+
+
+def test_hidden_stages_are_compared_and_returned_as_ints(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="task-a", stage=10)
+    _ep(path, "e2", task_id="task-b", stage=2)
+    out = verified_stage_span(path)
+    assert out == (2, 10)
+    assert isinstance(out, tuple) and all(isinstance(x, int) for x in out)
+
+
+def test_hidden_unverifiable_episode_does_not_count(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _raw_ep(path, "u1", stage=9, verifier_pass=True, prompt="")
+    assert verified_stage_span(path) is None
+    _ep(path, "e2", stage=4)
+    assert verified_stage_span(path) == (4, 4)
+''',
+    },
+    {
+        "split": "dev", "fn": "task_ids_with_unverified", "variant": 5,
+        "description": "Return the sorted list of distinct task_id values (the strings exactly as stored, each listed once) of the tasks that have at least one episode in the log that is not verified ([] if there is none). Use the repo's episode-log API.",
+        "reference": _S0_IMPORTS + '''def task_ids_with_unverified(episodes_path):
+    return sorted({ep.task_id for ep in read_episodes(episodes_path) if not ep.verified})
+''',
+        "buggy": _S0_IMPORTS + '''def task_ids_with_unverified(episodes_path):
+    raise NotImplementedError("implement using the nme.idle_sleep API")
+''',
+        "visible": "",
+        "hidden": _EP_HELPER + r'''
+from solution import task_ids_with_unverified
+
+
+def test_hidden_missing_log_gives_empty_list(tmp_path):
+    assert task_ids_with_unverified(tmp_path / "missing.jsonl") == []
+
+
+def test_hidden_task_ids_are_sorted_and_distinct(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="task-zeta", verifier_pass=False)
+    _ep(path, "e2", task_id="task-alpha", verifier_pass=False)
+    _ep(path, "e3", task_id="task-zeta", stage=1, verifier_pass=False)
+    _ep(path, "e4", task_id="task-kept")
+    _ep(path, "e5", task_id="task-mid", verifier_pass=False)
+    _ep(path, "e6", task_id="task-beta", stage=1, verifier_pass=False)
+    assert task_ids_with_unverified(path) == ["task-alpha", "task-beta", "task-mid", "task-zeta"]
+
+
+def test_hidden_task_with_verified_and_unverified_episode_is_listed(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="fix-parser")
+    _ep(path, "e2", task_id="fix-parser", verifier_pass=False)
+    _ep(path, "e3", task_id="add-cache")
+    out = task_ids_with_unverified(path)
+    assert isinstance(out, list) and out == ["fix-parser"]
+
+
+def test_hidden_unverifiable_episode_counts_as_unverified(tmp_path):
+    path = tmp_path / "episodes.jsonl"
+    _ep(path, "e1", task_id="task-ok")
+    _raw_ep(path, "e2", task_id="task-zulu", verifier_pass=True, prompt="")
+    _ep(path, "e3", task_id="task-delta", verifier_pass=False)
+    _raw_ep(path, "e4", task_id="task-bravo", verifier_pass=True, prompt="")
+    _ep(path, "e5", task_id="task-mike", verifier_pass=False)
+    assert task_ids_with_unverified(path) == ["task-bravo", "task-delta", "task-mike", "task-zulu"]
+''',
+    },
+]
+
+# ---------------------------------------------------------------------------
 # Stage B task definitions (AdapterStore API)
 # ---------------------------------------------------------------------------
 _S1_IMPORTS = "from nme.idle_sleep import AdapterStore\n\n\n"
@@ -1819,6 +2041,46 @@ def make_repo_api_suite() -> dict[str, list[RepoApiTask]]:
             )
             suite[split].append(task)
     return suite
+
+
+_EXTRA_DEV_BY_STAGE = {0: _S0_EXTRA_DEV_TASKS}
+
+
+def make_repo_api_extra_dev() -> dict[int, list[RepoApiTask]]:
+    """Opt-in extra dev tasks per stage index (only stage A has any).
+
+    Meant to be appended to a stage's suite dev tasks in the edit/promotion
+    gate.  They are built separately from ``make_repo_api_suite`` so the suite
+    and its fingerprint do not change, and their ids carry the ``devx_``
+    prefix, which no suite id (``{split}_...``) can have.
+    """
+    extra: dict[int, list[RepoApiTask]] = {}
+    for stage, family in enumerate(REPO_API_FAMILIES):
+        tasks: list[RepoApiTask] = []
+        for idx, spec in enumerate(_EXTRA_DEV_BY_STAGE.get(stage, [])):
+            split = str(spec["split"])
+            fn = str(spec["fn"])
+            digest = hashlib.sha1(
+                f"{split}:{family}:{idx}:{fn}".encode()
+            ).hexdigest()[:8]
+            tasks.append(
+                RepoApiTask(
+                    task_id=f"devx_{family}_{idx:03d}_{digest}",
+                    family=family,
+                    stage=int(stage),
+                    split=split,
+                    variant=int(spec["variant"]),
+                    function_name=fn,
+                    description=str(spec["description"]),
+                    api_excerpt="",
+                    buggy_code=str(spec["buggy"]),
+                    reference_code=str(spec["reference"]),
+                    visible_tests=str(spec.get("visible", "")),
+                    hidden_tests=str(spec["hidden"]),
+                )
+            )
+        extra[int(stage)] = tasks
+    return extra
 
 
 def tasks_for_stages(tasks: list[RepoApiTask], stages: list[int]) -> list[RepoApiTask]:

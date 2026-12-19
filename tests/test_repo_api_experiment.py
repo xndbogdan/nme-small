@@ -816,3 +816,337 @@ def test_repo_api_driver_practice_scaled_steps_members_and_replay_exclusion(tmp_
     with pytest.raises(ValueError):
         driver._stage_tune_steps(by_stage, 2, n_stream_pairs=3, n_practice_pairs=0, n_stream_tasks=4)
 
+
+# ---------------------------------------------------------------------------
+# --extended-dev
+# ---------------------------------------------------------------------------
+def test_repo_api_driver_extended_dev_gate_tasks_and_config(tmp_path, monkeypatch) -> None:
+    import argparse
+    import dataclasses
+
+    from nme.hybrid_repo_api import make_repo_api_extra_dev
+
+    driver = _load_driver()
+    suite = make_repo_api_suite()
+    extra_ids = [t.task_id for t in make_repo_api_extra_dev()[0]]
+    assert len(extra_ids) == 4 and all(i.startswith("devx_episode_log_") for i in extra_ids)
+    suite_dev = {s: [t.task_id for t in tasks_for_stages(suite["dev"], [s])] for s in (0, 1)}
+
+    def build(name, **extra):
+        return driver._build_runner(
+            SimpleNamespace(rank=4), _driver_args(tmp_path / name, **extra),
+            state_dir=tmp_path / name / "state", episodes_path=tmp_path / name / "ep.jsonl",
+            suite=suite, verifier=None, retention_ctx={"replay_pairs": []}, stage_ids=[0, 1],
+        )
+
+    def gate_ids(runner):
+        return {s: [t.task_id for t in tasks] for s, tasks in runner.gate_tasks_by_stage.items()}
+
+    def config(runner):
+        cfg = dataclasses.asdict(runner.config)
+        return {k: v for k, v in cfg.items()
+                if k not in ("state_dir", "episodes_path", "log_dev_task_checks")}
+
+    # Without the flag (a hand-built namespace has no such attribute): the suite dev tasks.
+    plain = build("plain")
+    assert gate_ids(plain) == suite_dev
+    assert [len(plain.gate_tasks_by_stage[s]) for s in (0, 1)] == [2, 2]
+    assert plain.config.log_dev_task_checks is False
+    assert gate_ids(build("off", extended_dev=False)) == suite_dev
+
+    # With it: stage 0 gains the four extra tasks after its own, stage 1 none.
+    extended = build("extended", extended_dev=True)
+    assert [len(extended.gate_tasks_by_stage[s]) for s in (0, 1)] == [6, 2]
+    assert gate_ids(extended) == {0: suite_dev[0] + extra_ids, 1: suite_dev[1]}
+    assert extended.config.log_dev_task_checks is True
+    assert extended.probation_tasks_by_stage == plain.probation_tasks_by_stage
+    assert config(extended) == config(plain)
+
+    assert driver._extended_dev_config(SimpleNamespace()) == {
+        "extended_dev": False, "extended_dev_task_ids": [],
+    }
+    assert driver._extended_dev_config(SimpleNamespace(extended_dev=True)) == {
+        "extended_dev": True, "extended_dev_task_ids": extra_ids,
+    }
+    assert "**extended_dev," in Path(driver.__file__).read_text()  # recorded in payload["config"]
+
+    # Practice exercises are kept away from the extra dev tasks exactly when
+    # those tasks gate: they join the leak guard's held-out list.
+    seen_heldout = {}
+
+    def fake_generate(backbone, stage, verifier, *, heldout_tasks, **_kw):
+        seen_heldout["ids"] = [t.task_id for t in heldout_tasks]
+        return [], {}
+
+    monkeypatch.setattr(driver, "generate_practice_tasks", fake_generate)
+    heldout_ids = [t.task_id for split in ("dev", "probation", "locked") for t in suite[split]]
+    for flags, expected in (({}, heldout_ids), ({"extended_dev": True}, heldout_ids + extra_ids)):
+        driver._generate_practice_episodes(
+            None, suite, None, _driver_args(tmp_path, practice_tasks=1, **flags), 0,
+            tmp_path / "episodes.jsonl", [],
+        )
+        assert seen_heldout["ids"] == expected
+
+    # The CLI flag is off by default (stop right after parsing, before any model load).
+    seen = {}
+
+    class _Stop(Exception):
+        pass
+
+    def fake_suite():
+        raise _Stop
+
+    real_parse = argparse.ArgumentParser.parse_args
+
+    def spy(self, *a, **k):
+        seen["args"] = real_parse(self, *a, **k)
+        return seen["args"]
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", spy)
+    monkeypatch.setattr(driver, "make_repo_api_suite", fake_suite)
+    for argv, expected in (([], False), (["--extended-dev"], True)):
+        monkeypatch.setattr(
+            "sys.argv", ["repo_api_experiment.py", "--out", str(tmp_path / "cli" / "s.json"), *argv]
+        )
+        with pytest.raises(_Stop):
+            driver.main()
+        assert seen["args"].extended_dev is expected
+
+
+class GradedDevBackbone(FakeBackbone):
+    """Stage A as the real model sees it: the frozen level already solves
+    ``verified_fraction``, and the tuned level over-copies ``verifier_pass``
+    on one of the extra dev tasks."""
+
+    wrappers: list = []
+
+    def generate(self, prompts, **kw):
+        plist = [prompts] if isinstance(prompts, str) else list(prompts)
+        outputs = super().generate(plist, **kw)
+        for i, prompt in enumerate(plist):
+            task = self._find_task(prompt)
+            if task.function_name == "verified_fraction":
+                outputs[i] = f"```python\n{task.reference_code}\n```"
+            elif task.function_name == "task_ids_with_unverified" and self.level >= 1:
+                wrong = task.reference_code.replace("not ep.verified", "not ep.verifier_pass")
+                outputs[i] = f"```python\n{wrong}\n```"
+        return outputs
+
+
+def test_repo_api_driver_main_with_extended_dev_end_to_end(tmp_path, monkeypatch, capsys) -> None:
+    from nme.hybrid_repo_api import make_repo_api_extra_dev, suite_fingerprint
+
+    driver = _load_driver()
+    monkeypatch.setattr(driver, "evaluate_retention", _fake_retention)
+    suite = make_repo_api_suite()
+    extra = make_repo_api_extra_dev()[0]
+    extra_ids = [t.task_id for t in extra]
+    all_tasks = [t for tasks in suite.values() for t in tasks] + extra
+    backbone = GradedDevBackbone(all_tasks, {t.task_id for t in suite["train"]}, rank=4)
+    monkeypatch.setattr(driver.HybridLlmBackbone, "load", staticmethod(lambda cfg: backbone))
+    out = tmp_path / "run" / "summary.json"
+    monkeypatch.setattr(
+        "sys.argv",
+        ["repo_api_experiment.py", "--out", str(out), "--extended-dev", "--stop-after-stage", "0",
+         "--bootstrap-samples", "200", "--max-new-tokens", "64", "--tune-steps", "16",
+         "--verifier-timeout", "20"],
+    )
+    driver.main()
+    printed = capsys.readouterr().out
+    assert (
+        "extended dev: +4 extra stage-A dev tasks in the edit/promotion gate "
+        "(locked tasks unchanged)"
+    ) in printed
+
+    saved = json.loads(out.read_text())
+    assert saved["config"]["extended_dev"] is True
+    assert saved["config"]["extended_dev_task_ids"] == extra_ids
+    # The suite, the training pairs and the locked evaluation are untouched.
+    assert saved["suite"] == suite_fingerprint(suite)
+    assert saved["frozen_locked"]["summary"]["n_tasks"] == 6
+    assert [r["task_id"] for r in saved["frozen_locked"]["rows"]] == [t.task_id for t in suite["locked"]]
+    assert [r["task_id"] for r in saved["nme"]["rows"]] == [
+        t.task_id for t in tasks_for_stages(suite["locked"], [0])
+    ]
+    (tune_call,) = backbone.tune_calls
+    assert len(tune_call["task_examples"]) == 4
+    extra_names = [f"Required function: {t.function_name}\n" for t in extra]
+    assert not any(name in p for p, _c in tune_call["task_examples"] for name in extra_names)
+
+    # The stage-A gate ran on 6 dev tasks (24 checks) and got a graded result.
+    (cycle,) = saved["nme"]["sleep_history"]
+    (attempt,) = cycle["tune_attempts"]
+    assert attempt["status"] == "promoted" and attempt["dev_tasks_seen"] == 6
+    new = attempt["edit_gate"]["stats"]["new_stage"]
+    assert (new["n_tasks"], new["n_checks"]) == (6, 24)
+    assert (new["current_passed"], new["candidate_passed"]) == (4, 23)
+    assert attempt["promotion"]["stats"]["n"] == 28  # 24 dev + 4 probation checks
+    dev0, dev1 = (t.task_id for t in tasks_for_stages(suite["dev"], [0]))
+    assert attempt["dev_task_checks"] == {
+        dev0: {"active": [4, 4], "candidate": [4, 4]},
+        dev1: {"active": [0, 4], "candidate": [4, 4]},
+        extra_ids[0]: {"active": [0, 4], "candidate": [4, 4]},
+        extra_ids[1]: {"active": [0, 4], "candidate": [4, 4]},
+        extra_ids[2]: {"active": [0, 4], "candidate": [4, 4]},
+        extra_ids[3]: {"active": [0, 4], "candidate": [3, 4]},
+    }
+
+    # The seed report recovers the two-task dev counts from the same summary.
+    spec = importlib.util.spec_from_file_location(
+        "repo_api_seed_report", Path(driver.__file__).with_name("repo_api_seed_report.py")
+    )
+    report = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(report)
+    (row,) = report.run_row(out)["attempts"]
+    assert (row["new_dev_before"], row["new_dev_after"], row["new_dev_total"]) == (4, 23, 24)
+    assert (row["core_new_dev_before"], row["core_new_dev_after"], row["core_new_dev_total"]) == (4, 8, 8)
+
+
+
+def test_repo_api_driver_practice_stages_limits_practice_to_named_stages(tmp_path, monkeypatch) -> None:
+    driver = _load_driver()
+    assert driver._practice_stages(SimpleNamespace()) is None
+    assert driver._practice_stages(SimpleNamespace(practice_stages="")) is None
+    assert driver._practice_stages(SimpleNamespace(practice_stages="1, 0,1")) == [0, 1]
+    for bad in ("a", "2", "-1", "0,x"):
+        with pytest.raises(ValueError, match="practice-stages"):
+            driver._practice_stages(SimpleNamespace(practice_stages=bad))
+    on = SimpleNamespace(practice_tasks=2, practice_stages="0")
+    assert driver._practice_enabled(on, 0) and not driver._practice_enabled(on, 1)
+    # no flag: every stage; practice off: no stage, whatever the flag says
+    assert all(driver._practice_enabled(SimpleNamespace(practice_tasks=2), s) for s in (0, 1))
+    assert not driver._practice_enabled(SimpleNamespace(practice_tasks=0, practice_stages="0"), 0)
+
+    driver, args, suite, backbone, result, out_path = _run_practice_driver(
+        tmp_path, monkeypatch,
+        practice_tasks=2, practice_temperature=0.6, practice_attempts_per_member=1,
+        practice_stages="0",
+    )
+    h0, h1 = result["stage_history"]
+    assert h0["practice"]["n_accepted"] == 2 and "practice" not in h1
+    assert result["practice_episodes_total"] == 2
+    # stage 1 sampled nothing and tuned on its stream episodes only
+    assert all(c["level"] == 0 for c in backbone.practice_calls)
+    assert h0["sleep_cycles"][0]["n_episodes"] == 6 and h1["sleep_cycles"][0]["n_episodes"] == 4
+    assert set(h1["sleep_cycles"][0]["episode_ids"]) == set(h1["stream_solve"]["verified_episode_ids"])
+
+
+def test_repo_api_driver_practice_flag_checks() -> None:
+    driver = _load_driver()
+    ok = SimpleNamespace(practice_tasks=6, practice_mode="variation", practice_stages="0")
+    driver._check_practice_flags(ok, [0, 1])
+    driver._check_practice_flags(ok, [0])
+    driver._check_practice_flags(SimpleNamespace(), [0, 1])  # practice off, no flags
+    driver._check_practice_flags(SimpleNamespace(practice_tasks=0, practice_mode="member"), [0, 1])
+    for bad, match in (
+        (SimpleNamespace(practice_tasks=0, practice_mode="variation"), "practice-mode variation"),
+        (SimpleNamespace(practice_tasks=0, practice_stages="0"), "practice-stages"),
+        (SimpleNamespace(practice_tasks=0, practice_no_train=True), "practice-no-train"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            driver._check_practice_flags(bad, [0, 1])
+    with pytest.raises(ValueError, match="names no stage"):
+        driver._check_practice_flags(SimpleNamespace(practice_tasks=6, practice_stages="1"), [0])
+    assert driver._practice_no_train(SimpleNamespace()) is False
+
+
+def test_repo_api_driver_practice_variation_mode_in_the_stage_loop(tmp_path, monkeypatch) -> None:
+    driver, args, suite, backbone, result, out_path = _run_practice_driver(
+        tmp_path, monkeypatch,
+        practice_tasks=2, practice_temperature=0.6, practice_attempts_per_member=1,
+        practice_mode="variation", practice_stages="0",
+    )
+    h0, h1 = result["stage_history"]
+    p0 = h0["practice"]
+    assert p0["config"]["mode"] == "variation" and p0["trained"] is True
+    assert p0["config"]["format_example_task_id"] is None
+    # every visible-verified stream task of stage 0 is offered as a solved example
+    verified = [r["task_id"] for r in h0["stream_solve"]["records"] if r["visible_passed"]]
+    assert p0["config"]["solved_example_task_ids"] == verified and verified
+    assert backbone.practice_prompts and all(
+        "VARIATION" in p and "Solved exercise" in p for p in backbone.practice_prompts
+    )
+    assert p0["n_accepted"] == 2 and "practice" not in h1
+    assert h0["sleep_cycles"][0]["n_episodes"] == 4 + 2
+
+
+def test_repo_api_driver_practice_no_train_generates_but_does_not_tune(tmp_path, monkeypatch) -> None:
+    driver, args, suite, backbone, result, out_path = _run_practice_driver(
+        tmp_path, monkeypatch,
+        practice_tasks=2, practice_temperature=0.6, practice_attempts_per_member=1,
+        practice_stages="0", practice_no_train=True,
+    )
+    h0, h1 = result["stage_history"]
+    p0 = h0["practice"]
+    assert p0["n_accepted"] == 2 and len(p0["accepted"]) == 2
+    assert p0["trained"] is False and p0["episode_ids"] == []
+    assert result["practice_episodes_total"] == 0
+    cycle = h0["sleep_cycles"][0]
+    assert cycle["n_episodes"] == 4
+    assert set(cycle["episode_ids"]) == set(h0["stream_solve"]["verified_episode_ids"])
+
+
+def test_repo_api_driver_variation_mode_skips_a_stage_without_solved_examples(tmp_path, monkeypatch) -> None:
+    driver = _load_driver()
+    real_solve = driver.solve_repo_api_tasks
+
+    def solve_failing_stage0(backbone, tasks, *a, **kw):
+        records, gen_s, peak = real_solve(backbone, tasks, *a, **kw)
+        if tasks and int(tasks[0].stage) == 0:
+            for rec in records:
+                rec["visible_passed"] = False
+        return records, gen_s, peak
+
+    monkeypatch.setattr(driver, "solve_repo_api_tasks", solve_failing_stage0)
+    monkeypatch.setattr(driver, "evaluate_retention", _fake_retention)
+    suite = make_repo_api_suite()
+    all_tasks = [t for tasks in suite.values() for t in tasks]
+    args = SimpleNamespace(
+        model_id="fake", local_files_only=True, target_modules=("q_proj",),
+        adapter_rank=4, max_rank=4, min_rank=1, adapter_alpha=8.0,
+        max_seq_len=3072, max_new_tokens=64, batch_size=2, tune_steps=16, tune_attempts=1,
+        lr=1e-3, weight_decay=0.0, replay_weight=0.2, anchor_weight=0.01,
+        retention_tolerance=0.0625, retention_nll_tolerance=0.15, edit_margin=0.05,
+        old_stage_margin=0.15, promotion_margin=0.05, bootstrap_samples=200,
+        retry_attempts=1, max_code_replay_episodes=32, verifier_timeout=20.0, seed=3,
+        out=tmp_path / "summary.json", practice_tasks=2, practice_mode="variation",
+        practice_stages="0", stop_after_stage=0,
+    )
+    backbone = PracticeFakeBackbone(all_tasks, {t.task_id for t in suite["train"]}, rank=4)
+    v0 = backbone.adapter_bank["v0"]
+    backbone.load_adapter_state(v0, activate_name="v0")
+    result = driver.run_nme(
+        backbone, suite, RealPytestVerifier(timeout=20.0), args, [0, 1],
+        driver._build_retention_ctx(backbone), v0, tmp_path, {}, tmp_path / "summary.json",
+    )
+    (h0,) = result["stage_history"]
+    assert "practice" not in h0 and backbone.practice_prompts == []
+    assert h0["practice_skipped"].startswith("variation mode")
+
+
+def test_repo_api_driver_practice_variation_mode_passes_solved_stream_examples(tmp_path, monkeypatch) -> None:
+    driver = _load_driver()
+    suite = make_repo_api_suite()
+    assert driver._practice_mode(SimpleNamespace()) == "member"
+    assert driver._practice_mode(SimpleNamespace(practice_mode="variation")) == "variation"
+    with pytest.raises(ValueError, match="practice-mode"):
+        driver._practice_mode(SimpleNamespace(practice_mode="nope"))
+
+    calls: list[dict] = []
+
+    def fake_generate(backbone, stage, verifier, **kw):
+        calls.append(kw)
+        return [], {"n_accepted": 0}
+
+    monkeypatch.setattr(driver, "generate_practice_tasks", fake_generate)
+    train0 = [t for t in suite["train"] if t.stage == 0]
+    solved = [(train0[0], "code_a"), (train0[2], "code_b")]
+    for mode, expected in (("member", []), ("variation", solved)):
+        args = SimpleNamespace(practice_tasks=2, seed=0, batch_size=2, practice_mode=mode)
+        report = driver._generate_practice_episodes(
+            None, suite, None, args, 0, tmp_path / f"{mode}.jsonl", ["code_a", "code_b"],
+            solved_examples=solved,
+        )
+        assert report["episode_ids"] == [] and calls[-1]["solved_examples"] == expected
+        assert calls[-1]["seen_solutions"] == ["code_a", "code_b"]
