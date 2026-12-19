@@ -335,14 +335,28 @@ def test_repo_api_driver_isolation_and_distill_flags_reach_runner_config(tmp_pat
     assert driver._old_stage_pairs(seen["args"]) == "keep"
     assert driver._old_stage_pairs(SimpleNamespace(stage_isolation="grow_mask")) == "drop"
     assert driver._old_stage_pairs(SimpleNamespace(stage_isolation="grow_freeze")) == "keep"
-    # grow_mask cannot keep old-stage pairs.
+    assert driver._old_stage_pairs(SimpleNamespace(stage_isolation="route")) == "drop"
+    # grow_mask and route cannot keep old-stage pairs; route cannot start
+    # from an --init-adapter (its blocks would have no stage).
+    init_file = tmp_path / "init.pt"
+    init_file.write_bytes(b"")
+    for bad in (
+        ["--stage-isolation", "grow_mask", "--old-stage-pairs", "keep"],
+        ["--stage-isolation", "route", "--old-stage-pairs", "keep"],
+        ["--stage-isolation", "route", "--init-adapter", str(init_file)],
+    ):
+        monkeypatch.setattr(
+            "sys.argv", ["repo_api_experiment.py", "--out", str(tmp_path / "cli4" / "s.json"), *bad],
+        )
+        with pytest.raises(SystemExit):
+            driver.main()
     monkeypatch.setattr(
         "sys.argv",
-        ["repo_api_experiment.py", "--out", str(tmp_path / "cli4" / "s.json"),
-         "--stage-isolation", "grow_mask", "--old-stage-pairs", "keep"],
+        ["repo_api_experiment.py", "--out", str(tmp_path / "cli5" / "s.json"), "--stage-isolation", "route"],
     )
-    with pytest.raises(SystemExit):
+    with pytest.raises(_Stop):
         driver.main()
+    assert driver._old_stage_pairs(seen["args"]) == "drop"
     # Inconsistent / missing init files are rejected before anything loads.
     pairs_file = tmp_path / "pairs.jsonl"
     pairs_file.write_text("")
@@ -1260,3 +1274,52 @@ def test_repo_api_driver_save_candidate_adapters_needs_log_candidate_locked(tmp_
     with pytest.raises(SystemExit):
         driver.main()
     assert "--save-candidate-adapters needs --log-candidate-locked" in capsys.readouterr().err
+
+
+def test_routing_report_counts_routes_by_split_and_true_stage() -> None:
+    from nme.adapter_routing import GENERAL, LexicalStageRouter
+    from nme.hybrid_repo_api import build_repo_api_sleep_prompt
+
+    driver = _load_driver()
+    suite = make_repo_api_suite()
+    all_tasks = [t for tasks in suite.values() for t in tasks]
+    backbone = FakeBackbone(all_tasks, {t.task_id for t in suite["train"]}, rank=4)
+    ctx = driver._build_retention_ctx(backbone)
+    args = SimpleNamespace(extended_dev=True, coding_probe=0)
+    assert driver._routing_report(backbone, SimpleNamespace(router=None), suite, args, ctx) is None
+    # Keys as the runner builds them: the stream tasks' sleep prompts per
+    # stage plus the QA replay prompts as the general class.
+    keys = {
+        str(s): [build_repo_api_sleep_prompt(backbone, t) for t in suite["train"] if t.stage == s]
+        for s in (0, 1)
+    }
+    keys[GENERAL] = [p for p, _c in ctx["replay_pairs"]]
+    router = LexicalStageRouter(keys)
+    report = driver._routing_report(backbone, SimpleNamespace(router=router), suite, args, ctx)
+    assert report["router"]["classes"] == {"0": 4, "1": 4, GENERAL: 12}
+    for split in ("dev", "probation", "locked"):
+        tasks = suite[split]
+        counts = report["splits"][split]
+        assert sum(sum(c.values()) for c in counts.values()) == len(tasks)
+        assert report["own_stage"][split][1] == len(tasks)
+        assert report["own_stage"][split][0] == sum(
+            counts.get(str(s), {}).get(str(s), 0) for s in (0, 1)
+        )
+    extra = driver.make_repo_api_extra_dev()
+    assert report["own_stage"]["extra_dev"][1] == sum(len(v) for v in extra.values())
+    assert sum(report["probes"]["capability_mc"].values()) == len(ctx["capability_items"])
+    assert "humaneval_gate" not in report["probes"]
+    line = driver._fmt_routing(report)
+    assert line.startswith("  routing (own stage): dev ") and "capability_mc" in line
+
+
+def test_mechanism_report_counts_route_first_blocks_as_routed() -> None:
+    driver = _load_driver()
+    first_block = {"isolation": {"applied": False, "reason": "no_promoted_weights",
+                                 "block": {"stage": 1, "start": 0, "end": 4}}}
+    flags, warnings = driver._mechanism_report(SimpleNamespace(stage_isolation="route"), [first_block])
+    assert flags["route_blocks_trained"] == 1 and flags["isolation_applied_any"] is False
+    assert warnings == []
+    bare = {"isolation": {"applied": False, "reason": "no_promoted_weights"}}
+    _flags, warnings = driver._mechanism_report(SimpleNamespace(stage_isolation="grow_mask"), [bare])
+    assert len(warnings) == 1 and "shared-subspace baseline" in warnings[0]

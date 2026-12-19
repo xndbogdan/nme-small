@@ -70,6 +70,7 @@ from hybrid_realworld_experiment import (  # noqa: E402
 )
 from nme.coding_probe import (  # noqa: E402
     DEFAULT_HUMANEVAL_PATH,
+    build_probe_prompt,
     evaluate_coding_probe,
     load_humaneval,
     canonical_pair,
@@ -92,7 +93,11 @@ from nme.hybrid_repo_api import (  # noqa: E402
     suite_fingerprint,
     tasks_for_stages,
 )
-from nme.hybrid_retention import evaluate_retention, retention_fingerprint  # noqa: E402
+from nme.hybrid_retention import (  # noqa: E402
+    evaluate_retention,
+    format_mc_prompt,
+    retention_fingerprint,
+)
 from nme.practice_tasks import (  # noqa: E402
     PRACTICE_SOURCE,
     api_surface,
@@ -245,6 +250,63 @@ def _fmt_coding_probe(label: str, probe: dict) -> str:
         if name in probe
     ]
     return f"  coding probe {label}: " + " | ".join(parts)
+
+
+def _routing_report(backbone, runner, suite: dict, args, retention_ctx: dict) -> dict | None:
+    """Where the runner's current router sends each held-out prompt, by split
+    and by the task's true stage, and the general-ability probe prompts.
+
+    ``own_stage`` is ``[routed to their own stage, total]`` per split.  None
+    unless the runner routes (``--stage-isolation route``).
+    """
+    router = getattr(runner, "router", None)
+    if router is None:
+        return None
+    extra = _extra_dev_tasks(args)
+    splits = {
+        "dev": list(suite["dev"]),
+        "extra_dev": [t for s in sorted(extra) for t in extra[s]],
+        "probation": list(suite["probation"]),
+        "locked": list(suite["locked"]),
+    }
+    report: dict = {"router": router.describe(), "splits": {}, "own_stage": {}, "probes": {}}
+    for split, tasks in splits.items():
+        if not tasks:
+            continue
+        by_stage: dict[str, dict[str, int]] = {}
+        own = [0, 0]
+        for task in tasks:
+            label = router.route(build_repo_api_prompt(backbone, task))
+            cell = by_stage.setdefault(str(int(task.stage)), {})
+            cell[label] = cell.get(label, 0) + 1
+            own[0] += int(label == str(int(task.stage)))
+            own[1] += 1
+        report["splits"][split] = by_stage
+        report["own_stage"][split] = own
+
+    def _counts(prompts) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for prompt in prompts:
+            label = router.route(prompt)
+            out[label] = out.get(label, 0) + 1
+        return dict(sorted(out.items()))
+
+    report["probes"]["capability_mc"] = _counts(
+        format_mc_prompt(backbone, item) for item in retention_ctx["capability_items"]
+    )
+    coding_ctx = _coding_probe_ctx(args)
+    if coding_ctx is not None:
+        for key in ("gate", "audit"):
+            report["probes"][f"humaneval_{key}"] = _counts(
+                build_probe_prompt(backbone, p) for p in coding_ctx[key]
+            )
+    return report
+
+
+def _fmt_routing(report: dict) -> str:
+    own = " ".join(f"{k} {v[0]}/{v[1]}" for k, v in report["own_stage"].items())
+    probes = " ".join(f"{k} {v}" for k, v in report["probes"].items())
+    return f"  routing (own stage): {own} | probes: {probes}"
 
 
 def _general_distill_pairs(backbone, args) -> list[tuple[str, str]]:
@@ -536,13 +598,22 @@ def _mechanism_report(args, tune_attempts: list[dict]) -> tuple[dict, list[str]]
     def _any(key: str, field: str) -> bool:
         return any(bool((a.get(key) or {}).get(field)) for a in tune_attempts)
 
-    if str(getattr(args, "stage_isolation", "none")) != "none":
+    mode = str(getattr(args, "stage_isolation", "none"))
+    if mode != "none":
         flags["isolation_requested"] = True
         flags["isolation_applied_any"] = _any("isolation", "applied")
         flags["isolation_attempts_applied"] = int(
             sum(1 for a in tune_attempts if (a.get("isolation") or {}).get("applied"))
         )
-        if not flags["isolation_applied_any"]:
+        if mode == "route":
+            # A first block (nothing promoted before it) is trained unmasked
+            # but still routed at inference, so "applied" (a grow + training
+            # mask) understates what route did.
+            flags["route_blocks_trained"] = int(
+                sum(1 for a in tune_attempts if (a.get("isolation") or {}).get("block"))
+            )
+        routed = mode == "route" and flags.get("route_blocks_trained", 0) > 0
+        if not flags["isolation_applied_any"] and not routed:
             reasons = sorted(
                 {str((a.get("isolation") or {}).get("reason")) for a in tune_attempts}
             )
@@ -627,10 +698,11 @@ def _practice_stages(args) -> list[int] | None:
 
 def _old_stage_pairs(args) -> str:
     """--old-stage-pairs, defaulting to drop under --stage-isolation grow_mask
-    (which needs it) and keep otherwise."""
+    or route (which need it) and keep otherwise."""
     value = getattr(args, "old_stage_pairs", None)
     if value is None:
-        return "drop" if str(getattr(args, "stage_isolation", "none")) == "grow_mask" else "keep"
+        masked = str(getattr(args, "stage_isolation", "none")) in ("grow_mask", "route")
+        return "drop" if masked else "keep"
     return str(value)
 
 
@@ -887,6 +959,10 @@ def run_nme(
                 )
             gen_s, peak = 0.0, 0.0
         else:
+            if getattr(runner, "router", None) is not None:
+                # Which installed route (the previous stages' router) served
+                # the stream solve and its retries.
+                runner._route_counts = {}
             records, gen_s, peak = solve_repo_api_tasks(
                 backbone,
                 stream_tasks,
@@ -964,6 +1040,8 @@ def run_nme(
                 "pinned_from": str(stream_from) if pinned else None,
             }
         )
+        if not pinned and getattr(runner, "router", None) is not None:
+            solve_summary["route_counts"] = dict(sorted(runner._route_counts.items()))
         print(
             f"\n=== repo-API stage {stage} ({REPO_API_FAMILIES[stage]}) === stream visible "
             f"verified {len(logged_ids)}/{len(stream_tasks)} "
@@ -992,11 +1070,15 @@ def run_nme(
             # Practice episodes carry this stage's id and are still pending,
             # so the runner tunes on them together with the stream episodes
             # (unless --practice-no-train drops them after generation).
+            if getattr(runner, "router", None) is not None:
+                runner._route_counts = {}
             practice_report = _generate_practice_episodes(
                 backbone, suite, verifier, args, int(stage), episodes_path,
                 [rec["code"] for rec in records if rec["visible_passed"]],
                 solved_examples=solved_examples,
             )
+            if getattr(runner, "router", None) is not None:
+                practice_report["route_counts"] = dict(sorted(runner._route_counts.items()))
             print(
                 f"  practice stage {stage} ({practice_report['config']['mode']}"
                 f"{', not trained on' if not practice_report['trained'] else ''}): "
@@ -1058,6 +1140,10 @@ def run_nme(
             stage_history[-1]["practice_skipped"] = practice_skipped
         if stage_steps is not None:
             stage_history[-1]["tune_steps"] = int(stage_steps)
+        routing = _routing_report(backbone, runner, suite, args, retention_ctx)
+        if routing is not None:
+            stage_history[-1]["routing"] = routing
+            print(_fmt_routing(routing), flush=True)
         payload["nme"] = {
             "stage_history": stage_history,
             "stage_rows": {str(k): v for k, v in stage_rows.items()},
@@ -1110,6 +1196,9 @@ def run_nme(
     }
     if init_info is not None:
         result["init"] = init_info
+    routing = _routing_report(backbone, runner, suite, args, retention_ctx)
+    if routing is not None:
+        result["routing"] = routing
     mechanisms, warnings = _mechanism_report(args, tune_attempts)
     if mechanisms:
         result["mechanisms"] = mechanisms
@@ -1188,13 +1277,18 @@ def main() -> None:
     parser.add_argument("--max-code-replay-episodes", type=int, default=32)
     parser.add_argument("--verifier-timeout", type=float, default=15.0)
     parser.add_argument(
-        "--stage-isolation", choices=("none", "grow_freeze", "grow_mask"), default="none",
+        "--stage-isolation", choices=("none", "grow_freeze", "grow_mask", "route"), default="none",
         help="grow_freeze: once an adapter has been promoted, each later tune "
         "grows the rank by --isolation-rank and trains only the new components; "
         "grow_mask: the same, but the older components are also masked out of "
         "the forward pass while the new ones train (the new stage is learned on "
         "the frozen base, KL teacher included); all components are summed at "
-        "inference.  grow_mask implies --old-stage-pairs drop",
+        "inference.  route: trained like grow_mask, but at inference a lexical "
+        "router (trained on the stages' sleep-episode prompts and the general "
+        "distillation/QA prompts, never on a held-out prompt) switches on only "
+        "the blocks of the stage it assigns a prompt to, or none (frozen base) "
+        "for general prompts; every gate scores the routed model.  grow_mask and "
+        "route imply --old-stage-pairs drop",
     )
     parser.add_argument("--isolation-rank", type=int, default=4)
     parser.add_argument(
@@ -1204,7 +1298,7 @@ def main() -> None:
         "--init-promoted-pairs).  This driver runs one sleep cycle per stage, "
         "so with drop a stage tune replays and distills no promoted code pairs "
         "at all (QA replay and --general-distill pairs remain); default keep "
-        "(drop under --stage-isolation grow_mask)",
+        "(drop under --stage-isolation grow_mask or route)",
     )
     parser.add_argument("--isolation-max-rank", type=int, default=16)
     parser.add_argument(
@@ -1376,8 +1470,11 @@ def main() -> None:
         parser.error("--init-promoted-pairs needs --init-adapter")
     if args.save_candidate_adapters and not args.log_candidate_locked:
         parser.error("--save-candidate-adapters needs --log-candidate-locked")
-    if args.stage_isolation == "grow_mask" and _old_stage_pairs(args) != "drop":
-        parser.error("--stage-isolation grow_mask needs --old-stage-pairs drop")
+    if args.stage_isolation in ("grow_mask", "route") and _old_stage_pairs(args) != "drop":
+        parser.error(f"--stage-isolation {args.stage_isolation} needs --old-stage-pairs drop")
+    if args.stage_isolation == "route" and args.init_adapter:
+        # The runner would not know which rank components belong to which stage.
+        parser.error("--stage-isolation route does not support --init-adapter")
     for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary, args.stream_from):
         if path is not None and not Path(path).is_file():
             parser.error(f"file not found: {path}")
