@@ -713,6 +713,44 @@ def coding_probe_gate(
     return GateDecision(True, "coding_probe_ok", stats)
 
 
+def doc_following_gate(
+    reference_pass_rate: float | None,
+    candidate_pass_rate: float | None,
+    *,
+    tolerance: float = 0.05,
+) -> GateDecision:
+    """In-context doc-following guard: with the API source in the prompt, the
+    candidate's hidden-check pass rate may not fall more than ``tolerance``
+    below the reference (the frozen model's).
+
+    Same rule as :func:`coding_probe_gate`: fails closed when either rate is
+    missing or non-finite, and a drop of exactly ``tolerance`` is allowed
+    (2 of 40 checks at the default 0.05).  A non-finite or negative tolerance
+    also fails closed rather than letting every candidate through.
+    """
+    try:
+        ref = float(reference_pass_rate)  # type: ignore[arg-type]
+        cand = float(candidate_pass_rate)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        ref, cand = float("nan"), float("nan")
+    try:
+        tol = float(tolerance)
+    except (TypeError, ValueError):
+        tol = float("nan")
+    drop = ref - cand
+    stats = {
+        "reference_pass_rate": ref,
+        "candidate_pass_rate": cand,
+        "drop": drop,
+        "tolerance": tol,
+    }
+    if not (np.isfinite(drop) and np.isfinite(tol) and tol >= 0.0):
+        return GateDecision(False, "doc_guard_unavailable", stats)
+    if drop > float(tolerance) + 1e-9:
+        return GateDecision(False, f"doc_guard_drop>{float(tolerance):.3f}", stats)
+    return GateDecision(True, "doc_guard_ok", stats)
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -804,6 +842,13 @@ class IdleSleepConfig:
     # Max allowed drop in coding-probe pass rate vs the active adapter; only
     # used when the runner is given a ``coding_probe_eval``.
     coding_probe_tolerance: float = 0.05
+    # Max allowed drop in the doc guard's in-context pass rate below the
+    # fixed reference (the frozen model); only used when the runner is given
+    # a ``doc_guard_eval``.
+    doc_guard_tolerance: float = 0.05
+    # Diagnostic: score every tuned candidate on the doc guard, not only those
+    # both gates accept.  Only accepted candidates are gated by it.
+    doc_guard_log_all: bool = False
     # Diagnostic: record what the active and candidate adapters generated on
     # the dev tasks of each tune attempt (code + per-check outcomes).
     log_gate_rows: bool = False
@@ -848,6 +893,15 @@ class IdleSleepRunner:
     probed after both the edit gate and the promotion gate have accepted it;
     a pass-rate drop beyond ``config.coding_probe_tolerance`` versus the active
     adapter blocks the promotion and rolls the candidate back.
+
+    ``doc_guard_eval`` (optional, ``backbone -> {"pass_rate": ...}``) adds the
+    in-context doc-following guard: held-out gate tasks scored with the API
+    source in the prompt.  Its reference is fixed (``doc_guard_reference``,
+    the frozen model's result, measured by the caller); a candidate both gates
+    accept is blocked when its pass rate falls more than
+    ``config.doc_guard_tolerance`` below it.  It runs before the coding probe,
+    so a blocked candidate is never probed.  Without a reference it fails
+    closed.
     """
 
     def __init__(
@@ -866,6 +920,8 @@ class IdleSleepRunner:
         coding_probe_eval: Callable[[Any], dict[str, Any]] | None = None,
         general_distill_pairs: Sequence[tuple[str, str]] | None = None,
         candidate_locked_eval: Callable[[Any, int, int], dict[str, Any]] | None = None,
+        doc_guard_eval: Callable[[Any], dict[str, Any]] | None = None,
+        doc_guard_reference: Mapping[str, Any] | None = None,
     ):
         self.backbone = backbone
         self.config = config
@@ -932,6 +988,12 @@ class IdleSleepRunner:
         # tuned candidate on held-out tasks before any gate decision.  Its
         # result is only recorded (``candidate_locked``); no gate reads it.
         self.candidate_locked_eval = candidate_locked_eval
+        self.doc_guard_eval = doc_guard_eval
+        # Fixed reference of the doc guard (not per adapter, so a router
+        # change does not invalidate it).
+        self.doc_guard_reference: dict[str, Any] | None = (
+            dict(doc_guard_reference) if doc_guard_reference is not None else None
+        )
         # stage_isolation="route": the installed router, the committed
         # per-stage rank blocks, the block the current tune attempt is
         # training (switched on for its stage while the candidate is scored),
@@ -1209,6 +1271,43 @@ class IdleSleepRunner:
                 if key in res:
                     out[f"{side}_{key}"] = _jsonable(res[key])
         return out, candidate
+
+    def _doc_guard_measure(self) -> dict[str, Any] | None:
+        """Doc-guard result of the loaded candidate (None without a guard)."""
+        if self.doc_guard_eval is None:
+            return None
+        return dict(self.doc_guard_eval(self.backbone))
+
+    def _doc_guard_decision(
+        self, candidate: Mapping[str, Any] | None, *, gated: bool
+    ) -> dict[str, Any] | None:
+        """Decision record for a measured candidate against the fixed reference.
+
+        ``gated`` says whether the decision can block this candidate (both
+        gates accepted it); a diagnostic-only record keeps the verdict but
+        never blocks.  A missing reference fails closed.
+        """
+        if candidate is None:
+            return None
+        reference = self.doc_guard_reference or {}
+        decision = doc_following_gate(
+            reference.get("pass_rate"),
+            candidate.get("pass_rate"),
+            tolerance=float(self.config.doc_guard_tolerance),
+        )
+        out = _decision_dict(decision)
+        out["gated"] = bool(gated)
+        out["reference_pass_rate"] = decision.stats["reference_pass_rate"]
+        out["candidate_pass_rate"] = decision.stats["candidate_pass_rate"]
+        for side, res in (("reference", reference), ("candidate", candidate)):
+            for key in ("passed", "total", "by_stage"):
+                if key in res:
+                    out[f"{side}_{key}"] = _jsonable(res[key])
+        if "task_checks" in candidate:
+            out["candidate_task_checks"] = _jsonable(candidate["task_checks"])
+        if self.config.log_gate_rows and "rows" in candidate:
+            out["candidate_rows"] = _jsonable(candidate["rows"])
+        return out
 
     def _ensure_active_loaded(self) -> str:
         info = self.store.active_info()
@@ -1557,6 +1656,9 @@ class IdleSleepRunner:
             entry["candidate_locked"] = _jsonable(
                 self.candidate_locked_eval(bb, int(stage), int(attempt))
             )
+        # --doc-guard-log-all: every candidate is measured now; the decision is
+        # recorded below either way and only gates a candidate both gates accept.
+        cand_doc = self._doc_guard_measure() if cfg.doc_guard_log_all else None
         cur_new = self._check_vector(active_dev_rows, new_dev)
         cand_new = self._check_vector(cand_dev_rows, new_dev)
         cur_old = self._check_vector(active_dev_rows, old_dev)
@@ -1619,20 +1721,29 @@ class IdleSleepRunner:
                 **guards,
             )
             entry["promotion"] = _decision_dict(promo_dec)
+            if promo_dec.accepted and cand_doc is None:
+                cand_doc = self._doc_guard_measure()
+            doc = self._doc_guard_decision(cand_doc, gated=bool(promo_dec.accepted))
+            if doc is not None:
+                entry["doc_guard"] = doc
+            doc_ok = doc is None or not doc["gated"] or doc["accepted"]
+            if promo_dec.accepted and not doc_ok:
+                entry["reason"] = doc["reason"]
             coding, cand_coding = (
-                self._coding_probe_guard(active_name) if promo_dec.accepted else (None, None)
+                self._coding_probe_guard(active_name)
+                if promo_dec.accepted and doc_ok else (None, None)
             )
             if coding is not None:
                 entry["coding_probe"] = coding
                 if not coding["accepted"]:
                     entry["reason"] = coding["reason"]
-            if cfg.evaluate_only and promo_dec.accepted and (coding is None or coding["accepted"]):
+            if cfg.evaluate_only and promo_dec.accepted and doc_ok and (coding is None or coding["accepted"]):
                 self._rollback(before, active_name)
                 entry["status"] = "would_promote"
                 entry["rank_after"] = int(bb.rank)
                 entry["wall_seconds"] = float(time.perf_counter() - t_edit)
                 return entry, active_name, dict(active_ret), False
-            if promo_dec.accepted and (coding is None or coding["accepted"]):
+            if promo_dec.accepted and doc_ok and (coding is None or coding["accepted"]):
                 if str(cfg.stage_isolation) == "route":
                     # Fail before the active pointer moves, not after.
                     self._check_pending_block()
@@ -1664,6 +1775,9 @@ class IdleSleepRunner:
             self._rollback(before, active_name)
             entry["status"] = "promotion_rollback"
         else:
+            doc = self._doc_guard_decision(cand_doc, gated=False)
+            if doc is not None:
+                entry["doc_guard"] = doc
             self._rollback(before, active_name)
             entry["status"] = "edit_rejected"
         entry["rank_after"] = int(bb.rank)
@@ -1798,14 +1912,23 @@ class IdleSleepRunner:
                 **guards,
             )
             entry["promotion"] = _decision_dict(promo_dec)
+            doc = self._doc_guard_decision(
+                self._doc_guard_measure() if promo_dec.accepted else None, gated=True
+            )
+            if doc is not None:
+                entry["doc_guard"] = doc
+                if not doc["accepted"]:
+                    entry["reason"] = doc["reason"]
+            doc_ok = doc is None or doc["accepted"]
             coding, cand_coding = (
-                self._coding_probe_guard(active_name) if promo_dec.accepted else (None, None)
+                self._coding_probe_guard(active_name)
+                if promo_dec.accepted and doc_ok else (None, None)
             )
             if coding is not None:
                 entry["coding_probe"] = coding
                 if not coding["accepted"]:
                     entry["reason"] = coding["reason"]
-            if promo_dec.accepted and (coding is None or coding["accepted"]):
+            if promo_dec.accepted and doc_ok and (coding is None or coding["accepted"]):
                 new_name = self._promote({"action": action, "stage": int(stage)})
                 self._store_rows(new_name, cand_rows)
                 self._store_retention(new_name, cand_ret)
@@ -1951,6 +2074,13 @@ class IdleSleepRunner:
         }
         if router_info is not None:
             cycle["router"] = router_info
+        if self.doc_guard_eval is not None:
+            reference = self.doc_guard_reference or {}
+            cycle["doc_guard_reference"] = {
+                k: _jsonable(reference[k])
+                for k in ("passed", "total", "pass_rate", "by_stage")
+                if k in reference
+            }
         if active_coding is not None:
             cycle["active_coding_probe_before"] = {
                 k: active_coding[k]
@@ -1989,6 +2119,12 @@ class IdleSleepRunner:
                 f"stage {stage} tune[{attempt}] status={entry['status']} "
                 f"edit={(entry.get('edit_gate') or {}).get('reason')} "
                 f"promo={(entry.get('promotion') or {}).get('reason')}"
+                + (
+                    f" doc_guard={entry['doc_guard']['reason']}"
+                    + ("" if entry["doc_guard"]["gated"] else "(logged)")
+                    if "doc_guard" in entry
+                    else ""
+                )
                 + (
                     f" coding_probe={entry['coding_probe']['reason']}"
                     if "coding_probe" in entry

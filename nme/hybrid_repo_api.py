@@ -2083,6 +2083,18 @@ def make_repo_api_extra_dev() -> dict[int, list[RepoApiTask]]:
     return extra
 
 
+def with_api_context(task: RepoApiTask) -> RepoApiTask:
+    """The task with its stage's full API source in the prompt (100% context).
+
+    Held-out tasks carry no API source; this puts back exactly what
+    ``scripts/repo_api_context_budget.py`` shows at fraction 1.0 (visible
+    tests stay empty), so the frozen model reads the API instead of recalling it.
+    """
+    from dataclasses import replace
+
+    return replace(task, api_excerpt=api_excerpt(int(task.stage)))
+
+
 def tasks_for_stages(tasks: list[RepoApiTask], stages: list[int]) -> list[RepoApiTask]:
     wanted = {int(s) for s in stages}
     return [t for t in tasks if int(t.stage) in wanted]

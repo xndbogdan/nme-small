@@ -47,6 +47,7 @@ import os
 import shutil
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True")
@@ -92,7 +93,9 @@ from nme.hybrid_repo_api import (  # noqa: E402
     repo_api_check_vector,
     solve_repo_api_tasks,
     suite_fingerprint,
+    summarize_repo_api_rows,
     tasks_for_stages,
+    with_api_context,
 )
 from nme.hybrid_retention import (  # noqa: E402
     evaluate_retention,
@@ -116,6 +119,31 @@ from nme.idle_sleep import (  # noqa: E402
 )
 
 MODEL_ID = "Qwen/Qwen2.5-Coder-14B-Instruct"
+
+
+def _model_slug(model_id: str) -> str:
+    """``Qwen/Qwen2.5-Coder-7B-Instruct`` -> ``qwen25_coder_7b``."""
+    name = str(model_id).rstrip("/").split("/")[-1].lower()
+    if name.endswith("-instruct"):
+        name = name[: -len("-instruct")]
+    return name.replace(".", "").replace("-", "_")
+
+
+def _architecture_label(model_id: str) -> str:
+    return f"dense_{_model_slug(model_id)}_locked"
+
+
+def _generation_config_value(backbone, key: str):
+    """``backbone.model.generation_config.<key>`` (None when absent, e.g. fakes)."""
+    gen_cfg = getattr(getattr(backbone, "model", None), "generation_config", None)
+    value = getattr(gen_cfg, key, None)
+    return None if value is None else float(value)
+
+
+def _default_out(model_id: str, *, frozen_only: bool = False) -> Path:
+    # A frozen-only summary never lands on (and replaces) a full run's.
+    sub = ("frozen_only",) if frozen_only else ()
+    return ROOT.joinpath("results", "repo_api", _model_slug(model_id), *sub, "summary.json")
 TARGET_MODULES = (
     "q_proj", "k_proj", "v_proj", "o_proj",
     "gate_proj", "up_proj", "down_proj",
@@ -253,6 +281,144 @@ def _fmt_coding_probe(label: str, probe: dict) -> str:
     return f"  coding probe {label}: " + " | ".join(parts)
 
 
+# ---------------------------------------------------------------------------
+# 100%-context doc-following guard (--doc-guard)
+# ---------------------------------------------------------------------------
+def _doc_guard_on(args) -> bool:
+    return bool(getattr(args, "doc_guard", False))
+
+
+def _doc_guard_tasks(suite: dict) -> list:
+    """Every non-locked held-out task, with its stage's full API source.
+
+    Per stage: the suite dev tasks, the extra dev tasks (always, whether or
+    not --extended-dev gates on them) and the probation tasks.  Fixed across
+    runs and mechanisms; locked tasks never enter it.
+    """
+    extra = make_repo_api_extra_dev()
+    tasks = []
+    for stage in range(len(REPO_API_FAMILIES)):
+        tasks += tasks_for_stages(suite["dev"], [stage])
+        tasks += list(extra.get(stage, []))
+        tasks += tasks_for_stages(suite["probation"], [stage])
+    return [with_api_context(t) for t in tasks]
+
+
+def _doc_guard_ctx(args, suite: dict) -> dict | None:
+    """The doc guard's task set and config when ``--doc-guard`` is on, else None."""
+    if not _doc_guard_on(args):
+        return None
+    tasks = _doc_guard_tasks(suite)
+    return {
+        "tasks": tasks,
+        "config": {
+            "task_ids": [t.task_id for t in tasks],
+            "n_checks": int(sum(len(repo_api_check_vector([], [t])) for t in tasks)),
+            "reference": "frozen",
+            "tolerance": float(getattr(args, "doc_guard_tolerance", 0.05)),
+            "log_all": bool(getattr(args, "doc_guard_log_all", False)),
+            "context": "full API source of the task's stage in the prompt, no visible tests",
+        },
+    }
+
+
+def _measure_task_checks(backbone, tasks, verifier, args) -> dict:
+    """Hidden-check pass rate of ``tasks`` (the gates' check vector), by stage and task."""
+    rows, gen_s, _peak = evaluate_repo_api_tasks(
+        backbone,
+        list(tasks),
+        verifier,
+        max_new_tokens=int(args.max_new_tokens),
+        batch_size=int(args.batch_size),
+    )
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    task_checks: dict[str, list[int]] = {}
+    by_stage: dict[str, list[int]] = {}
+    for task in tasks:
+        checks = repo_api_check_vector(rows, [task])
+        counts = [int(round(sum(checks))), int(len(checks))]
+        task_checks[str(task.task_id)] = counts
+        tally = by_stage.setdefault(str(int(task.stage)), [0, 0])
+        tally[0] += counts[0]
+        tally[1] += counts[1]
+    passed = int(sum(c[0] for c in task_checks.values()))
+    total = int(sum(c[1] for c in task_checks.values()))
+    keep = ("task_id", "stage", "tests_passed", "tests_total", "outcomes", "code")
+    return {
+        "passed": passed,
+        "total": total,
+        "pass_rate": float(passed / total) if total else float("nan"),
+        "by_stage": by_stage,
+        "task_checks": task_checks,
+        "generation_seconds": float(gen_s),
+        "rows": [{k: r.get(k) for k in keep} for r in rows],
+    }
+
+
+def _measure_doc_guard(backbone, doc_ctx: dict, verifier, args) -> dict:
+    return _measure_task_checks(backbone, doc_ctx["tasks"], verifier, args)
+
+
+def _frozen_doc_guard(backbone, doc_ctx: dict, verifier, args, payload: dict) -> dict:
+    """The frozen model's doc-guard results, measured once and kept in ``payload``.
+
+    ``api100`` (API source in the prompt) is the guard's fixed reference;
+    ``api0`` (the same tasks as the gates see them) is report-only.  Must be
+    called while the frozen v0 is loaded.
+    """
+    doc = payload.setdefault("doc_guard", {"config": doc_ctx["config"]})
+    frozen = doc.setdefault("frozen", {"adapter": "v0"})
+    if "api100" not in frozen:
+        frozen["api100"] = _measure_doc_guard(backbone, doc_ctx, verifier, args)
+        print(_fmt_doc_guard("frozen v0, API in prompt", frozen["api100"]), flush=True)
+    if "api0" not in frozen:
+        plain = [replace(t, api_excerpt="") for t in doc_ctx["tasks"]]
+        frozen["api0"] = _measure_task_checks(backbone, plain, verifier, args)
+        print(_fmt_doc_guard("frozen v0, no API (gate view)", frozen["api0"]), flush=True)
+    return frozen
+
+
+def _fmt_api100(label: str, summary: dict) -> str:
+    """Locked-with-API line (no retention numbers: that evaluation has none)."""
+    return (
+        f"{label:34s} pass {summary['task_pass_rate'] * 100:5.1f}% "
+        f"score {summary['mean_task_score']:.3f} checks {summary['test_check_pass_rate']:.3f} "
+        f"({summary['passed_checks']}/{summary['total_checks']})"
+    )
+
+
+def _fmt_doc_guard(label: str, res: dict) -> str:
+    stages = " ".join(
+        f"s{k} {v[0]}/{v[1]}" for k, v in sorted((res.get("by_stage") or {}).items())
+    )
+    return f"  doc guard {label}: {res['passed']}/{res['total']} checks ({stages})"
+
+
+def _evaluate_locked_api100(backbone, tasks, verifier, args) -> dict:
+    """Report-only: the locked tasks with the full API source in the prompt.
+
+    A separate generate call from the 0%-context locked evaluation, which
+    therefore stays exactly as before.  Never read by a gate.
+    """
+    rows, gen_s, _peak = evaluate_repo_api_tasks(
+        backbone,
+        [with_api_context(t) for t in tasks],
+        verifier,
+        max_new_tokens=int(args.max_new_tokens),
+        batch_size=int(args.batch_size),
+    )
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    keep = ("task_id", "family", "stage", "passed", "score", "tests_passed", "tests_total",
+            "outcomes", "code")
+    return {
+        "summary": summarize_repo_api_rows(rows),
+        "generation_seconds": float(gen_s),
+        "rows": [{k: r.get(k) for k in keep} for r in rows],
+    }
+
+
 def _routing_report(backbone, runner, suite: dict, args, retention_ctx: dict) -> dict | None:
     """Where the runner's current router sends each held-out prompt, by split
     and by the task's true stage, and the general-ability probe prompts.
@@ -378,6 +544,7 @@ def _build_runner(
     verifier: RealPytestVerifier,
     retention_ctx: dict,
     stage_ids: list[int],
+    doc_guard_reference: dict | None = None,
 ) -> IdleSleepRunner:
     # Opt-in --extended-dev: a stage's extra dev tasks follow its suite dev
     # tasks in the edit/promotion gate.  Probation and locked are untouched.
@@ -414,6 +581,13 @@ def _build_runner(
 
         def coding_probe_eval(bb):
             return _measure_coding_probe(bb, coding_ctx["gate"], args)
+
+    doc_ctx = _doc_guard_ctx(args, suite)
+    doc_guard_eval = None
+    if doc_ctx is not None:
+
+        def doc_guard_eval(bb):
+            return _measure_doc_guard(bb, doc_ctx, verifier, args)
 
     candidate_locked_eval = None
     if _log_candidate_locked(args):
@@ -501,6 +675,8 @@ def _build_runner(
         distill_measure=bool(getattr(args, "distill_measure", False)),
         distill_positions=str(getattr(args, "distill_positions", "completion")),
         coding_probe_tolerance=float(getattr(args, "coding_probe_tolerance", 0.05)),
+        doc_guard_tolerance=float(getattr(args, "doc_guard_tolerance", 0.05)),
+        doc_guard_log_all=bool(getattr(args, "doc_guard_log_all", False)),
         log_gate_rows=bool(getattr(args, "log_gate_rows", False)),
         # Per-task dev counts let a report recover the two-task dev rate of
         # runs gated without the extra tasks.
@@ -520,6 +696,8 @@ def _build_runner(
         coding_probe_eval=coding_probe_eval,
         general_distill_pairs=_general_distill_pairs(backbone, args),
         candidate_locked_eval=candidate_locked_eval,
+        doc_guard_eval=doc_guard_eval,
+        doc_guard_reference=doc_guard_reference,
     )
 
 
@@ -832,9 +1010,10 @@ def _generate_practice_episodes(
     pcfg = _practice_config(args)
     surface = api_surface(int(stage))
     members = [m for m in pcfg["practice_members"] if m in surface] or None
-    # With --extended-dev the extra dev tasks gate edits too, so the leak
+    # With --extended-dev the extra dev tasks gate edits too, and with
+    # --doc-guard they are part of the doc guard's task set, so the leak
     # guard must also keep practice exercises away from them.
-    extra_dev = _extra_dev_tasks(args)
+    extra_dev = make_repo_api_extra_dev() if _doc_guard_on(args) else _extra_dev_tasks(args)
     extra_heldout = [t for s in sorted(extra_dev) for t in extra_dev[s]]
     practice, report = generate_practice_tasks(
         backbone,
@@ -900,6 +1079,10 @@ def run_nme(
     candidates_dir = out_dir / "candidate_adapters"
     if candidates_dir.exists():
         shutil.rmtree(candidates_dir)
+    doc_ctx = _doc_guard_ctx(args, suite)
+    doc_reference = None
+    if doc_ctx is not None:
+        doc_reference = _frozen_doc_guard(backbone, doc_ctx, verifier, args, payload)["api100"]
     runner = _build_runner(
         backbone,
         args,
@@ -909,6 +1092,7 @@ def run_nme(
         verifier=verifier,
         retention_ctx=retention_ctx,
         stage_ids=stage_ids,
+        doc_guard_reference=doc_reference,
     )
     coding_ctx = _coding_probe_ctx(args)
     frozen_coding = (payload.get("coding_probe") or {}).get("frozen") or {}
@@ -921,6 +1105,7 @@ def run_nme(
     stage_rows: dict[int, list[dict]] = {}
     all_solve_records: list[dict] = []
     last_eval: dict = {"rows": [], "summary": {}, "retention": {}}
+    last_api100: dict | None = None
     active_name = "v0"
 
     # Opt-in: start from a saved promoted adapter and/or skip early stages.
@@ -1151,6 +1336,10 @@ def run_nme(
         ev = _evaluate_locked(backbone, seen_locked, verifier, args, retention_ctx)
         stage_rows[stage] = ev["rows"]
         last_eval = ev
+        ev_api100 = None
+        if doc_ctx is not None:
+            ev_api100 = _evaluate_locked_api100(backbone, seen_locked, verifier, args)
+            last_api100 = ev_api100
         stage_history.append(
             {
                 "stage": int(stage),
@@ -1164,6 +1353,8 @@ def run_nme(
                 "wall_seconds": float(time.perf_counter() - stage_t0),
             }
         )
+        if ev_api100 is not None:
+            stage_history[-1]["locked_api100"] = ev_api100
         if practice_report is not None:
             stage_history[-1]["practice"] = practice_report
         if practice_skipped is not None:
@@ -1186,6 +1377,11 @@ def run_nme(
             payload["nme"]["init"] = init_info
         _save_summary(out_path, payload)
         print(_fmt_eval(f"NME stage {stage} cumulative locked", ev["summary"]), flush=True)
+        if ev_api100 is not None:
+            print(
+                _fmt_api100(f"NME stage {stage} locked, API in prompt", ev_api100["summary"]),
+                flush=True,
+            )
 
     final_state = backbone.snapshot_adapter(name=f"nme_final_{active_name}")
     backbone.adapter_bank["nme_final"] = final_state
@@ -1226,6 +1422,13 @@ def run_nme(
     }
     if init_info is not None:
         result["init"] = init_info
+    if doc_ctx is not None:
+        if last_api100 is not None:
+            result["locked_api100"] = last_api100
+        # The final adapter as deployed (routed, if routing is on).
+        result["doc_guard_final"] = _measure_doc_guard(backbone, doc_ctx, verifier, args)
+        result["doc_guard_final"]["adapter"] = active
+        print(_fmt_doc_guard(f"final ({active}), API in prompt", result["doc_guard_final"]), flush=True)
     routing = _routing_report(backbone, runner, suite, args, retention_ctx)
     if routing is not None:
         result["routing"] = routing
@@ -1494,11 +1697,56 @@ def main() -> None:
     parser.add_argument("--coding-probe-batch-size", type=int, default=4)
     parser.add_argument("--coding-probe-timeout", type=float, default=10.0)
     parser.add_argument(
-        "--out",
-        type=Path,
-        default=ROOT / "results" / "repo_api" / "qwen25_coder_14b" / "summary.json",
+        "--doc-guard", action="store_true",
+        help="100%%-context doc-following guard: the dev, extra dev and probation "
+        "tasks of every stage (10 tasks, 40 hidden checks) are scored with their "
+        "stage's full API source in the prompt; a candidate both gates accept is "
+        "blocked when its pass rate falls more than --doc-guard-tolerance below "
+        "the frozen model's.  Also reports the locked tasks with the API source in "
+        "the prompt (frozen, after each stage, final; never gated)",
     )
+    parser.add_argument(
+        "--doc-guard-tolerance", type=float, default=0.05,
+        help="max allowed drop in the doc guard's pass rate below the frozen model's",
+    )
+    parser.add_argument(
+        "--doc-guard-log-all", action="store_true",
+        help="with --doc-guard: score every tuned candidate on the doc guard, not "
+        "only those both gates accept (recorded; only accepted candidates are gated)",
+    )
+    parser.add_argument(
+        "--repetition-penalty", type=float, default=None,
+        help="repetition penalty for every generate call (default: the model's "
+        "generation_config value, 1.05 for Qwen2.5-Coder-14B-Instruct and 1.1 for "
+        "7B; 1.0 turns it off so copying API names from the prompt is not penalised)",
+    )
+    parser.add_argument(
+        "--frozen-only", action="store_true",
+        help="measure the frozen model only, save the summary and stop (no stream "
+        "solve, no sleep): the locked tasks and retention; with --doc-guard also the "
+        "locked tasks with the API source and the doc-guard tasks with and without it; "
+        "with --coding-probe N also HumanEval gate/audit.  Default --out: "
+        "results/repo_api/<model>/frozen_only/summary.json",
+    )
+    parser.add_argument("--out", type=Path, default=None,
+                        help="summary path (default: results/repo_api/<model>/summary.json)")
     args = parser.parse_args()
+    if args.out is None:
+        args.out = _default_out(args.model_id, frozen_only=bool(args.frozen_only))
+    if args.frozen_only and (args.init_adapter or args.start_stage or args.stream_from):
+        parser.error("--frozen-only measures the frozen model; drop --init-adapter, "
+                     "--start-stage and --stream-from")
+    if args.stop_after_stage is not None and int(args.stop_after_stage) < 0:
+        parser.error("--stop-after-stage must be >= 0 (use --frozen-only to skip every stage)")
+    if args.doc_guard_log_all and not args.doc_guard:
+        parser.error("--doc-guard-log-all needs --doc-guard")
+    if args.repetition_penalty is not None and not float(args.repetition_penalty) > 0:
+        parser.error("--repetition-penalty must be > 0")
+    for flag in ("doc_guard_tolerance", "coding_probe_tolerance"):
+        value = float(getattr(args, flag))
+        # nan/inf would make a guard accept everything.
+        if not (np.isfinite(value) and 0.0 <= value < 1.0):
+            parser.error(f"--{flag.replace('_', '-')} must be a finite number in [0, 1)")
     if args.init_promoted_pairs and not args.init_adapter:
         parser.error("--init-promoted-pairs needs --init-adapter")
     if args.save_candidate_adapters and not args.log_candidate_locked:
@@ -1551,6 +1799,7 @@ def main() -> None:
     locked_tasks = tasks_for_stages(suite["locked"], stage_ids)
     # Resolved before the model loads so a missing HumanEval file fails fast.
     coding_ctx = _coding_probe_ctx(args)
+    doc_ctx = _doc_guard_ctx(args, suite)
 
     backbone_cfg = HybridBackboneConfig(
         model_id=args.model_id,
@@ -1562,6 +1811,9 @@ def main() -> None:
         target_modules=target_modules,
         max_seq_len=int(args.max_seq_len),
         gradient_checkpointing=True,
+        repetition_penalty=(
+            None if args.repetition_penalty is None else float(args.repetition_penalty)
+        ),
     )
     print(
         f"loading {args.model_id} (4-bit NF4 dense; repo-API suite; "
@@ -1607,7 +1859,15 @@ def main() -> None:
             "attempt_offset": int(getattr(args, "attempt_offset", 0) or 0),
             "log_gate_rows": bool(getattr(args, "log_gate_rows", False)),
             **extended_dev,
-            "architecture": "dense_qwen25_coder_14b_locked",
+            "architecture": _architecture_label(args.model_id),
+            "repetition_penalty": (
+                None if args.repetition_penalty is None else float(args.repetition_penalty)
+            ),
+            "generation_config_repetition_penalty": _generation_config_value(
+                backbone, "repetition_penalty"
+            ),
+            "frozen_only": bool(args.frozen_only),
+            "doc_guard": bool(args.doc_guard),
             "load_in_4bit": True,
             "target_modules": list(target_modules),
             "adapter_rank": int(backbone.rank),
@@ -1682,6 +1942,33 @@ def main() -> None:
         }
         _save_summary(args.out, payload)
         print(_fmt_coding_probe("frozen v0", payload["coding_probe"]["frozen"]), flush=True)
+    if doc_ctx is not None:
+        payload["config"]["doc_guard_config"] = doc_ctx["config"]
+        payload["frozen_locked_api100"] = _evaluate_locked_api100(
+            backbone, locked_tasks, verifier, args
+        )
+        print(
+            _fmt_api100("frozen v0 locked, API in prompt", payload["frozen_locked_api100"]["summary"]),
+            flush=True,
+        )
+        _frozen_doc_guard(backbone, doc_ctx, verifier, args, payload)
+        _save_summary(args.out, payload)
+
+    if args.frozen_only:
+        payload["elapsed_seconds"] = float(time.perf_counter() - t_total)
+        _save_summary(args.out, payload)
+        print("\n================ frozen baseline ================", flush=True)
+        print(_fmt_eval("frozen v0 locked", frozen["summary"]), flush=True)
+        if doc_ctx is not None:
+            print(_fmt_api100("frozen v0 locked, API in prompt",
+                              payload["frozen_locked_api100"]["summary"]), flush=True)
+            for key, label in (("api0", "no API"), ("api100", "API in prompt")):
+                print(_fmt_doc_guard(f"frozen v0, {label}", payload["doc_guard"]["frozen"][key]),
+                      flush=True)
+        if coding_ctx is not None:
+            print(_fmt_coding_probe("frozen v0", payload["coding_probe"]["frozen"]), flush=True)
+        print(f"Wrote {args.out} in {payload['elapsed_seconds']:.1f}s", flush=True)
+        return
 
     backbone.load_adapter_state(v0, activate_name="v0")
     if torch.cuda.is_available():
@@ -1705,6 +1992,15 @@ def main() -> None:
             "frozen_v0", "nme_sleep", n_boot=args.bootstrap_samples, seed=args.seed + 100,
         ),
     }
+    if doc_ctx is not None and nme.get("locked_api100"):
+        seen = {row["task_id"] for row in nme["locked_api100"]["rows"]}
+        comparisons["nme_vs_frozen_api100"] = _paired_compare(
+            [r for r in payload["frozen_locked_api100"]["rows"] if r["task_id"] in seen],
+            nme["locked_api100"]["rows"],
+            [t for t in locked_tasks if t.task_id in seen],
+            "frozen_v0_api100", "nme_sleep_api100",
+            n_boot=args.bootstrap_samples, seed=args.seed + 101,
+        )
     payload["comparisons"] = comparisons
     payload["elapsed_seconds"] = float(time.perf_counter() - t_total)
     _save_summary(args.out, payload)
@@ -1712,6 +2008,15 @@ def main() -> None:
     print("\n================ repo-API adaptation summary ================", flush=True)
     print(_fmt_eval("frozen v0 locked", frozen["summary"]), flush=True)
     print(_fmt_eval(f"NME final ({nme['final_active_adapter']}, rank {nme['final_rank']})", nme["summary"]), flush=True)
+    if doc_ctx is not None:
+        print(_fmt_api100("frozen v0 locked, API in prompt",
+                          payload["frozen_locked_api100"]["summary"]), flush=True)
+        if nme.get("locked_api100"):
+            print(_fmt_api100("NME final locked, API in prompt", nme["locked_api100"]["summary"]),
+                  flush=True)
+        print(_fmt_doc_guard("frozen v0, API in prompt", payload["doc_guard"]["frozen"]["api100"]),
+              flush=True)
+        print(_fmt_doc_guard("final, API in prompt", nme["doc_guard_final"]), flush=True)
     for key, comp in comparisons.items():
         parts = [
             f"{m} {comp[m]['mean_delta']:+.3f} [{comp[m]['ci_low']:+.3f}, {comp[m]['ci_high']:+.3f}]"

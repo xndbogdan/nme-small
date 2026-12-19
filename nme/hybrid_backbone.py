@@ -54,6 +54,10 @@ class HybridBackboneConfig:
     disable_allocator_warmup: bool = True
     disable_hub_kernels: bool = True
     max_seq_len: int = 1024
+    # Passed to every ``generate`` call when set.  None keeps the model's own
+    # generation_config value (Qwen2.5-Coder-14B-Instruct ships 1.05, 7B 1.1),
+    # which penalises copying identifiers from the prompt.
+    repetition_penalty: float | None = None
 
 
 def _adapter_dtype(name: str) -> torch.dtype:
@@ -1561,6 +1565,9 @@ class HybridLlmBackbone:
                     }
                     if stopping_criteria is not None:
                         gen_kwargs["stopping_criteria"] = stopping_criteria
+                    penalty = getattr(self.config, "repetition_penalty", None)
+                    if penalty is not None:
+                        gen_kwargs["repetition_penalty"] = float(penalty)
                     if do_sample:
                         gen_kwargs["temperature"] = float(temperature)
                     with self.routed(batch_prompts):
