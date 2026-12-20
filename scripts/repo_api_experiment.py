@@ -51,6 +51,12 @@ blocks: it, and the routers built from it once it differed, are recorded as
 ``mechanism_dependent`` instead).  After every sleep cycle
 each recorded stage block's slot must have been built for that stage, and the
 forced-block audit skips ``all_blocks`` (one slot per row).
+
+Optional (``--stream-parity``, default off, needs ``--stream-from``): the same
+stream-parity checks for a LoRA run (step 3, E0: the grow_mask arms pinned to
+the LoRA route runs).  Without ``--stage-isolation route`` the run has no
+router, so each stage's router checks are recorded as ``skipped`` instead of
+compared.  Off, a LoRA ``--stream-from`` run checks nothing, as before.
 """
 
 from __future__ import annotations
@@ -964,7 +970,8 @@ def _check_slot_stages(backbone, runner) -> list[dict]:
     return out
 
 
-# Parity of a kv_cartridge run with its --stream-from source run.  The arm is
+# Parity of a kv_cartridge run (or a LoRA run with --stream-parity) with its
+# --stream-from source run.  The arm is
 # only comparable with the LoRA route run it is pinned to if everything that
 # does not depend on the mechanism is the same: the frozen block (v0 is the
 # plain sdpa model, so frozen generations and scores must match bit for bit),
@@ -973,16 +980,26 @@ def _check_slot_stages(backbone, runner) -> list[dict]:
 # whose inputs depend on the mechanism (later practice, and the routers once
 # that practice differed) are recorded but not enforced.  Only fields the source run
 # recorded are compared; a field the source has and this run lacks is a
-# mismatch (a flag differs between the runs).
+# mismatch (a flag differs between the runs).  A run without a router
+# (--stage-isolation other than route) records the router checks as
+# ``skipped``: the route source has routers it cannot have.
 class StreamParityError(RuntimeError):
-    """A --mechanism kv_cartridge run diverged from its --stream-from source run."""
+    """A run with stream parity on (--mechanism kv_cartridge, or a LoRA run with
+    --stream-parity) diverged from its --stream-from source run."""
 
 
 _ABSENT = object()
+# The checks ``_router_parity_records`` makes, in its order (``skipped`` records
+# of a run without a router name the same checks).
+_ROUTER_PARITY_CHECKS = ("sleep_cycles[].router.fingerprint", "routing.router.fingerprint")
 
 
 def _stream_parity_on(args) -> bool:
-    return _mechanism(args) == "kv_cartridge" and bool(getattr(args, "stream_from", None))
+    """Every non-LoRA mechanism with --stream-from; a LoRA run only with
+    --stream-parity (opt-in, so a LoRA --stream-from run checks nothing)."""
+    if not getattr(args, "stream_from", None):
+        return False
+    return _mechanism(args) != "lora" or bool(getattr(args, "stream_parity", False))
 
 
 def _load_parity_source(path) -> dict:
@@ -1186,10 +1203,30 @@ def _router_parity_records(source: dict, stage: int, entry: dict, *, enforce: bo
     ]
 
 
-def _apply_parity(payload: dict, out_path: Path, source_path, where: str, records: list[dict]) -> None:
+def _router_parity_skipped(stage: int, isolation: str) -> list[dict]:
+    """The router checks of a run without a router (``--stage-isolation`` other
+    than route, e.g. a LoRA grow_mask arm pinned to a route run): recorded as
+    ``skipped``, never compared (the source's routers have no counterpart)."""
+    return [
+        {
+            "where": f"stage {int(stage)} router",
+            "check": check,
+            "status": "skipped",
+            "reason": f"no router (--stage-isolation {isolation})",
+        }
+        for check in _ROUTER_PARITY_CHECKS
+    ]
+
+
+def _apply_parity(
+    payload: dict, out_path: Path, source_path, where: str, records: list[dict],
+    *, mechanism: str = "kv_cartridge",
+) -> None:
     """Record the checks in ``payload["stream_parity"]``, save the summary and
-    raise ``StreamParityError`` on any mismatch (``mechanism_dependent``
-    records are kept and printed, never raised on)."""
+    raise ``StreamParityError`` on any mismatch (``mechanism_dependent`` and
+    ``skipped`` records are kept and printed, never raised on).  ``mechanism``
+    names the run in the error (the default is the message of the runs that
+    predate ``--stream-parity``)."""
     block = payload.setdefault("stream_parity", {"source": str(source_path), "checks": []})
     block["checks"].extend(records)
     block["n_mismatches"] = int(sum(1 for r in block["checks"] if r["status"] == "mismatch"))
@@ -1215,7 +1252,7 @@ def _apply_parity(payload: dict, out_path: Path, source_path, where: str, record
     if bad:
         lines = [f"{r['check']}: " + "; ".join(r.get("detail") or []) for r in bad]
         raise StreamParityError(
-            f"--stream-from {source_path}: this kv_cartridge run diverged from its source "
+            f"--stream-from {source_path}: this {mechanism} run diverged from its source "
             f"run at {where}:\n  " + "\n  ".join(lines)
         )
 
@@ -1751,7 +1788,10 @@ def run_nme(
             practice_diverged = practice_diverged or any(
                 r["status"] == "mechanism_dependent" for r in practice_records
             )
-            _apply_parity(payload, out_path, stream_from, f"stage {stage} practice", practice_records)
+            _apply_parity(
+                payload, out_path, stream_from, f"stage {stage} practice", practice_records,
+                mechanism=_mechanism(args),
+            )
 
         stage_steps = _stage_tune_steps(
             args,
@@ -1830,11 +1870,18 @@ def run_nme(
             payload["nme"]["init"] = init_info
         _save_summary(out_path, payload)
         if parity_source is not None:
-            _apply_parity(
-                payload, out_path, stream_from, f"stage {stage} router",
-                _router_parity_records(
+            isolation = str(getattr(args, "stage_isolation", "none"))
+            if isolation == "route":
+                router_records = _router_parity_records(
                     parity_source, int(stage), stage_history[-1], enforce=not practice_diverged
-                ),
+                )
+            else:
+                # No router in this run (a LoRA --stream-parity grow_mask arm):
+                # the route source's routers are not compared.
+                router_records = _router_parity_skipped(int(stage), isolation)
+            _apply_parity(
+                payload, out_path, stream_from, f"stage {stage} router", router_records,
+                mechanism=_mechanism(args),
             )
         print(_fmt_eval(f"NME stage {stage} cumulative locked", ev["summary"]), flush=True)
         if ev_api100 is not None:
@@ -1975,6 +2022,15 @@ def main() -> None:
         "instead of generating them, so arms train on exactly the same pairs "
         "(the stored verdicts are reused as-is: --retry-attempts, "
         "--normalize-feedback and --verifier-hash-seeds do not apply to them)",
+    )
+    parser.add_argument(
+        "--stream-parity", action="store_true",
+        help="with --stream-from, LoRA runs too: check the frozen block, the stage "
+        "practice before the first sleep cycle and (under --stage-isolation route) "
+        "each stage's routers against the source run, and stop with "
+        "StreamParityError on a mismatch, as a kv_cartridge run always does; "
+        "without a router the router checks are recorded as skipped "
+        "(off = a LoRA --stream-from run checks nothing, as before)",
     )
     parser.add_argument("--max-code-replay-episodes", type=int, default=32)
     parser.add_argument("--verifier-timeout", type=float, default=15.0)
@@ -2235,6 +2291,8 @@ def main() -> None:
     if args.frozen_only and (args.init_adapter or args.start_stage or args.stream_from):
         parser.error("--frozen-only measures the frozen model; drop --init-adapter, "
                      "--start-stage and --stream-from")
+    if args.stream_parity and not args.stream_from:
+        parser.error("--stream-parity needs --stream-from (the source run to check against)")
     if args.stop_after_stage is not None and int(args.stop_after_stage) < 0:
         parser.error("--stop-after-stage must be >= 0 (use --frozen-only to skip every stage)")
     if args.doc_guard_log_all and not args.doc_guard:
@@ -2443,6 +2501,9 @@ def main() -> None:
     }
     if cart_cfg is not None:
         payload["config"].update(_mechanism_config(cart_cfg))
+    if args.stream_parity:
+        # Opt-in key: a run without the flag writes the same config as before.
+        payload["config"]["stream_parity"] = True
     _save_summary(args.out, payload)
 
     backbone.load_adapter_state(v0, activate_name="v0")
@@ -2479,6 +2540,7 @@ def main() -> None:
         _apply_parity(
             payload, args.out, args.stream_from, "frozen",
             _frozen_parity_records(_load_parity_source(args.stream_from), payload),
+            mechanism=_mechanism(args),
         )
 
     if args.frozen_only:

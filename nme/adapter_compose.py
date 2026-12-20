@@ -9,10 +9,17 @@ is exactly the sum of the chosen blocks' deltas, so one loaded model can be
 scored with "stage A only", "stage B only", "both summed", or no adapter.
 
 Nothing here touches ``AdapterStore`` or the files a run writes.
+
+``function_digest`` names what a block computes (per layer ``A`` and
+``scale * B``), so the same block cut from a grown adapter (whose old ``B``
+``grow_rank`` multiplied by ``new_rank / old_rank`` while the scale dropped by
+the same factor) has the digest of the adapter it was grown from;
+``raw_digest`` names the stored tensors.
 """
 
 from __future__ import annotations
 
+import hashlib
 from typing import Sequence
 
 import torch
@@ -98,3 +105,38 @@ def adapter_delta(state: AdapterState, key: str) -> torch.Tensor:
     if int(state.rank) == 0:
         return torch.zeros(b.shape[0], a.shape[1])
     return block_scale(state) * (b.float() @ a.float())
+
+
+def _fp32_bytes(tensor: torch.Tensor) -> bytes:
+    return tensor.detach().to(device="cpu", dtype=torch.float32).contiguous().numpy().tobytes()
+
+
+def function_digest(state: AdapterState) -> str:
+    """sha256 of the block's function: per layer ``A`` and ``scale * B`` (fp32).
+
+    Exact for a ``grow_rank`` by a power-of-two ratio (``B * 2`` at half the
+    scale is the same fp32 product as ``B`` at the old scale), which is what
+    a rank-4 block grown to rank 8 is.  The rank-0 base has a digest too.
+    """
+    scale = block_scale(state)
+    h = hashlib.sha256(b"lora-function-v1")
+    for key in sorted(state.layers):
+        a, b = state.layers[key]
+        a = a.detach().float()
+        b = b.detach().float() * scale
+        h.update(f"|{key}|{tuple(a.shape)}|{tuple(b.shape)}|".encode())
+        h.update(_fp32_bytes(a))
+        h.update(_fp32_bytes(b))
+    return h.hexdigest()
+
+
+def raw_digest(state: AdapterState) -> str:
+    """sha256 of the stored tensors (``A``, ``B``, rank, alpha), unscaled."""
+    h = hashlib.sha256(b"lora-raw-v1")
+    h.update(f"|rank={int(state.rank)}|alpha={float(state.alpha)!r}|".encode())
+    for key in sorted(state.layers):
+        a, b = state.layers[key]
+        h.update(f"|{key}|{tuple(a.shape)}|{tuple(b.shape)}|".encode())
+        h.update(_fp32_bytes(a))
+        h.update(_fp32_bytes(b))
+    return h.hexdigest()
