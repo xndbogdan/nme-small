@@ -10,7 +10,7 @@ new experiments are added here.
 - [Part 3](#part-3-v03-the-stacking-tax-and-the-fix): v0.3, the stage-stacking ablation, the fix it points to and the
   [flags added in v0.3](#flags-added-in-v03).
 - [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
-  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline and the
+  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B and the
   [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
@@ -1519,6 +1519,31 @@ What the default penalty changed:
 - **All 7B runs use 1.0.** At 1.1 the 0%-context numbers, which the dev gates also see, would partly measure the import rewrite rather than what the model knows about the API.
 
 Summaries are in `results/repo_api_v04/frozen_rp10/` and `results/repo_api_v04/frozen_rpdefault/`.
+
+### 12. Routed LoRA on 7B (three seeds)
+
+Section 9's routed recipe, unchanged except for `--model-id Qwen/Qwen2.5-Coder-7B-Instruct --repetition-penalty 1.0` and the doc guard with every candidate scored (`--doc-guard --doc-guard-tolerance 0.05 --doc-guard-log-all`). Each run starts with the frozen measurements of section 11, and in all three seeds they reproduce the frozen-only run exactly, down to the code of every locked answer.
+
+| Seed | Stage-A tunes: new dev per tune (from 18/24) | Stage-B tunes: new dev per tune (from 0/8) | Stage A locked | Stage B locked | Total | Locked, API in prompt | Doc guard, final (40) | HumanEval gate / audit | Audit with blocks forced on: A / B / both |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 14, 14, 18, 21; none promoted | 0, 0, 0, 0; none promoted | 7/12 | 0/12 | 7/24 | 21/24 | 37 | 36 / 33 | no blocks |
+| 1 | 16, 17, **19** (promoted) | **4** (promoted) | 9/12 | 12/12 | **21/24** | 21/24 | 36 | 36 / 33 | 33 / 32 / 32 |
+| 2 | 14, 13, 9, 13; none promoted | **4** (promoted) | 7/12 | 4/12 | 11/24 | 17/24 | 37 | 36 / 33 | – / 31 / – |
+| Frozen 7B, per seed | | | 7/12 | 0/12 | 7/24 | 21/24 | 37 | 36 / 33 | 33 |
+| 7B routed, 3 seeds | 2 of 11 tunes improved, 1 promoted | 2 of 6 improved, 2 promoted | 23/36 | 16/36 | **39/72** | 59/72 | | 108 / 99 of 120 | |
+| 14B routed, 3 seeds (section 9) | 3 of 3 promoted (2 improved core dev) | 3 of 3 improved | 27/36 | 31/36 | 58/72 | | | 102 / 105 of 120 | 104 / 104 / 103 of 120 |
+
+- **Per attempt, stage A rarely improves dev, because the frozen 7B already passes 18 of its 24 checks** (14B: 12). Two of eleven tunes improved: seed 0's 21/24 was rejected (the bootstrap lower bound over six tasks was −0.125, below the −0.05 margin) and seed 1's 19/24 was promoted. The other nine scored 9–18, none above the frozen 18. The one promoted block adds two locked checks (`total_verified_tests` 2/4 → 4/4); across all eleven candidates stage-A locked averages 7.6/12 against the frozen 7.
+- **Stage B: two of six tunes improved dev, both to 4/8, both promoted on the first try.** In seed 0 all four tunes stayed at 0/8 although the task loss fell from 0.61 to below 0.0002 and the block did change the stage-B dev answers (stage-A prompts were routed away, as designed); the answers still called `AdapterStore` methods that do not exist, such as `store.active_generation()`. The same four candidates scored 4, 4, 4 and 8 of 12 on stage-B locked (frozen 0), which the dev gate cannot see. The promoted blocks reached 12/12 (seed 1, all three tasks) and 4/12 (seed 2, `replay_pair_count` only). The stage-B stream was solved by `v0` in seeds 0 and 2 and by `v1` in seed 1 (3, 4 and 3 verified pairs).
+- **Locked: 39/72 against 21/72 frozen.** Seed 1 reaches 21/24 without the API in its prompt, the frozen model's score with the full API source in its prompt. Over three seeds this is 18 checks above frozen, against 49 for 14B (58/72 from 9/72), with less room on stage A and fewer stage-B promotions.
+- **The doc guard never changed a decision, and missed one loss.** It gated the three candidates that passed the dev gates (37, 36 and 37 of 40, all within tolerance). Scoring every candidate shows that 5 of the 17 would have been blocked (33, 33, 26, 23 and 23 of 40), but the dev gates had already rejected all five. Seed 2's promoted stage-B block kept the guard's stage-B checks at 12/12 while it cut the stage-B locked tasks with the API in the prompt from 12/12 to 8/12 (`processed_snapshot` 4/4 → 0/4). The guard's stage-B part is three tasks, 12 checks, so it is a coarse view of stage B.
+- **HumanEval.** The final gate and audit equal the frozen model's in every seed, because every probe prompt was routed to the frozen base (all 48 multiple-choice and 80 HumanEval prompts in every seed). With the blocks forced on, the audit is 31–33 of 40 against 33 frozen.
+- **Cost.** 74–87 minutes per seed (14B routed: 93–96) and 6.8–7.1 GB peak training VRAM (14B: 12.0 GB). CPU-only development work ran on the same machine during all three seeds (six threads of 24), so these times may be slightly longer than on an idle machine.
+- In every seed the final router sent each dev, extended-dev, probation and locked task to its own stage (16 of 16). Stage-A practice accepted 3 of 6 variation exercises in every seed.
+
+Section 9's caveats carry over: the router has an easy job with two disjoint APIs, the HumanEval guard measures routing rather than the blocks, and a single candidate's locked score moves by several checks with numerical drift alone. Three seeds of one to four tunes per stage are too few to compare 7B and 14B per attempt with any confidence.
+
+Summaries are in `results/repo_api_v04/route_seed{0,1,2}/`.
 
 ### Flags added in v0.4
 
