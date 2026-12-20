@@ -52,6 +52,16 @@ blocks: it, and the routers built from it once it differed, are recorded as
 each recorded stage block's slot must have been built for that stage, and the
 forced-block audit skips ``all_blocks`` (one slot per row).
 
+Optional (``--mechanism sparse``): one disjoint sparse weight-delta slot per
+stage instead of a LoRA block (``nme/sparse_delta.py``;
+``--sparse-select/-budget-rank/-budget-scale/-col-cap/-decode``), under
+``--stage-isolation grow_mask`` (every slot summed) or ``route`` (per-row slot
+masks), at ``--isolation-rank 1 --adapter-rank 1``.  Pinned to a LoRA run
+(``--stream-from``) with the same parity checks as a cartridge arm.  After
+every sleep cycle the slots must be pairwise disjoint and laid out as the
+isolation requires (``_check_sparse_slots``; recorded as ``sparse_slots``).
+``--init-adapter`` must be a ``sparse_delta`` file (grow_mask only).
+
 Optional (``--stream-parity``, default off, needs ``--stream-from``): the same
 stream-parity checks for a LoRA run (step 3, E0: the grow_mask arms pinned to
 the LoRA route runs).  Without ``--stage-isolation route`` the run has no
@@ -63,6 +73,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import sys
@@ -105,6 +116,13 @@ from nme.kv_cartridge import (  # noqa: E402
     CARTRIDGE_TRAIN_MODES,
     CartridgeConfig,
     KvCartridgeBackbone,
+)
+from nme.sparse_delta import (  # noqa: E402
+    SPARSE_DECODES,
+    SPARSE_KIND,
+    SPARSE_SELECTS,
+    SparseConfig,
+    SparseDeltaBackbone,
 )
 from nme.hybrid_bugfix import RealPytestVerifier  # noqa: E402
 from nme.hybrid_nme import paired_bootstrap_ci  # noqa: E402
@@ -831,9 +849,13 @@ def _pinned_stream_records(path: Path) -> dict[int, list[dict]]:
 
 # ---------------------------------------------------------------------------
 # --mechanism kv_cartridge: per-stage KV-cache cartridges behind the router
+# --mechanism sparse: disjoint sparse per-stage weight deltas (one slot per stage)
 # ---------------------------------------------------------------------------
-MECHANISMS = ("lora", "kv_cartridge")
+MECHANISMS = ("lora", "kv_cartridge", "sparse")
 _CARTRIDGE_FLAGS = ("cartridge_init", "cartridge_p", "cartridge_train", "cartridge_max_queries")
+_SPARSE_FLAGS = (
+    "sparse_select", "sparse_budget_rank", "sparse_budget_scale", "sparse_col_cap", "sparse_decode",
+)
 _ALL_BLOCKS_SKIP_REASON = (
     "multi-slot rows not supported (supports_multi_slot_rows=False: one cartridge slot per row)"
 )
@@ -860,26 +882,53 @@ def _cartridge_config(args) -> CartridgeConfig:
     )
 
 
+def _sparse_config(args) -> SparseConfig:
+    """``SparseConfig`` from the ``--sparse-*`` flags (unset = its default)."""
+    base = SparseConfig()
+
+    def pick(flag: str, default):
+        value = getattr(args, flag, None)
+        return default if value is None else value
+
+    return SparseConfig(
+        select=str(pick("sparse_select", base.select)),
+        budget_rank=pick("sparse_budget_rank", base.budget_rank),
+        budget_scale=pick("sparse_budget_scale", base.budget_scale),
+        col_cap=pick("sparse_col_cap", base.col_cap),
+        decode=str(pick("sparse_decode", base.decode)),
+    )
+
+
+def _given_flags(args, flags) -> list[str]:
+    return ["--" + flag.replace("_", "-") for flag in flags if getattr(args, flag, None) is not None]
+
+
 def _mechanism_flag_errors(args) -> list[str]:
-    """Why the ``--mechanism`` / ``--cartridge-*`` flags cannot run (empty: they can).
+    """Why the ``--mechanism`` / ``--cartridge-*`` / ``--sparse-*`` flags cannot
+    run (empty: they can).
 
     A cartridge arm reuses the stage-routed runner with one slot per stage
     block, so it needs the route recipe at rank 1, and it is pinned to a LoRA
     route run (``--stream-from``) whose frozen block, practice and routers it
     must reproduce.  The LoRA-only knobs it would silently ignore (or record
-    as applied) must be off.
+    as applied) must be off.  A sparse arm grows one disjoint sparse slot per
+    stage (``grow_mask`` or ``route``), pinned the same way.
     """
     mechanism = _mechanism(args)
     if mechanism not in MECHANISMS:
         return [f"--mechanism must be one of {list(MECHANISMS)}, got {mechanism!r}"]
-    given = [
-        "--" + flag.replace("_", "-") for flag in _CARTRIDGE_FLAGS
-        if getattr(args, flag, None) is not None
-    ]
-    if mechanism != "kv_cartridge":
-        return [f"{', '.join(given)} need --mechanism kv_cartridge"] if given else []
-    need = "--mechanism kv_cartridge needs"
     errors: list[str] = []
+    given = _given_flags(args, _CARTRIDGE_FLAGS)
+    if mechanism != "kv_cartridge" and given:
+        errors.append(f"{', '.join(given)} need --mechanism kv_cartridge")
+    sparse_given = _given_flags(args, _SPARSE_FLAGS)
+    if mechanism != "sparse" and sparse_given:
+        errors.append(f"{', '.join(sparse_given)} need --mechanism sparse")
+    if mechanism == "sparse":
+        return errors + _sparse_flag_errors(args)
+    if mechanism != "kv_cartridge":
+        return errors
+    need = "--mechanism kv_cartridge needs"
     if str(getattr(args, "stage_isolation", "none")) != "route":
         errors.append(f"{need} --stage-isolation route (one cartridge slot per routed stage block)")
     if int(getattr(args, "isolation_rank", 4)) != 1:
@@ -921,6 +970,155 @@ def _mechanism_flag_errors(args) -> list[str]:
     except (TypeError, ValueError) as exc:
         errors.append(f"--cartridge-*: {exc}")
     return errors
+
+
+def _sparse_flag_errors(args) -> list[str]:
+    """``--mechanism sparse``: one slot per stage at rank 1 (v0 is one empty
+    slot), pinned to a LoRA run (``--stream-from``) like a cartridge arm.  The
+    LoRA distillation / replay / anchor / distill-measure knobs apply to it."""
+    need = "--mechanism sparse needs"
+    errors: list[str] = []
+    isolation = str(getattr(args, "stage_isolation", "none"))
+    if isolation not in ("grow_mask", "route"):
+        errors.append(
+            f"{need} --stage-isolation grow_mask or route (one disjoint slot per stage), "
+            f"got {isolation}"
+        )
+    if int(getattr(args, "isolation_rank", 4)) != 1:
+        errors.append(
+            f"{need} --isolation-rank 1 (each later stage grows exactly one slot), "
+            f"got {getattr(args, 'isolation_rank', 4)}"
+        )
+    if int(getattr(args, "adapter_rank", 4)) != 1:
+        errors.append(
+            f"{need} --adapter-rank 1 (v0 is one empty slot), got {getattr(args, 'adapter_rank', 4)}"
+        )
+    if bool(getattr(args, "isolation_lr_compensation", True)):
+        errors.append(
+            f"{need} --no-isolation-lr-compensation (the lora_B lr scale means nothing for a slot)"
+        )
+    if not getattr(args, "stream_from", None):
+        errors.append(
+            f"{need} --stream-from <LoRA run summary.json> (the same stream pairs, and its frozen "
+            "block and practice are checked against that run)"
+        )
+    rank = getattr(args, "sparse_budget_rank", None)
+    if rank is not None and (isinstance(rank, bool) or not isinstance(rank, int) or rank < 1):
+        errors.append(f"--sparse-budget-rank must be an integer >= 1, got {rank!r}")
+    scale = getattr(args, "sparse_budget_scale", None)
+    if scale is not None and not (math.isfinite(float(scale)) and float(scale) > 0.0):
+        errors.append(f"--sparse-budget-scale must be finite and > 0, got {scale!r}")
+    cap = getattr(args, "sparse_col_cap", None)
+    if cap is not None and not (math.isfinite(float(cap)) and float(cap) >= 0.0):
+        errors.append(f"--sparse-col-cap must be finite and >= 0 (0 = uncapped), got {cap!r}")
+    if not errors:
+        try:
+            _sparse_config(args)
+        except (TypeError, ValueError) as exc:
+            errors.append(f"--sparse-*: {exc}")
+    return errors
+
+
+def _sparse_mechanism_config(sparse_cfg: SparseConfig, target_modules, values_per_slot: int) -> dict:
+    """``payload["config"]`` entries of a sparse run."""
+    return {
+        "mechanism": "sparse",
+        "target_modules": list(target_modules),
+        "sparse_select": str(sparse_cfg.select),
+        "sparse_budget_rank": int(sparse_cfg.budget_rank),
+        "sparse_budget_scale": float(sparse_cfg.budget_scale),
+        "sparse_col_cap": float(sparse_cfg.col_cap),
+        "sparse_decode": str(sparse_cfg.decode),
+        "sparse": sparse_cfg.to_dict(),
+        "sparse_values_per_slot": int(values_per_slot),
+    }
+
+
+def _sparse_init_kind_error(path) -> str | None:
+    """``--mechanism sparse --init-adapter``: the file must be a sparse_delta
+    adapter (a LoRA file would otherwise reach the sparse loader)."""
+    try:
+        payload = torch.load(Path(path), map_location="cpu", weights_only=True)
+    except Exception as exc:  # noqa: BLE001 - reported, not swallowed
+        first = (str(exc).strip().splitlines() or [""])[0]
+        return f"--init-adapter {path}: cannot be read ({type(exc).__name__}: {first})"
+    kind = payload.get("kind") if isinstance(payload, dict) else None
+    if kind != SPARSE_KIND:
+        return (
+            f"--mechanism sparse needs a {SPARSE_KIND} --init-adapter, got kind {kind!r} "
+            f"({path}: a LoRA file has no kind)"
+        )
+    return None
+
+
+def _check_sparse_slots(backbone, runner) -> list[dict]:
+    """sparse, after each ``run_once``: the slot layout matches the isolation.
+
+    Every slot pair is disjoint.  ``grow_mask``: every non-empty slot records
+    an integer ``meta.stage``; an empty slot is allowed only at index 0 of
+    generation 0 (v0) or as the last slot.  ``route``: every slot of every
+    recorded stage block was built for that block's stage, and no non-empty
+    slot lies outside the blocks.  An empty slot carries no meta.  Raises
+    RuntimeError otherwise; returns ``[{index, stage, n_values, digest}]``
+    (stage and digest None for an empty slot).
+    """
+    state = backbone.snapshot_adapter()
+    try:
+        state.check_disjoint()
+    except ValueError as exc:
+        raise RuntimeError(f"sparse: {exc}") from exc
+    slots = list(state.slots)
+    isolation = str(getattr(runner.config, "stage_isolation", "none"))
+    out: list[dict] = []
+    for index, slot in enumerate(slots):
+        if slot is None:
+            out.append({"index": index, "stage": None, "n_values": 0, "digest": None})
+            continue
+        stage = (slot.meta or {}).get("stage")
+        if isinstance(stage, bool) or not isinstance(stage, int):
+            raise RuntimeError(
+                f"sparse: slot {index} holds {slot.n_values()} values but its meta.stage is "
+                f"{stage!r} (every trained slot records the stage it was built for)"
+            )
+        out.append({
+            "index": index, "stage": int(stage), "n_values": int(slot.n_values()),
+            "digest": str(slot.digest()),
+        })
+    metas = list(getattr(backbone, "slot_meta", []) or [])
+    for index, slot in enumerate(slots):
+        if slot is None and index < len(metas) and metas[index]:
+            raise RuntimeError(f"sparse: slot {index} is empty but carries meta {metas[index]}")
+    if isolation == "route":
+        covered: set[int] = set()
+        for block in runner._read_stage_blocks():
+            stage, start, end = int(block["stage"]), int(block["start"]), int(block["end"])
+            for index in range(start, end):
+                slot = slots[index] if 0 <= index < len(slots) else None
+                built_for = None if slot is None else out[index]["stage"]
+                if built_for is None or int(built_for) != stage:
+                    what = "is empty" if slot is None else f"was built for stage {built_for}"
+                    raise RuntimeError(
+                        f"sparse: stage block {block} owns slot {index}, which {what}; "
+                        "the slot list and stage_blocks.json disagree"
+                    )
+                covered.add(index)
+        stray = [i for i, slot in enumerate(slots) if slot is not None and i not in covered]
+        if stray:
+            raise RuntimeError(
+                f"sparse: slot(s) {stray} hold values but belong to no recorded stage block"
+            )
+    else:
+        generation = int((runner.store.active_info() or {}).get("generation", 0) or 0)
+        for index, slot in enumerate(slots):
+            if slot is not None or index == len(slots) - 1:
+                continue
+            if index == 0 and generation == 0:
+                continue
+            raise RuntimeError(
+                f"sparse: slot {index} of {len(slots)} is empty at generation {generation} "
+                "(only v0's slot 0 or the last slot may be empty under grow_mask)"
+            )
+    return out
 
 
 def _mechanism_config(cart_cfg: CartridgeConfig) -> dict:
@@ -1617,6 +1815,7 @@ def run_nme(
     # --mechanism kv_cartridge: slot/stage bookkeeping checks and parity with
     # the --stream-from source run (practice and routers, per stage).
     cartridge = _mechanism(args) == "kv_cartridge"
+    sparse = _mechanism(args) == "sparse"
     parity_source = _load_parity_source(stream_from) if _stream_parity_on(args) else None
     # Practice before this run's first sleep cycle samples v0 (enforced);
     # later practice samples the promoted blocks, and once such practice
@@ -1818,6 +2017,7 @@ def run_nme(
         info = runner.store.active_info() or {}
         active_name = str(info.get("active", active_name))
         slot_stages = _check_slot_stages(backbone, runner) if cartridge else None
+        sparse_slots = _check_sparse_slots(backbone, runner) if sparse else None
 
         seen_locked = tasks_for_stages(suite["locked"], stage_ids[: idx + 1])
         ev = _evaluate_locked(backbone, seen_locked, verifier, args, retention_ctx)
@@ -1854,6 +2054,11 @@ def run_nme(
             if callable(stats):
                 # Cumulative forward counts; mixed batches are inexact vs frozen on GPU.
                 stage_history[-1]["cartridge_stats"] = stats()
+        if sparse_slots is not None:
+            stage_history[-1]["sparse_slots"] = sparse_slots
+            stats = getattr(backbone, "sparse_stats", None)
+            if callable(stats):
+                stage_history[-1]["sparse_stats"] = stats()
         routing = _routing_report(backbone, runner, suite, args, retention_ctx)
         if routing is not None:
             stage_history[-1]["routing"] = routing
@@ -1929,7 +2134,7 @@ def run_nme(
     }
     if init_info is not None:
         result["init"] = init_info
-    if cartridge:
+    if _mechanism(args) != "lora":
         result["final_slots"] = (
             final_state.summary()["slots"] if callable(getattr(final_state, "summary", None)) else None
         )
@@ -1973,6 +2178,8 @@ def run_nme(
             result["coding_probe"]["audit_blocks_forced_on"] = forced
     if cartridge and callable(getattr(backbone, "cartridge_stats", None)):
         result["cartridge_stats"] = backbone.cartridge_stats()
+    if sparse and callable(getattr(backbone, "sparse_stats", None)):
+        result["sparse_stats"] = backbone.sparse_stats()
     payload["nme"] = result
     _save_summary(out_path, payload)
     return result
@@ -2059,7 +2266,12 @@ def main() -> None:
         "--repetition-penalty 1.0 --distill-weight 0 --no-isolation-lr-compensation "
         "and --stream-from (the LoRA route run it is paired with: its frozen block, "
         "stage practice and routers must be reproduced exactly, or the run stops); "
-        "steps and lr of --cartridge-train kl come from --tune-steps / --lr",
+        "steps and lr of --cartridge-train kl come from --tune-steps / --lr.  sparse: "
+        "disjoint sparse per-stage weight deltas (nme/sparse_delta.py): each stage "
+        "grows one slot whose support (--sparse-select) excludes every entry an "
+        "earlier slot owns.  Needs --stage-isolation grow_mask or route "
+        "--isolation-rank 1 --adapter-rank 1 --no-isolation-lr-compensation and "
+        "--stream-from (frozen block and practice must be reproduced exactly)",
     )
     parser.add_argument(
         "--cartridge-init", choices=CARTRIDGE_INITS, default=None,
@@ -2081,6 +2293,30 @@ def main() -> None:
     parser.add_argument(
         "--cartridge-max-queries", type=int, default=None,
         help="kv_cartridge am: reference queries per KV head (default 8192)",
+    )
+    parser.add_argument(
+        "--sparse-select", choices=SPARSE_SELECTS, default=None,
+        help="sparse: how a stage's support is chosen: contrast (default; own-task "
+        "gradient over the other-data activation scale), grad, fisher or random",
+    )
+    parser.add_argument(
+        "--sparse-budget-rank", type=int, default=None,
+        help="sparse: entries per matrix = round(scale * rank * (in + out)); default 4 "
+        "(LoRA r4's parameter count)",
+    )
+    parser.add_argument(
+        "--sparse-budget-scale", type=float, default=None,
+        help="sparse: budget multiplier (finite, > 0; default 1.0)",
+    )
+    parser.add_argument(
+        "--sparse-col-cap", type=float, default=None,
+        help="sparse: at most ceil(cap * k / in) entries per input column (finite, "
+        ">= 0; 0 = uncapped; default 4.0; random is never capped)",
+    )
+    parser.add_argument(
+        "--sparse-decode", choices=SPARSE_DECODES, default=None,
+        help="sparse: gather kernel for decode steps and mixed routed rows (default "
+        "csr; the GPU smoke picks the first deterministic, fast-enough one)",
     )
     parser.add_argument(
         "--old-stage-pairs", choices=("keep", "drop"), default=None,
@@ -2319,11 +2555,16 @@ def main() -> None:
     for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary, args.stream_from):
         if path is not None and not Path(path).is_file():
             parser.error(f"file not found: {path}")
+    if _mechanism(args) == "sparse" and args.init_adapter:
+        kind_error = _sparse_init_kind_error(args.init_adapter)
+        if kind_error:
+            parser.error(kind_error)
     if not 0 <= int(args.start_stage) < len(REPO_API_FAMILIES):
         parser.error(f"--start-stage must be in [0, {len(REPO_API_FAMILIES) - 1}]")
     out_dir = args.out.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     cart_cfg = _cartridge_config(args) if _mechanism(args) == "kv_cartridge" else None
+    sparse_cfg = _sparse_config(args) if _mechanism(args) == "sparse" else None
     if cart_cfg is not None:
         # Cartridge slots replace the LoRA wrappers: no target modules.
         target_modules: tuple[str, ...] = ()
@@ -2402,6 +2643,8 @@ def main() -> None:
     t0 = time.perf_counter()
     if cart_cfg is not None:
         backbone = KvCartridgeBackbone.load(backbone_cfg, cart_cfg)
+    elif sparse_cfg is not None:
+        backbone = SparseDeltaBackbone.load(backbone_cfg, sparse_cfg)
     else:
         backbone = HybridLlmBackbone.load(backbone_cfg)
     load_seconds = float(time.perf_counter() - t0)
@@ -2415,6 +2658,14 @@ def main() -> None:
     )
     if cart_cfg is not None:
         print(f"kv_cartridge: one slot per stage block, {cart_cfg.to_dict()}", flush=True)
+    sparse_values_per_slot = None
+    if sparse_cfg is not None:
+        sparse_values_per_slot = int(sum(sparse_cfg.slot_budget(backbone.shapes).values()))
+        print(
+            f"sparse_delta: one slot per stage, {sparse_cfg.to_dict()}, "
+            f"{sparse_values_per_slot} values per slot",
+            flush=True,
+        )
     v0 = backbone.adapter_bank["v0"]
     backbone.save_adapter(v0, out_dir / "adapter_v0.pt")
     retention_ctx = _build_retention_ctx(backbone)
@@ -2501,6 +2752,10 @@ def main() -> None:
     }
     if cart_cfg is not None:
         payload["config"].update(_mechanism_config(cart_cfg))
+    if sparse_cfg is not None:
+        payload["config"].update(
+            _sparse_mechanism_config(sparse_cfg, target_modules, sparse_values_per_slot)
+        )
     if args.stream_parity:
         # Opt-in key: a run without the flag writes the same config as before.
         payload["config"]["stream_parity"] = True

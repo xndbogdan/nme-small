@@ -1198,6 +1198,57 @@ class IdleSleepRunner:
             "n_kept": int(len(kept)),
         }
 
+    def _other_stage_pairs(self, stage: int) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+        """Training pairs that are not ``stage``'s own, for a backbone that
+        sets ``tune_wants_other_pairs`` (sparse mask selection's "other" data).
+
+        In this order, deduplicated by ``(prompt, completion)`` (first
+        occurrence kept): verified episodes of every other stage (as
+        ``_episode_pair``), promoted pairs not attributed to ``stage``
+        (unattributed ones, e.g. ``--init-promoted-pairs``, included), the
+        general distillation pairs and the replay pairs.  The store is read
+        directly, so this is independent of ``_promoted_pairs``' grow_mask
+        ``drop_all``: under grow_mask other-stage pairs are never trained on,
+        but they are used for selection.  ``info`` holds JSON counts.
+        """
+        stage = int(stage)
+        episodes = [
+            e for e in read_episodes(self.config.episodes_path)
+            if e.verified and int(e.stage) != stage
+        ]
+        promoted = self.store.load_promoted_pairs()
+        own: set[int] = set()
+        for span in self._pair_stage_spans():
+            if span["stage"] == stage:
+                own.update(range(span["start"], span["start"] + span["n"]))
+        sources = (
+            ("episodes", [self._episode_pair(e) for e in episodes]),
+            ("promoted", [pair for i, pair in enumerate(promoted) if i not in own]),
+            ("general", list(self.general_distill_pairs)),
+            ("replay", list(self.replay_pairs)),
+        )
+        out: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        by_source: dict[str, int] = {}
+        n_candidates = 0
+        for name, items in sources:
+            kept = 0
+            for prompt, completion in items:
+                pair = (str(prompt), str(completion))
+                n_candidates += 1
+                if pair in seen:
+                    continue
+                seen.add(pair)
+                out.append(pair)
+                kept += 1
+            by_source[name] = int(kept)
+        return out, {
+            "n_pairs": int(len(out)),
+            "by_source": by_source,
+            "n_duplicates": int(n_candidates - len(out)),
+            "n_own_promoted_excluded": int(len(own & set(range(len(promoted))))),
+        }
+
     def _store_rows(self, adapter_name: str, rows: Sequence[Mapping[str, Any]]) -> None:
         cache = self._row_cache.setdefault(str(adapter_name), {})
         for row in rows:
@@ -1577,6 +1628,10 @@ class IdleSleepRunner:
                 )
         if getattr(bb, "tune_wants_stage", False):
             tune_extra["stage"] = int(stage)
+        if getattr(bb, "tune_wants_other_pairs", False):
+            other_pairs, other_info = self._other_stage_pairs(int(stage))
+            tune_extra["other_pairs"] = other_pairs
+            extra_entry["other_pairs"] = other_info
         tune_res = bb.tune(
             task_pairs,
             steps=int(cfg.tune_steps),

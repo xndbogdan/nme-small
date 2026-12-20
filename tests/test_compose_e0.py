@@ -650,7 +650,10 @@ def test_crossed_flag_errors(tmp_path, files, capsys):
         (["--block", f"0={files.a0}", "--nll-pairs", "all", "--out", out], "needs --a-block"),
         (["--a-block", f"0={files.a0}", "--null-batch-size", "1", "--out", out], "go together"),
         (["--a-block", f"0={files.a0}", "--pairs-a", files.a0, "--out", out], "need --interference"),
-        (["--block", f"0={files.a0}", "--mechanism", "sparse", "--out", out], "Gate 1"),
+        (["--block", f"0={files.a0}", "--mechanism", "sparse", "--out", out],
+         "--mechanism sparse needs --a-block/--b-block"),
+        (["--block", f"0={files.a0}", "--sparse-decode", "csr", "--out", out],
+         "--sparse-decode needs --mechanism sparse"),
         (["--block", f"0={files.a0}", "--repetition-penalty", "0", "--out", out], "must be > 0"),
     ]
     for argv, message in cases:

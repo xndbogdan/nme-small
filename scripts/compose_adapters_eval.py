@@ -33,8 +33,20 @@ Step 3, Gate 0 (E0 Phase 0, LoRA only)
 Every flag below is opt-in.  Without them the script runs and writes exactly
 as before (same backbone config, same calls, same JSON keys).
 
-* ``--mechanism {lora,sparse}``: only ``lora`` exists; ``sparse`` stops with a
-  "Gate 1" error until ``nme/sparse_delta.py`` lands.
+* ``--mechanism {lora,sparse}`` (default ``lora``).  ``sparse`` (step 3,
+  Gate 1) needs crossed blocks, ``--adapter-rank 1`` and ``--sparse-decode
+  {csr,segment,ell}`` (the kernel of the runs that trained the blocks: a
+  block file whose run summary -- ``summary.json`` next to the file or one
+  directory up -- records another ``sparse_decode`` or ``delta_dtype`` is
+  refused).  It loads ``SparseDeltaBackbone`` (``nme/sparse_delta.py``);
+  ``START:END`` is a slot range, and a block without one must be one slot.
+  A mode's state is the concatenation of its blocks' slots (``base`` is one
+  empty slot) after a disjointness check, so no slot mask is needed.  Before
+  the model loads: every A block has the same support (mask digest), every B
+  file's A part ``[0, START)`` has that support (the entries B was kept off),
+  and every (A_i, B_j) pair is disjoint.  Digests are raw (indices and
+  values); ``--expect-a-digest`` compares them.  rho uses the same forward
+  hooks, with ``||Delta x||`` from each block's dense fp32 delta.
 * ``--repetition-penalty P``: passed to ``HybridBackboneConfig`` (default: the
   model's own value, as before).
 * ``--parity-source SUMMARY``: the driver summary this compose is pinned to.
@@ -171,6 +183,13 @@ from nme.adapter_compose import (  # noqa: E402
 )
 from nme.hybrid_backbone import HybridBackboneConfig, HybridLlmBackbone  # noqa: E402
 from nme.hybrid_bugfix import RealPytestVerifier  # noqa: E402
+from nme.sparse_delta import (  # noqa: E402
+    SPARSE_DECODES,
+    SparseAdapterState,
+    SparseConfig,
+    SparseDeltaBackbone,
+    mask_digest_of,
+)
 from nme.hybrid_repo_api import (  # noqa: E402
     REPO_API_FAMILIES,
     build_repo_api_prompt,
@@ -190,10 +209,6 @@ TARGET_MODULES = (
     "gate_proj", "up_proj", "down_proj",
 )
 MECHANISMS = ("lora", "sparse")
-SPARSE_GATE1_MESSAGE = (
-    "--mechanism sparse is step 3 Gate 1 (nme/sparse_delta.py, sparse slot "
-    "stacking) and is not implemented yet; only --mechanism lora works"
-)
 LEGACY_MODES = "base,sum,oracle"
 CROSSED_MODES = "base,only,sum"
 DOC_GUARD = "doc_guard"
@@ -548,8 +563,11 @@ class Scorer:
     are cached by ``(split, task_id, active function digests, batch size)``.
     """
 
-    def __init__(self, backbone, blocks: dict, template, verifier, args, *, legacy: bool):
+    def __init__(self, backbone, blocks: dict, template, verifier, args, *, legacy: bool,
+                 sparse: bool = False):
         self.backbone = backbone
+        # --mechanism sparse: blocks are SparseAdapterStates (raw digests, slot stacking).
+        self.sparse = bool(sparse)
         self.blocks = blocks
         self.template = template
         self.verifier = verifier
@@ -557,8 +575,9 @@ class Scorer:
         self.batch_size = int(args.batch_size)
         self.max_seq_len = int(args.max_seq_len)
         self.legacy = bool(legacy)
+        digest = sparse_digest if self.sparse else function_digest
         self.digests = (
-            {} if legacy else {name: function_digest(state) for name, state in blocks.items()}
+            {} if legacy else {name: digest(state) for name, state in blocks.items()}
         )
         self.cache: dict | None = None if legacy else {}
         self.nll_cache: dict = {}
@@ -570,7 +589,8 @@ class Scorer:
     def load(self, active: tuple, name: str) -> None:
         if not self.legacy and self._loaded == tuple(active):
             return
-        state = stack_blocks([self.blocks[b] for b in active], template=self.template, name=name)
+        stack = stack_sparse if self.sparse else stack_blocks
+        state = stack([self.blocks[b] for b in active], template=self.template, name=name)
         self.backbone.load_adapter_state(state, activate_name=name)
         self._loaded = tuple(active)
 
@@ -761,6 +781,248 @@ class ResponseMeter:
         return (self.sums[side][name][key] / max(1, self.tokens[side])) ** 0.5
 
 
+class SparseResponseMeter(ResponseMeter):
+    """``ResponseMeter`` for sparse blocks (same hooks, sides and tokens).
+
+    Per hook call, each block's merged slots of the wrapper become a dense
+    fp32 delta ``dW`` (unique indices: ``index_copy_`` is exact), and
+    ``||dW x||^2`` is summed in fp64 over token chunks of ``x @ dW^T``
+    (at most ``chunk_mb`` of fp32 output per chunk).
+    """
+
+    def __init__(self, backbone, blocks: dict, *, chunk_mb: float = 64.0):
+        self.backbone = backbone
+        self.names = list(blocks)
+        self.sums: dict[str, dict] = {}
+        self.tokens: dict[str, int] = {}
+        self.terms: dict[str, tuple] = {}
+        self.chunk_bytes = max(1, int(float(chunk_mb) * 2**20))
+        for key, wrapper in backbone.wrappers.items():
+            device = wrapper.device
+            out_f, in_f = int(wrapper.out_features), int(wrapper.in_features)
+            parts = []
+            for name in self.names:
+                live = [s for s in blocks[name].slots if s is not None]
+                if live:
+                    idx = torch.cat([s.idx[key].to(torch.int64) for s in live])
+                    vals = torch.cat([s.values[key].float() for s in live])
+                else:
+                    idx = torch.empty(0, dtype=torch.int64)
+                    vals = torch.empty(0, dtype=torch.float32)
+                parts.append((name, idx.to(device), vals.to(device)))
+            self.terms[key] = (out_f, in_f, parts)
+
+    def _hook(self, side: str, key: str):
+        sums = self.sums[side]
+
+        def hook(_module, inputs, _output):
+            x = inputs[0].detach().float()
+            x = x.reshape(-1, int(x.shape[-1]))
+            out_f, in_f, parts = self.terms[key]
+            step = max(1, self.chunk_bytes // (4 * out_f))
+            for name, idx, vals in parts:
+                if idx.numel() == 0:
+                    continue
+                dw = torch.zeros(out_f * in_f, dtype=torch.float32, device=x.device)
+                dw.index_copy_(0, idx.to(x.device), vals.to(x.device))
+                dw_t = dw.view(out_f, in_f).t()
+                total = sums[name][key]
+                for i in range(0, int(x.shape[0]), step):
+                    total = total + (x[i:i + step] @ dw_t).double().pow(2).sum()
+                sums[name][key] = total
+        return hook
+
+
+# ---------------------------------------------------------------------------
+# --mechanism sparse: slot blocks
+# ---------------------------------------------------------------------------
+def load_sparse_file(path: Path) -> SparseAdapterState:
+    """A ``sparse_delta`` adapter file (a LoRA file is refused)."""
+    state = SparseDeltaBackbone.load_adapter_file(path)
+    if not isinstance(state, SparseAdapterState):
+        raise ValueError(
+            f"{path}: --mechanism sparse needs a sparse_delta adapter file, got a LoRA adapter"
+        )
+    return state
+
+
+def sparse_slice(state: SparseAdapterState, start: int, end: int, *, name: str) -> SparseAdapterState:
+    """Slots ``[start, end)`` of ``state`` as their own state (CPU clones)."""
+    start, end = int(start), int(end)
+    if not 0 <= start < end <= int(state.rank):
+        raise ValueError(f"slot range [{start}, {end}) outside rank {state.rank}")
+    return SparseAdapterState(
+        slots=[None if s is None else s.clone() for s in state.slots[start:end]],
+        shapes=dict(state.shapes), step=int(state.step), name=str(name),
+        metadata={"source": state.name, "block": [start, end]},
+    )
+
+
+def sparse_digest(state: SparseAdapterState) -> str:
+    """sha256 of the slots as stored (per slot and key: indices and fp32
+    values); a sparse block's function and raw digest."""
+    h = hashlib.sha256(b"sparse-raw-v1")
+    h.update(f"|rank={int(state.rank)}|".encode())
+    for i, slot in enumerate(state.slots):
+        if slot is None:
+            h.update(f"|slot{i}:empty|".encode())
+            continue
+        for key in sorted(slot.idx):
+            idx = slot.idx[key].detach().to("cpu", torch.int32).contiguous()
+            vals = slot.values[key].detach().to("cpu", torch.float32).contiguous()
+            h.update(f"|slot{i}|{key}|{int(idx.numel())}|".encode())
+            h.update(idx.numpy().tobytes())
+            h.update(vals.numpy().tobytes())
+    return h.hexdigest()
+
+
+def sparse_support_digest(state: SparseAdapterState) -> str:
+    """Mask digest of the union of the state's slots (indices only)."""
+    live = [s for s in state.slots if s is not None]
+    union = {}
+    for key in state.shapes:
+        parts = [s.idx[key].to(torch.int64) for s in live]
+        idx = torch.sort(torch.cat(parts)).values if parts else torch.empty(0, dtype=torch.int64)
+        union[key] = idx.to(torch.int32)
+    return mask_digest_of(union)
+
+
+def stack_sparse(blocks, *, template: SparseAdapterState, name: str = "composed") -> SparseAdapterState:
+    """The blocks' slots concatenated in block order (no blocks: one empty
+    slot, the frozen base); raises ValueError unless they are disjoint."""
+    blocks = list(blocks)
+    for blk in blocks:
+        if dict(blk.shapes) != dict(template.shapes):
+            raise ValueError(f"block {blk.name!r} has different shapes")
+    slots = [s for blk in blocks for s in blk.slots] or [None]
+    state = SparseAdapterState(slots=slots, shapes=dict(template.shapes), step=0, name=str(name))
+    state.check_disjoint()
+    return state
+
+
+def sparse_block_source(path: Path, decode: str, delta_dtype: str) -> dict:
+    """The run that saved a sparse block file (``summary.json`` next to it or
+    one directory up) must have used this decode kernel and delta dtype."""
+    path = Path(path)
+    for cand in (path.parent / "summary.json", path.parent.parent / "summary.json"):
+        if cand.is_file():
+            break
+    else:
+        return {"path": str(path), "summary": None, "status": "no_source_summary"}
+    cfg = (json.loads(cand.read_text(encoding="utf-8")) or {}).get("config") or {}
+    if cfg.get("mechanism") != "sparse":
+        raise ValueError(
+            f"{path}: its run summary {cand} is not a --mechanism sparse run "
+            f"(config.mechanism={cfg.get('mechanism')!r})"
+        )
+    src_decode = cfg.get("sparse_decode")
+    src_dtype = (cfg.get("sparse") or {}).get("delta_dtype")
+    if src_decode != decode:
+        raise ValueError(
+            f"--sparse-decode {decode}: {path} comes from a run with sparse_decode "
+            f"{src_decode!r} ({cand}); compose must use the kernel the blocks were trained with"
+        )
+    if src_dtype is not None and src_dtype != delta_dtype:
+        raise ValueError(
+            f"{path}: its run used sparse delta_dtype {src_dtype!r}, compose uses {delta_dtype!r} ({cand})"
+        )
+    return {"path": str(path), "summary": str(cand), "status": "match",
+            "sparse_decode": src_decode, "delta_dtype": src_dtype}
+
+
+def load_sparse_blocks(args, a_spec, b_spec, sparse_cfg: SparseConfig):
+    """Crossed sparse blocks -> ``(blocks, block_info, expected, sparse_info)``.
+
+    Raises ValueError: a LoRA file; an unranged block of more than one slot;
+    a B block without an A part; ``--expect-a-digest`` mismatch (raw digest);
+    A blocks with different supports; a B file whose A part has another
+    support than the A blocks; an (A_i, B_j) pair that overlaps.
+    """
+    expected = None
+    if args.expect_a_digest is not None:
+        e_path, e_rng = _range_spec(args.expect_a_digest, "--expect-a-digest")
+        e_raw = load_sparse_file(e_path)
+        e_state = sparse_slice(e_raw, *(e_rng or (0, int(e_raw.rank))), name="expected")
+        expected = {"path": str(e_path), "range": list(e_rng) if e_rng else None,
+                    "function_digest": sparse_digest(e_state)}
+    blocks: dict = {}
+    block_info: list[dict] = []
+    sources: list[dict] = []
+    for role, spec in (("A", a_spec), ("B", b_spec)):
+        flag = "--a-block" if role == "A" else "--b-block"
+        for idx, (stage, path, rng) in enumerate(spec):
+            name = f"{role}{idx}"
+            raw = load_sparse_file(path)
+            if rng is None and int(raw.rank) > 1:
+                raise ValueError(
+                    f"{flag} {stage}={path} has {raw.rank} slots: give the block's :START:END "
+                    "(a sparse stage block is one slot)"
+                )
+            lo, hi = rng if rng is not None else (0, int(raw.rank))
+            state = sparse_slice(raw, lo, hi, name=f"{name}:{Path(path).name}[{lo}:{hi}]")
+            digest = sparse_digest(state)
+            info = {
+                "name": name, "role": role, "stage": int(stage), "path": str(path),
+                "range": list(rng) if rng else None, "rank": int(state.rank),
+                "function_digest": digest, "raw_digest": digest,
+                "support_digest": sparse_support_digest(state),
+            }
+            if role == "B":
+                if lo <= 0:
+                    raise ValueError(f"--b-block {path}: no A part ([0, {lo}) is empty)")
+                a_part = sparse_slice(raw, 0, lo, name=f"{name}:A-part")
+                part = {"range": [0, int(lo)], "function_digest": sparse_digest(a_part),
+                        "support_digest": sparse_support_digest(a_part), "matches_expected": None}
+                if expected is not None:
+                    part["matches_expected"] = part["function_digest"] == expected["function_digest"]
+                    if not part["matches_expected"]:
+                        raise ValueError(
+                            f"--expect-a-digest: the A part [0, {lo}) of {path} is not "
+                            f"{expected['path']} (raw sparse digest {part['function_digest'][:12]} "
+                            f"!= {expected['function_digest'][:12]})"
+                        )
+                info["a_part"] = part
+            sources.append({"name": name, **sparse_block_source(path, sparse_cfg.decode,
+                                                                sparse_cfg.delta_dtype)})
+            blocks[name] = state
+            block_info.append(info)
+    names = list(blocks)
+    for name in names[1:]:
+        if dict(blocks[name].shapes) != dict(blocks[names[0]].shapes):
+            raise ValueError(f"block {name} has different shapes from {names[0]}")
+    a_infos = [b for b in block_info if b["role"] == "A"]
+    b_infos = [b for b in block_info if b["role"] == "B"]
+    a_supports = sorted({b["support_digest"] for b in a_infos})
+    if len(a_supports) > 1:
+        raise ValueError(
+            "--mechanism sparse: the A blocks have different supports "
+            f"({', '.join(b['name'] + '=' + b['support_digest'] for b in a_infos)}); every A_i "
+            "must come from one stage-A selection"
+        )
+    for a in a_infos:
+        for b in b_infos:
+            if b["a_part"]["support_digest"] != a["support_digest"]:
+                raise ValueError(
+                    f"sparse pair ({a['name']}, {b['name']}): {a['name']}'s support "
+                    f"{a['support_digest']} is not the set {b['name']} was kept off "
+                    f"(the A part {b['a_part']['range']} of {b['path']} has support "
+                    f"{b['a_part']['support_digest']})"
+                )
+            try:
+                stack_sparse([blocks[a["name"]], blocks[b["name"]]], template=blocks[names[0]],
+                             name=f"check:{a['name']}+{b['name']}")
+            except ValueError as exc:
+                raise ValueError(f"sparse pair ({a['name']}, {b['name']}) is not disjoint: {exc}") from None
+    sparse_info = {
+        "decode": str(sparse_cfg.decode),
+        "sparse_config": sparse_cfg.to_dict(),
+        "a_support_digest": a_supports[0] if a_supports else None,
+        "pairs_checked": int(len(a_infos) * len(b_infos)),
+        "block_sources": sources,
+    }
+    return blocks, block_info, expected, sparse_info
+
+
 def _median(values) -> float | None:
     vals = [v for v in values if v is not None]
     return float(statistics.median(vals)) if vals else None
@@ -774,7 +1036,8 @@ def rho_report(
     response on its own stage's inputs, per wrapper (base activations)."""
     scorer.load((), scorer._state_name("rho", ()))
     names = list(a_names) + list(b_names)
-    meter = ResponseMeter(backbone, {n: scorer.blocks[n] for n in names})
+    meter_cls = SparseResponseMeter if getattr(scorer, "sparse", False) else ResponseMeter
+    meter = meter_cls(backbone, {n: scorer.blocks[n] for n in names})
     meter.measure("A", pairs_a, max_length)
     meter.measure("B", pairs_b, max_length)
     out = {}
@@ -860,7 +1123,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, required=True)
     # Step 3 Gate 0 (all opt-in; see the module docstring).
     parser.add_argument("--mechanism", choices=MECHANISMS, default="lora",
-                        help="lora (default); sparse is Gate 1 and not implemented yet")
+                        help="lora (default) or sparse (crossed sparse_delta blocks; needs "
+                        "--adapter-rank 1 and --sparse-decode)")
+    parser.add_argument("--sparse-decode", choices=SPARSE_DECODES, default=None,
+                        help="sparse: the gather kernel (the one the blocks' runs used)")
     parser.add_argument("--repetition-penalty", type=float, default=None,
                         help="passed to every generate call (default: the model's own)")
     parser.add_argument("--parity-source", type=Path, default=None,
@@ -934,8 +1200,22 @@ def _subset_modes(text, default_tokens, parse, modes: list[str], flag: str) -> l
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.mechanism != "lora":
-        parser.error(SPARSE_GATE1_MESSAGE)
+    sparse = args.mechanism == "sparse"
+    if args.sparse_decode is not None and not sparse:
+        parser.error("--sparse-decode needs --mechanism sparse")
+    if sparse:
+        problems = []
+        if args.block or not (args.a_block or args.b_block):
+            problems.append("--mechanism sparse needs --a-block/--b-block (crossed sparse blocks), "
+                            "not --block")
+        if int(args.adapter_rank) != 1:
+            problems.append(f"--mechanism sparse needs --adapter-rank 1 (one slot per stage block), "
+                            f"got {args.adapter_rank}")
+        if args.sparse_decode is None:
+            problems.append("--mechanism sparse needs --sparse-decode {csr,segment,ell} (the kernel "
+                            "of the runs that trained the blocks)")
+        if problems:
+            parser.error("; ".join(problems))
     crossed = bool(args.a_block or args.b_block)
     if crossed and args.block:
         parser.error("--block and --a-block/--b-block are exclusive")
@@ -1081,6 +1361,18 @@ def main(argv: list[str] | None = None) -> None:
         active_of_mode = lambda mode: (  # noqa: E731
             lambda task: route(mode, int(task.stage), block_stages)
         )
+    elif sparse:
+        sparse_cfg = SparseConfig(decode=str(args.sparse_decode))
+        try:
+            blocks, block_info, expected, sparse_info = load_sparse_blocks(args, a_spec, b_spec, sparse_cfg)
+        except ValueError as exc:
+            parser.error(str(exc))
+        for src in sparse_info["block_sources"]:
+            if src["status"] != "match":
+                print(f"WARNING: {src['path']}: no run summary to check --sparse-decode against", flush=True)
+        template = blocks[next(iter(blocks))]
+        block_stages = []
+        active_of_mode = lambda mode: (lambda task, _a=crossed_active(mode): _a)  # noqa: E731
     else:
         expected = None
         try:
@@ -1200,6 +1492,8 @@ def main(argv: list[str] | None = None) -> None:
                 if crossed and null_modes else None
             ),
         })
+        if sparse:
+            config["sparse"] = sparse_info
     result: dict = {"config": config, "modes": {}}
 
     if source is not None:
@@ -1233,10 +1527,16 @@ def main(argv: list[str] | None = None) -> None:
     )
     if args.repetition_penalty is not None:
         cfg_kwargs["repetition_penalty"] = float(args.repetition_penalty)
-    backbone = HybridLlmBackbone.load(HybridBackboneConfig(**cfg_kwargs))
+    if sparse:
+        backbone = SparseDeltaBackbone.load(HybridBackboneConfig(**cfg_kwargs), sparse_cfg)
+    else:
+        backbone = HybridLlmBackbone.load(HybridBackboneConfig(**cfg_kwargs))
     print(f"loaded {args.model_id} in {time.perf_counter() - t0:.1f}s", flush=True)
 
-    scorer = Scorer(backbone, blocks, template, verifier, args, legacy=not crossed)
+    if sparse:
+        scorer = Scorer(backbone, blocks, template, verifier, args, legacy=False, sparse=True)
+    else:
+        scorer = Scorer(backbone, blocks, template, verifier, args, legacy=not crossed)
     if source is not None and "base" not in modes:
         result["parity"]["checks"].append({
             "where": "base", "check": "doc_guard.frozen.api100.task_checks",
