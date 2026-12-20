@@ -1512,19 +1512,24 @@ class IdleSleepRunner:
                 )
                 if b_lr_scale != 1.0:
                     tune_extra["lora_b_lr_scale"] = b_lr_scale
-                # New-component function step per unit of lora_B change is
-                # ``lora_scale_ratio`` times the pre-grow one; the effective
-                # step relative to a shared-subspace tune is their product.
-                isolation.update(
-                    {
-                        "lora_scale_ratio": float(rank_before) / float(rank_grown),
-                        "lr": float(cfg.lr),
-                        "lora_b_lr_scale": float(b_lr_scale),
-                        "lora_b_lr": float(cfg.lr) * float(b_lr_scale),
-                        "effective_step_ratio": float(b_lr_scale)
-                        * float(rank_before) / float(rank_grown),
-                    }
-                )
+                if getattr(bb, "mechanism", "lora") != "lora":
+                    # A non-LoRA block (a KV-cartridge slot) has no LoRA scale
+                    # or lora_B lr: record only the lr its tune was given.
+                    isolation["lr"] = float(cfg.lr)
+                else:
+                    # New-component function step per unit of lora_B change is
+                    # ``lora_scale_ratio`` times the pre-grow one; the effective
+                    # step relative to a shared-subspace tune is their product.
+                    isolation.update(
+                        {
+                            "lora_scale_ratio": float(rank_before) / float(rank_grown),
+                            "lr": float(cfg.lr),
+                            "lora_b_lr_scale": float(b_lr_scale),
+                            "lora_b_lr": float(cfg.lr) * float(b_lr_scale),
+                            "effective_step_ratio": float(b_lr_scale)
+                            * float(rank_before) / float(rank_grown),
+                        }
+                    )
         distill_weight = max(0.0, float(cfg.distill_weight))
         if distill_weight > 0.0 or cfg.distill_measure:
             limit = int(cfg.max_distill_pairs)
@@ -1570,6 +1575,8 @@ class IdleSleepRunner:
                     f"(no promoted or general pairs to distill from: active {active_name}); "
                     "this attempt is an undistilled tune"
                 )
+        if getattr(bb, "tune_wants_stage", False):
+            tune_extra["stage"] = int(stage)
         tune_res = bb.tune(
             task_pairs,
             steps=int(cfg.tune_steps),

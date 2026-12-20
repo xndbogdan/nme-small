@@ -537,22 +537,35 @@ def test_topk_kl_analytic_gradient_matches_autograd(k) -> None:
 
 
 _PEAK_RSS_SCRIPT = """
-import resource, sys, torch
+import sys, torch
 from nme.hybrid_backbone import chunked_causal_lm_loss, chunked_topk_kl_loss
+
+
+def peak_rss_kb():
+    # This process's own peak RSS (VmHWM, reset at exec).  Not ru_maxrss:
+    # Linux carries the parent's peak RSS into it across (v)fork + exec, so a
+    # large test process (one holding a real model) would hide the chunk's peak.
+    with open("/proc/self/status") as status:
+        for line in status:
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    raise RuntimeError("no VmHWM in /proc/self/status")
+
+
 torch.set_num_threads(1)
 torch.manual_seed(0)
 mode, n, vocab, k = sys.argv[1], 128, 151936, 64
 logits = torch.randn(1, n + 1, vocab, dtype=torch.float16).requires_grad_(True)
 ids = (torch.arange(k)[None] + torch.randint(0, vocab, (n, 1))) % vocab
 labels = torch.randint(0, vocab, (1, n + 1))
-base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+base = peak_rss_kb()
 if mode == "kl":
     chunked_topk_kl_loss(
         logits[0, :n], ids, torch.full((n, k), -5.0), torch.full((n,), -0.5), chunk_size=n
     ).backward()
 else:
     chunked_causal_lm_loss(logits, labels, vocab, chunk_size=n + 1).backward()
-print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - base)
+print(peak_rss_kb() - base)
 """
 
 

@@ -37,6 +37,20 @@ runs on four extra dev tasks (``make_repo_api_extra_dev``) and every tune
 attempt records its per-task dev counts, from which
 ``scripts/repo_api_seed_report.py`` still reports the two-task dev counts.  The
 suite, the stream tasks and the locked tasks are the same with or without it.
+
+Optional (``--mechanism kv_cartridge``, default ``lora``): the stage-routed
+runner (``--stage-isolation route --isolation-rank 1``) with one KV-cache
+cartridge slot per stage block instead of a LoRA block
+(``nme/kv_cartridge.py``; ``--cartridge-init/-p/-train/-max-queries``).  The arm
+is pinned to a LoRA route run (``--stream-from``) and stops with
+``StreamParityError`` unless it reproduces that run's frozen block (base
+retention metrics, doc-guard task checks, frozen locked code, frozen HumanEval
+pass vectors and canonical NLL), the practice exercises accepted before its
+first sleep cycle and each stage's routers (later practice samples the promoted
+blocks: it, and the routers built from it once it differed, are recorded as
+``mechanism_dependent`` instead).  After every sleep cycle
+each recorded stage block's slot must have been built for that stage, and the
+forced-block audit skips ``all_blocks`` (one slot per row).
 """
 
 from __future__ import annotations
@@ -80,6 +94,12 @@ from nme.coding_probe import (  # noqa: E402
     summarize_coding_probe,
 )
 from nme.hybrid_backbone import HybridBackboneConfig, HybridLlmBackbone  # noqa: E402
+from nme.kv_cartridge import (  # noqa: E402
+    CARTRIDGE_INITS,
+    CARTRIDGE_TRAIN_MODES,
+    CartridgeConfig,
+    KvCartridgeBackbone,
+)
 from nme.hybrid_bugfix import RealPytestVerifier  # noqa: E402
 from nme.hybrid_nme import paired_bootstrap_ci  # noqa: E402
 from nme.hybrid_repo_api import (  # noqa: E402
@@ -474,7 +494,11 @@ def _forced_block_audit(backbone, runner, coding_ctx: dict, args) -> dict:
     """Under --stage-isolation route the router sends HumanEval prompts to
     the frozen base, so the routed audit says nothing about the blocks.  This
     scores the audit subset with each stage's blocks forced on (and with all
-    blocks summed): what a misrouted general prompt would get.  Diagnostic."""
+    blocks summed): what a misrouted general prompt would get.  Diagnostic.
+
+    A backbone without multi-block rows (``supports_multi_slot_rows=False``:
+    KV cartridges, one slot per row) gets an ``all_blocks`` record that says
+    it was skipped and why, instead of a score."""
     if getattr(runner, "router", None) is None:
         return {}
     blocks = runner._read_stage_blocks()
@@ -490,8 +514,15 @@ def _forced_block_audit(backbone, runner, coding_ctx: dict, args) -> dict:
         masks[f"stage_{stage}"] = mask
     if len(masks) > 1:
         masks["all_blocks"] = [1.0] * rank
+    # A cartridge backbone serves one slot per row: summing every stage's
+    # block would put several slots in one row, which it refuses.
+    multi_block_rows = bool(getattr(backbone, "supports_multi_slot_rows", True))
     out: dict = {}
     for name, mask in masks.items():
+        if name == "all_blocks" and not multi_block_rows:
+            out[name] = {"mask": mask, "skipped": True, "reason": _ALL_BLOCKS_SKIP_REASON}
+            print(f"  coding probe {name} forced on: skipped ({_ALL_BLOCKS_SKIP_REASON})", flush=True)
+            continue
         with backbone.fixed_rank_mask(mask):
             res = _measure_coding_probe(backbone, coding_ctx["audit"], args)
         out[name] = {"mask": mask, **summarize_coding_probe(res)}
@@ -790,6 +821,403 @@ def _pinned_stream_records(path: Path) -> dict[int, list[dict]]:
         if records:
             out[int(entry.get("stage", -1))] = [dict(r) for r in records]
     return out
+
+
+# ---------------------------------------------------------------------------
+# --mechanism kv_cartridge: per-stage KV-cache cartridges behind the router
+# ---------------------------------------------------------------------------
+MECHANISMS = ("lora", "kv_cartridge")
+_CARTRIDGE_FLAGS = ("cartridge_init", "cartridge_p", "cartridge_train", "cartridge_max_queries")
+_ALL_BLOCKS_SKIP_REASON = (
+    "multi-slot rows not supported (supports_multi_slot_rows=False: one cartridge slot per row)"
+)
+
+
+def _mechanism(args) -> str:
+    """``--mechanism`` (hand-built namespaces without it are LoRA runs)."""
+    return str(getattr(args, "mechanism", None) or "lora")
+
+
+def _cartridge_config(args) -> CartridgeConfig:
+    """``CartridgeConfig`` from the ``--cartridge-*`` flags (unset = its default)."""
+    base = CartridgeConfig()
+
+    def pick(flag: str, default):
+        value = getattr(args, flag, None)
+        return default if value is None else value
+
+    return CartridgeConfig(
+        init=str(pick("cartridge_init", base.init)),
+        p=int(pick("cartridge_p", base.p)),
+        train=str(pick("cartridge_train", base.train)),
+        max_queries=int(pick("cartridge_max_queries", base.max_queries)),
+    )
+
+
+def _mechanism_flag_errors(args) -> list[str]:
+    """Why the ``--mechanism`` / ``--cartridge-*`` flags cannot run (empty: they can).
+
+    A cartridge arm reuses the stage-routed runner with one slot per stage
+    block, so it needs the route recipe at rank 1, and it is pinned to a LoRA
+    route run (``--stream-from``) whose frozen block, practice and routers it
+    must reproduce.  The LoRA-only knobs it would silently ignore (or record
+    as applied) must be off.
+    """
+    mechanism = _mechanism(args)
+    if mechanism not in MECHANISMS:
+        return [f"--mechanism must be one of {list(MECHANISMS)}, got {mechanism!r}"]
+    given = [
+        "--" + flag.replace("_", "-") for flag in _CARTRIDGE_FLAGS
+        if getattr(args, flag, None) is not None
+    ]
+    if mechanism != "kv_cartridge":
+        return [f"{', '.join(given)} need --mechanism kv_cartridge"] if given else []
+    need = "--mechanism kv_cartridge needs"
+    errors: list[str] = []
+    if str(getattr(args, "stage_isolation", "none")) != "route":
+        errors.append(f"{need} --stage-isolation route (one cartridge slot per routed stage block)")
+    if int(getattr(args, "isolation_rank", 4)) != 1:
+        errors.append(
+            f"{need} --isolation-rank 1 (each later stage grows exactly one slot), "
+            f"got {getattr(args, 'isolation_rank', 4)}"
+        )
+    if int(getattr(args, "adapter_rank", 4)) != 1:
+        errors.append(
+            f"{need} --adapter-rank 1 (v0 is one empty slot), got {getattr(args, 'adapter_rank', 4)}"
+        )
+    penalty = getattr(args, "repetition_penalty", None)
+    if penalty is None or float(penalty) != 1.0:
+        errors.append(
+            f"{need} --repetition-penalty 1.0 (a penalty would hit the doc teacher's in-prompt "
+            f"doc tokens but not the cartridge's), got {penalty}"
+        )
+    if float(getattr(args, "distill_weight", 0.0) or 0.0) != 0.0:
+        errors.append(
+            f"{need} --distill-weight 0 (the cartridge ignores LoRA's KL term, and "
+            "--cartridge-train kl distils from its own doc teacher)"
+        )
+    if bool(getattr(args, "distill_measure", False)):
+        errors.append(
+            "--mechanism kv_cartridge does not support --distill-measure (its tune "
+            "measures no LoRA distillation KL)"
+        )
+    if bool(getattr(args, "isolation_lr_compensation", True)):
+        errors.append(
+            f"{need} --no-isolation-lr-compensation (the lora_B lr scale means nothing for a slot)"
+        )
+    if not getattr(args, "stream_from", None):
+        errors.append(
+            f"{need} --stream-from <LoRA route run summary.json> (the same stream pairs, and its "
+            "frozen block, practice and routers are checked against that run)"
+        )
+    try:
+        _cartridge_config(args)
+    except (TypeError, ValueError) as exc:
+        errors.append(f"--cartridge-*: {exc}")
+    return errors
+
+
+def _mechanism_config(cart_cfg: CartridgeConfig) -> dict:
+    """``payload["config"]`` entries of a kv_cartridge run (a LoRA run adds none)."""
+    return {
+        "mechanism": "kv_cartridge",
+        "target_modules": [],
+        "cartridge_init": str(cart_cfg.init),
+        "cartridge_p": int(cart_cfg.p),
+        "cartridge_train": str(cart_cfg.train),
+        "cartridge_max_queries": int(cart_cfg.max_queries),
+        "cartridge": cart_cfg.to_dict(),
+    }
+
+
+def _check_slot_stages(backbone, runner) -> list[dict]:
+    """kv_cartridge, after each ``run_once``: every slot of every recorded
+    stage block was built for that block's stage, and no slot outside the
+    blocks holds a cartridge.  Raises RuntimeError otherwise.
+
+    The stage a slot was built for comes from the runner (``tune(stage=)``),
+    never from the slot index: when stage A is rejected, stage B owns slot 0.
+    """
+    slots = list(backbone.slots)
+    covered: set[int] = set()
+    out: list[dict] = []
+    for block in runner._read_stage_blocks():
+        stage, start, end = int(block["stage"]), int(block["start"]), int(block["end"])
+        digests: list[str] = []
+        for index in range(start, end):
+            slot = slots[index] if 0 <= index < len(slots) else None
+            built_for = None if slot is None else (getattr(slot, "meta", None) or {}).get("stage")
+            if built_for is None or int(built_for) != stage:
+                state = "is empty" if slot is None else f"was built for stage {built_for}"
+                raise RuntimeError(
+                    f"kv_cartridge: stage block {block} owns slot {index}, which {state}; "
+                    "the slot list and stage_blocks.json disagree"
+                )
+            covered.add(index)
+            digests.append(str(slot.digest()))
+        out.append({"stage": stage, "start": start, "end": end, "slot_digests": digests})
+    stray = [i for i, slot in enumerate(slots) if slot is not None and i not in covered]
+    if stray:
+        raise RuntimeError(
+            f"kv_cartridge: slot(s) {stray} hold a cartridge but belong to no recorded stage block"
+        )
+    return out
+
+
+# Parity of a kv_cartridge run with its --stream-from source run.  The arm is
+# only comparable with the LoRA route run it is pinned to if everything that
+# does not depend on the mechanism is the same: the frozen block (v0 is the
+# plain sdpa model, so frozen generations and scores must match bit for bit),
+# the practice exercises sampled before the first sleep cycle (under v0) and
+# the routers (built from the episode prompts and the general pairs).  Checks
+# whose inputs depend on the mechanism (later practice, and the routers once
+# that practice differed) are recorded but not enforced.  Only fields the source run
+# recorded are compared; a field the source has and this run lacks is a
+# mismatch (a flag differs between the runs).
+class StreamParityError(RuntimeError):
+    """A --mechanism kv_cartridge run diverged from its --stream-from source run."""
+
+
+_ABSENT = object()
+
+
+def _stream_parity_on(args) -> bool:
+    return _mechanism(args) == "kv_cartridge" and bool(getattr(args, "stream_from", None))
+
+
+def _load_parity_source(path) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _dig(data, *path):
+    """``data[path[0]][path[1]]...``, or ``_ABSENT`` when any key is missing."""
+    for key in path:
+        if not isinstance(data, dict) or key not in data:
+            return _ABSENT
+        data = data[key]
+    return data
+
+
+def _lift(fn, value):
+    return _ABSENT if value is _ABSENT else fn(value)
+
+
+def _parity_short(value) -> str:
+    text = "<absent>" if value is _ABSENT else json.dumps(value, sort_keys=True)
+    return text if len(text) <= 160 else text[:157] + "..."
+
+
+def _parity_diff(src, cur, *, limit: int = 6) -> list[str]:
+    """The first differing entries of two JSON values, as readable lines."""
+    out: list[str] = []
+    if isinstance(src, dict) and isinstance(cur, dict):
+        for key in sorted(set(src) | set(cur), key=str):
+            a, b = src.get(key, _ABSENT), cur.get(key, _ABSENT)
+            if a != b:
+                out.append(f"{key}: source {_parity_short(a)} != run {_parity_short(b)}")
+    elif isinstance(src, list) and isinstance(cur, list):
+        if len(src) != len(cur):
+            out.append(f"length: source {len(src)} != run {len(cur)}")
+        for i, (a, b) in enumerate(zip(src, cur)):
+            if a != b:
+                out.append(f"[{i}]: source {_parity_short(a)} != run {_parity_short(b)}")
+    else:
+        out.append(f"source {_parity_short(src)} != run {_parity_short(cur)}")
+    if len(out) > limit:
+        out = out[:limit] + [f"... {len(out) - limit} more"]
+    return out
+
+
+def _parity_record(where: str, check: str, source_value, run_value, *, enforce: bool = True) -> dict:
+    """One check: ``match``, ``mismatch`` (with ``detail``) or ``absent_in_source``.
+
+    ``enforce=False`` (a check whose inputs already depend on the mechanism)
+    records a difference as ``mechanism_dependent`` instead of ``mismatch``,
+    so it never stops the run, and marks the record ``enforced: False``.
+    """
+    record: dict = {"where": str(where), "check": str(check)}
+    if not enforce:
+        record["enforced"] = False
+    differs = "mismatch" if enforce else "mechanism_dependent"
+    if source_value is _ABSENT:
+        record["status"] = "absent_in_source"
+        return record
+    if run_value is _ABSENT:
+        record["status"] = differs
+        record["detail"] = ["the source run recorded it, this run did not (a flag differs?)"]
+        return record
+    src = json.loads(json.dumps(_jsonable(source_value)))
+    cur = json.loads(json.dumps(_jsonable(run_value)))
+    # Canonical JSON text as the fallback: NaN == NaN, float bits otherwise exact.
+    if src == cur or json.dumps(src, sort_keys=True) == json.dumps(cur, sort_keys=True):
+        record["status"] = "match"
+    else:
+        record["status"] = differs
+        record["detail"] = _parity_diff(src, cur)
+    return record
+
+
+def _code_rows(rows) -> list:
+    return [[r.get("task_id"), r.get("code")] for r in rows or []]
+
+
+def _probe_view(probe) -> dict:
+    """A coding-probe result as compared: pass counts, the per-problem pass
+    vector and ``canonical_nll``, compared exactly (reruns of the frozen
+    block on the 4-bit GPU reproduce it bit for bit, and v0 is the plain
+    model, so any difference means v0 is not the frozen model).  Error
+    texts are not compared."""
+    return {
+        "passed": probe.get("passed"),
+        "total": probe.get("total"),
+        "rows": [[r.get("task_id"), bool(r.get("passed"))] for r in probe.get("rows") or []],
+        "canonical_nll": probe.get("canonical_nll"),
+    }
+
+
+def _nll_abs_diff(src, cur) -> float | None:
+    try:
+        a, b = float(src["canonical_nll"]), float(cur["canonical_nll"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return float(abs(a - b)) if np.isfinite(a) and np.isfinite(b) else None
+
+
+def _frozen_parity_records(source: dict, payload: dict) -> list[dict]:
+    """The frozen block: the base retention metrics (teacher-forced scores
+    under v0, compared exactly), doc-guard api0/api100 task checks, the
+    frozen locked rows' code and the frozen HumanEval gate/audit results
+    (pass vectors and canonical_nll, exactly)."""
+    where = "frozen"
+    records = [
+        _parity_record(
+            where, "base_retention", _dig(source, "base_retention"), _dig(payload, "base_retention")
+        )
+    ]
+    records += [
+        _parity_record(
+            where, f"doc_guard.frozen.{key}.task_checks",
+            _dig(source, "doc_guard", "frozen", key, "task_checks"),
+            _dig(payload, "doc_guard", "frozen", key, "task_checks"),
+        )
+        for key in ("api0", "api100")
+    ]
+    records.append(
+        _parity_record(
+            where, "frozen_locked.rows[task_id, code]",
+            _lift(_code_rows, _dig(source, "frozen_locked", "rows")),
+            _lift(_code_rows, _dig(payload, "frozen_locked", "rows")),
+        )
+    )
+    for key in ("gate", "audit"):
+        src = _dig(source, "coding_probe", "frozen", key)
+        cur = _dig(payload, "coding_probe", "frozen", key)
+        record = _parity_record(
+            where, f"coding_probe.frozen.{key}[passed, rows, canonical_nll]",
+            _lift(_probe_view, src), _lift(_probe_view, cur),
+        )
+        if src is not _ABSENT and cur is not _ABSENT:
+            diff = _nll_abs_diff(src, cur)
+            if diff is not None:
+                record["canonical_nll_abs_diff"] = diff
+        records.append(record)
+    return records
+
+
+def _source_stage_entry(source: dict, stage: int):
+    history = _dig(source, "nme", "stage_history")
+    for entry in history if isinstance(history, list) else []:
+        if int(entry.get("stage", -1)) == int(stage):
+            return entry
+    return _ABSENT
+
+
+def _practice_accepted(practice) -> list:
+    """(task_id, solution) of a stage's accepted practice exercises; [] when
+    the stage ran no practice (or skipped it)."""
+    return [[a.get("task_id"), a.get("solution")] for a in (practice or {}).get("accepted") or []]
+
+
+def _practice_parity_records(
+    source: dict, stage: int, practice_report: dict | None, *, enforce: bool = True
+) -> list[dict]:
+    """Checked right after practice, before the sleep cycle spends time on it.
+
+    Only practice that ran before any sleep cycle of this run is enforced
+    (``enforce``): it samples v0, the plain model in both arms.  Later
+    practice samples the promoted blocks (LoRA vs cartridge slots), so a
+    difference there is recorded as ``mechanism_dependent``, not a mismatch.
+    """
+    entry = _source_stage_entry(source, stage)
+    src = _lift(lambda e: _practice_accepted(e.get("practice")), entry)
+    return [
+        _parity_record(
+            f"stage {int(stage)} practice", "practice.accepted[task_id, solution]",
+            src, _practice_accepted(practice_report), enforce=enforce,
+        )
+    ]
+
+
+def _router_fingerprints(cycles) -> list:
+    return [(c.get("router") or {}).get("fingerprint") for c in cycles or []]
+
+
+def _router_parity_records(source: dict, stage: int, entry: dict, *, enforce: bool = True) -> list[dict]:
+    """The router of each of the stage's sleep cycles (installed at its start)
+    and the one the routing report read after it.  The router's keys are the
+    logged episode prompts, practice episodes included: once a stage's
+    (mechanism-dependent) practice differed from the source run, its router
+    and every later one are not enforced (``enforce=False``)."""
+    where = f"stage {int(stage)} router"
+    src_entry = _source_stage_entry(source, stage)
+    src_cycles = _ABSENT
+    if src_entry is not _ABSENT and any("router" in c for c in src_entry.get("sleep_cycles") or []):
+        src_cycles = _router_fingerprints(src_entry.get("sleep_cycles"))
+    src_routing = _lift(lambda e: _dig(e, "routing", "router", "fingerprint"), src_entry)
+    return [
+        _parity_record(
+            where, "sleep_cycles[].router.fingerprint",
+            src_cycles, _router_fingerprints(entry.get("sleep_cycles")), enforce=enforce,
+        ),
+        _parity_record(
+            where, "routing.router.fingerprint",
+            src_routing, _dig(entry, "routing", "router", "fingerprint"), enforce=enforce,
+        ),
+    ]
+
+
+def _apply_parity(payload: dict, out_path: Path, source_path, where: str, records: list[dict]) -> None:
+    """Record the checks in ``payload["stream_parity"]``, save the summary and
+    raise ``StreamParityError`` on any mismatch (``mechanism_dependent``
+    records are kept and printed, never raised on)."""
+    block = payload.setdefault("stream_parity", {"source": str(source_path), "checks": []})
+    block["checks"].extend(records)
+    block["n_mismatches"] = int(sum(1 for r in block["checks"] if r["status"] == "mismatch"))
+    counts: dict[str, int] = {}
+    for record in records:
+        counts[record["status"]] = counts.get(record["status"], 0) + 1
+    print(
+        f"  stream parity ({where}) vs {source_path}: "
+        + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())),
+        flush=True,
+    )
+    for record in records:
+        if record["status"] == "mechanism_dependent":
+            print(
+                f"  note: stream parity {record['where']} {record['check']} differs from the "
+                "source run (not enforced: it depends on the mechanism's promoted blocks)",
+                flush=True,
+            )
+    bad = [r for r in records if r["status"] == "mismatch"]
+    if bad:
+        block["failed_at"] = str(where)
+    _save_summary(out_path, payload)
+    if bad:
+        lines = [f"{r['check']}: " + "; ".join(r.get("detail") or []) for r in bad]
+        raise StreamParityError(
+            f"--stream-from {source_path}: this kv_cartridge run diverged from its source "
+            f"run at {where}:\n  " + "\n  ".join(lines)
+        )
 
 
 def _mechanism_report(args, tune_attempts: list[dict]) -> tuple[dict, list[str]]:
@@ -1149,6 +1577,15 @@ def run_nme(
 
     stream_from = getattr(args, "stream_from", None)
     pinned_stream = _pinned_stream_records(Path(stream_from)) if stream_from else {}
+    # --mechanism kv_cartridge: slot/stage bookkeeping checks and parity with
+    # the --stream-from source run (practice and routers, per stage).
+    cartridge = _mechanism(args) == "kv_cartridge"
+    parity_source = _load_parity_source(stream_from) if _stream_parity_on(args) else None
+    # Practice before this run's first sleep cycle samples v0 (enforced);
+    # later practice samples the promoted blocks, and once such practice
+    # differed from the source run, so do the routers built from it.
+    slept_once = False
+    practice_diverged = False
 
     stop_after = getattr(args, "stop_after_stage", None)
     for idx, stage in enumerate(stage_ids):
@@ -1307,6 +1744,14 @@ def run_nme(
                 f"{practice_report['generation_seconds']:.1f}s gen]",
                 flush=True,
             )
+        if parity_source is not None:
+            practice_records = _practice_parity_records(
+                parity_source, int(stage), practice_report, enforce=not slept_once
+            )
+            practice_diverged = practice_diverged or any(
+                r["status"] == "mechanism_dependent" for r in practice_records
+            )
+            _apply_parity(payload, out_path, stream_from, f"stage {stage} practice", practice_records)
 
         stage_steps = _stage_tune_steps(
             args,
@@ -1321,6 +1766,7 @@ def run_nme(
             print(f"  tune steps for stage {stage}: {stage_steps}", flush=True)
 
         cycle = runner.run_once(check_resources=False, allow_grow=None, allow_prune=None)
+        slept_once = True
         attempts = cycle.get("tune_attempts", []) if cycle.get("event") == "sleep_cycle" else []
         print(
             f"  sleep stage {stage}: event={cycle.get('event')} "
@@ -1331,6 +1777,7 @@ def run_nme(
         )
         info = runner.store.active_info() or {}
         active_name = str(info.get("active", active_name))
+        slot_stages = _check_slot_stages(backbone, runner) if cartridge else None
 
         seen_locked = tasks_for_stages(suite["locked"], stage_ids[: idx + 1])
         ev = _evaluate_locked(backbone, seen_locked, verifier, args, retention_ctx)
@@ -1361,6 +1808,12 @@ def run_nme(
             stage_history[-1]["practice_skipped"] = practice_skipped
         if stage_steps is not None:
             stage_history[-1]["tune_steps"] = int(stage_steps)
+        if slot_stages is not None:
+            stage_history[-1]["slot_stages"] = slot_stages
+            stats = getattr(backbone, "cartridge_stats", None)
+            if callable(stats):
+                # Cumulative forward counts; mixed batches are inexact vs frozen on GPU.
+                stage_history[-1]["cartridge_stats"] = stats()
         routing = _routing_report(backbone, runner, suite, args, retention_ctx)
         if routing is not None:
             stage_history[-1]["routing"] = routing
@@ -1376,6 +1829,13 @@ def run_nme(
         if init_info is not None:
             payload["nme"]["init"] = init_info
         _save_summary(out_path, payload)
+        if parity_source is not None:
+            _apply_parity(
+                payload, out_path, stream_from, f"stage {stage} router",
+                _router_parity_records(
+                    parity_source, int(stage), stage_history[-1], enforce=not practice_diverged
+                ),
+            )
         print(_fmt_eval(f"NME stage {stage} cumulative locked", ev["summary"]), flush=True)
         if ev_api100 is not None:
             print(
@@ -1422,6 +1882,10 @@ def run_nme(
     }
     if init_info is not None:
         result["init"] = init_info
+    if cartridge:
+        result["final_slots"] = (
+            final_state.summary()["slots"] if callable(getattr(final_state, "summary", None)) else None
+        )
     if doc_ctx is not None:
         if last_api100 is not None:
             result["locked_api100"] = last_api100
@@ -1460,6 +1924,8 @@ def run_nme(
         forced = _forced_block_audit(backbone, runner, coding_ctx, args)
         if forced:
             result["coding_probe"]["audit_blocks_forced_on"] = forced
+    if cartridge and callable(getattr(backbone, "cartridge_stats", None)):
+        result["cartridge_stats"] = backbone.cartridge_stats()
     payload["nme"] = result
     _save_summary(out_path, payload)
     return result
@@ -1527,6 +1993,39 @@ def main() -> None:
         "route imply --old-stage-pairs drop",
     )
     parser.add_argument("--isolation-rank", type=int, default=4)
+    parser.add_argument(
+        "--mechanism", choices=MECHANISMS, default="lora",
+        help="lora (default): LoRA blocks, as in every earlier run.  kv_cartridge: "
+        "per-stage KV-cache cartridges (activation-space memory, zero weight "
+        "updates; nme/kv_cartridge.py) behind the stage router: each stage's block "
+        "is one cartridge slot built from that stage's API source.  Needs "
+        "--stage-isolation route --isolation-rank 1 --adapter-rank 1 "
+        "--repetition-penalty 1.0 --distill-weight 0 --no-isolation-lr-compensation "
+        "and --stream-from (the LoRA route run it is paired with: its frozen block, "
+        "stage practice and routers must be reproduced exactly, or the run stops); "
+        "steps and lr of --cartridge-train kl come from --tune-steps / --lr",
+    )
+    parser.add_argument(
+        "--cartridge-init", choices=CARTRIDGE_INITS, default=None,
+        help="kv_cartridge: how a stage's slot is built from its doc: kv_full (the "
+        "whole doc's KV), kv_trunc (its first --cartridge-p tokens) or am (Attention "
+        "Matching compaction to --cartridge-p keys per layer and KV head); default am",
+    )
+    parser.add_argument(
+        "--cartridge-p", type=int, default=None,
+        help="kv_cartridge: slot length for kv_trunc / am (clamped to the doc length; "
+        "default 352, the rank-4 LoRA block's parameter count on 7B)",
+    )
+    parser.add_argument(
+        "--cartridge-train", choices=CARTRIDGE_TRAIN_MODES, default=None,
+        help="kv_cartridge: none (default; use the built slot as is, so use "
+        "--tune-attempts 1) or kl (then train its keys/values with top-k KL to the "
+        "frozen model reading the doc, --tune-steps steps at --lr)",
+    )
+    parser.add_argument(
+        "--cartridge-max-queries", type=int, default=None,
+        help="kv_cartridge am: reference queries per KV head (default 8192)",
+    )
     parser.add_argument(
         "--old-stage-pairs", choices=("keep", "drop"), default=None,
         help="drop: a stage's code replay and KL distillation use only the "
@@ -1756,6 +2255,9 @@ def main() -> None:
     if args.stage_isolation == "route" and args.init_adapter:
         # The runner would not know which rank components belong to which stage.
         parser.error("--stage-isolation route does not support --init-adapter")
+    mechanism_errors = _mechanism_flag_errors(args)
+    if mechanism_errors:
+        parser.error("; ".join(mechanism_errors))
     for path in (args.init_adapter, args.init_promoted_pairs, args.init_summary, args.stream_from):
         if path is not None and not Path(path).is_file():
             parser.error(f"file not found: {path}")
@@ -1763,11 +2265,22 @@ def main() -> None:
         parser.error(f"--start-stage must be in [0, {len(REPO_API_FAMILIES) - 1}]")
     out_dir = args.out.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    target_modules = tuple(
-        name.strip() for name in str(args.target_modules).split(",") if name.strip()
-    )
-    if not target_modules:
-        raise ValueError("--target-modules must name at least one module")
+    cart_cfg = _cartridge_config(args) if _mechanism(args) == "kv_cartridge" else None
+    if cart_cfg is not None:
+        # Cartridge slots replace the LoRA wrappers: no target modules.
+        target_modules: tuple[str, ...] = ()
+        if cart_cfg.train == "none" and int(args.tune_attempts) > 1:
+            print(
+                f"WARNING: --cartridge-train none rebuilds the identical slot in each of the "
+                f"{int(args.tune_attempts)} tune attempts; use --tune-attempts 1",
+                flush=True,
+            )
+    else:
+        target_modules = tuple(
+            name.strip() for name in str(args.target_modules).split(",") if name.strip()
+        )
+        if not target_modules:
+            raise ValueError("--target-modules must name at least one module")
     stage_ids = list(range(len(REPO_API_FAMILIES)))
     t_total = time.perf_counter()
 
@@ -1829,7 +2342,10 @@ def main() -> None:
             flush=True,
         )
     t0 = time.perf_counter()
-    backbone = HybridLlmBackbone.load(backbone_cfg)
+    if cart_cfg is not None:
+        backbone = KvCartridgeBackbone.load(backbone_cfg, cart_cfg)
+    else:
+        backbone = HybridLlmBackbone.load(backbone_cfg)
     load_seconds = float(time.perf_counter() - t0)
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
@@ -1839,6 +2355,8 @@ def main() -> None:
         f"params {backbone.n_adapter_params()}",
         flush=True,
     )
+    if cart_cfg is not None:
+        print(f"kv_cartridge: one slot per stage block, {cart_cfg.to_dict()}", flush=True)
     v0 = backbone.adapter_bank["v0"]
     backbone.save_adapter(v0, out_dir / "adapter_v0.pt")
     retention_ctx = _build_retention_ctx(backbone)
@@ -1923,6 +2441,8 @@ def main() -> None:
         "vram_after_load": {k: float(v) for k, v in vram_after_load.items()},
         "base_retention": _retention_summary_view(base_ret),
     }
+    if cart_cfg is not None:
+        payload["config"].update(_mechanism_config(cart_cfg))
     _save_summary(args.out, payload)
 
     backbone.load_adapter_state(v0, activate_name="v0")
@@ -1953,6 +2473,13 @@ def main() -> None:
         )
         _frozen_doc_guard(backbone, doc_ctx, verifier, args, payload)
         _save_summary(args.out, payload)
+    if _stream_parity_on(args):
+        # v0 is the frozen model: the frozen block must reproduce the source
+        # run's before any stage is spent on this arm.
+        _apply_parity(
+            payload, args.out, args.stream_from, "frozen",
+            _frozen_parity_records(_load_parity_source(args.stream_from), payload),
+        )
 
     if args.frozen_only:
         payload["elapsed_seconds"] = float(time.perf_counter() - t_total)

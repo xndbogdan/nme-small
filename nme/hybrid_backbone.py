@@ -553,6 +553,29 @@ class HybridLlmBackbone:
     # loading
     @classmethod
     def load(cls, config: HybridBackboneConfig) -> "HybridLlmBackbone":
+        model, tokenizer = cls._load_base_model(config)
+        wrappers = _replace_with_lora_wrappers(
+            model,
+            target_names=set(config.target_modules),
+            adapter_dtype=_adapter_dtype(config.adapter_dtype),
+            rank=int(config.adapter_rank),
+            alpha=float(config.adapter_alpha),
+            dropout=float(config.adapter_dropout),
+        )
+        return cls(model, tokenizer, config, wrappers)
+
+    @staticmethod
+    def _load_base_model(
+        config: HybridBackboneConfig, *, attn_implementation: str | None = None
+    ) -> tuple[nn.Module, Any]:
+        """Frozen base model + tokenizer, before any adapter is attached.
+
+        Every parameter is frozen, gradient checkpointing is on when
+        configured, ``use_cache`` is off and the model is in eval mode.
+        ``attn_implementation`` (default None: the model's own choice, i.e.
+        the LoRA path's load is unchanged) is passed to ``from_pretrained``;
+        a custom name must be registered with transformers first.
+        """
         if config.disable_hub_kernels:
             os.environ["USE_HUB_KERNELS"] = "NO"
         try:
@@ -596,6 +619,8 @@ class HybridLlmBackbone:
             }
         else:
             kwargs["device_map"] = {"": config.device}
+        if attn_implementation is not None:
+            kwargs["attn_implementation"] = str(attn_implementation)
         warmup_patch = None
         if config.disable_allocator_warmup:
             try:
@@ -631,15 +656,7 @@ class HybridLlmBackbone:
         if hasattr(model, "config"):
             model.config.use_cache = False
         model.eval()
-        wrappers = _replace_with_lora_wrappers(
-            model,
-            target_names=set(config.target_modules),
-            adapter_dtype=_adapter_dtype(config.adapter_dtype),
-            rank=int(config.adapter_rank),
-            alpha=float(config.adapter_alpha),
-            dropout=float(config.adapter_dropout),
-        )
-        return cls(model, tokenizer, config, wrappers)
+        return model, tokenizer
 
     # ------------------------------------------------------------------
     # adapter management / hot-swap
