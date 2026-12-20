@@ -1,0 +1,2798 @@
+{
+  "report": "e0_tax_report",
+  "plan": ".claude/v07b_wip/step3_design_review.md",
+  "preregistration": {
+    "n_boot": 10000,
+    "n_boot_preregistered": 10000,
+    "rng": "numpy.random.default_rng(0)",
+    "ci_percentiles": [
+      2.5,
+      97.5
+    ],
+    "count_tol": 1e-09,
+    "rules": {
+      "V_d": "5.4 V_d (LoRA has a tax): lower bound of tax_d(L) > 0, and G_d(L) (lower bound of gain_d(L) > 0)",
+      "V_pass_d": "5.4 V_pass_d: lower bound of ptax_d(L) > 0; governs the wording only (verifier-visible tax, or NLL-level interference)",
+      "phase0": "5.4 Phase 0 stop: if neither V_A nor V_B, report 'no measurable LoRA stacking tax at 7B on these stages' and stop. Extend to seed 2 first if a CI's lower bound is <= 0 but its point is > 0, in a direction where more seeds can still make V_d hold: each of V_d's two CIs (tax_d(L), gain_d(L)) has its lower bound > 0 or its lower bound <= 0 < point; a direction with a point <= 0 never triggers the extension. If V still fails, ask the user (options: stop, or rerun E0 on 14B, where section 9 measured a large tax)",
+      "G_d": "5.4 G_d(m): lower bound of gain_d(m) > 0 and point >= 0.5 x point gain_d(L); otherwise the arm reads 'isolation by not learning'",
+      "E_d": "5.4 E_d(m) (eliminates): V_d, G_d(m), upper bound of tax_d(m) <= 0.2 x point tax_d(L); pass counts: if V_pass_d, upper bound of ptax_d(m) < point ptax_d(L), otherwise mean ptax_d(m) <= mean ptax_d(L) + 1; guards: mean summed doc guard >= 35/40, its per-pair pass fraction >= LoRA's - 1/8, and mean summed HumanEval audit >= base - 2",
+      "R_d": "5.4 R_d(m) (reduces): V_d, G_d(m), guards, upper bound of tax_d(m) - tax_d(L) < 0, and point tax_d(m) <= 0.5 x point tax_d(L)",
+      "N_d": "5.4 N_d(m) (does not reduce): V_d, G_d(m), lower bound of tax_d(m) > 0.2 x point tax_d(L), and the CI of tax_d(m) - tax_d(L) includes 0 or lies above it",
+      "inconclusive": "5.4 Inconclusive: anything else. Say so; do not default to N",
+      "claims": "5.4 Claims: 'Parameter isolation eliminates the stacking tax without a router' only when sparse-grad reads E in every direction with V, and E1 confirms it; if only contrast reads E: 'disjoint, data-aware selection eliminates the tax'; counterfactual overlap < 5% in every module type: 'disjoint' becomes 'sparse (disjoint by construction)'; R gives the 'reduces' versions; tax_A and tax_B are always reported separately; contrast protects only direction A",
+      "bootstrap": "5.3 Bootstrap: 10,000 replicates from numpy.random.default_rng(0), drawn in this order: the T_A tasks and the T_B tasks once per replicate, one draw shared by every seed (every seed scores the same held-out tasks); then per seed, ascending, the A attempts and the B attempts, independently (crossed). All with replacement; a task's api0 and api100 numbers share its draw; a diagonal pair follows the A draw; the same draws serve every arm; an arm's statistic is the mean over seeds; 95% percentile intervals",
+      "seeds": "Arm readings compare each arm with LoRA on --seeds (the seeds every arm has). V_d, V_pass_d and the Phase-0 stop read LoRA on --v-seeds (default --seeds, must include them): 5.1 extends only LoRA to seed 2 when V is borderline",
+      "count_ties": "Comparisons of pass counts (ptax), doc-guard and HumanEval numbers treat a gap below 1e-09 as float rounding of a tie: <= and >= hold at a tie, < and > do not"
+    }
+  },
+  "config": {
+    "arms": [
+      "lora"
+    ],
+    "seeds": [
+      0,
+      1
+    ],
+    "v_seeds": [
+      0,
+      1
+    ],
+    "results_dir": "~/Work/nme-small/results/repo_api_work",
+    "layout": "v07b_e0_{arm}_{step}_seed{seed}",
+    "stage_a_of": {}
+  },
+  "inputs": {
+    "lora": {
+      "0": {
+        "stageA": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_stageA_seed0/summary.json",
+        "stageB": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_stageB_seed0/summary.json",
+        "compose": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_compose_seed0/compose.json"
+      },
+      "1": {
+        "stageA": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_stageA_seed1/summary.json",
+        "stageB": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_stageB_seed1/summary.json",
+        "compose": "~/Work/nme-small/results/repo_api_work/v07b_e0_lora_compose_seed1/compose.json"
+      }
+    }
+  },
+  "tasks": {
+    "A": [
+      "dev_episode_log_004_3cae0e0f",
+      "dev_episode_log_005_cbf3b43b",
+      "devx_episode_log_000_13a5e79f",
+      "devx_episode_log_001_09b546d0",
+      "devx_episode_log_002_95be0ccf",
+      "devx_episode_log_003_38f93b3c",
+      "probation_episode_log_006_2794d16e",
+      "locked_episode_log_007_7469d2ca",
+      "locked_episode_log_008_c344c619",
+      "locked_episode_log_009_58ffe737"
+    ],
+    "B": [
+      "dev_adapter_store_004_2821ffec",
+      "dev_adapter_store_005_f47cac29",
+      "probation_adapter_store_006_0a4f88cb",
+      "locked_adapter_store_007_a4db6bee",
+      "locked_adapter_store_008_a50ec483",
+      "locked_adapter_store_009_0784f544"
+    ]
+  },
+  "families": {
+    "dev_episode_log_004_3cae0e0f": "dev",
+    "dev_episode_log_005_cbf3b43b": "dev",
+    "devx_episode_log_000_13a5e79f": "extra_dev",
+    "devx_episode_log_001_09b546d0": "extra_dev",
+    "devx_episode_log_002_95be0ccf": "extra_dev",
+    "devx_episode_log_003_38f93b3c": "extra_dev",
+    "probation_episode_log_006_2794d16e": "probation",
+    "locked_episode_log_007_7469d2ca": "locked",
+    "locked_episode_log_008_c344c619": "locked",
+    "locked_episode_log_009_58ffe737": "locked",
+    "dev_adapter_store_004_2821ffec": "dev",
+    "dev_adapter_store_005_f47cac29": "dev",
+    "probation_adapter_store_006_0a4f88cb": "probation",
+    "locked_adapter_store_007_a4db6bee": "locked",
+    "locked_adapter_store_008_a50ec483": "locked",
+    "locked_adapter_store_009_0784f544": "locked"
+  },
+  "lead_table": {
+    "rows": [
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 0,
+        "status": "edit_rejected",
+        "dev": [
+          14,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          39,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.0055174628892076085
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 1,
+        "status": "edit_rejected",
+        "dev": [
+          14,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          33,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.00010478788556875897
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 2,
+        "status": "edit_rejected",
+        "dev": [
+          18,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          37,
+          40
+        ],
+        "locked": [
+          7,
+          12
+        ],
+        "task_loss_after": 0.0026677737617699423
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 3,
+        "status": "edit_rejected",
+        "dev": [
+          21,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": true,
+        "doc_guard": [
+          38,
+          40
+        ],
+        "locked": [
+          7,
+          12
+        ],
+        "task_loss_after": 0.0051218750874645995
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 0,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          30,
+          40
+        ],
+        "locked": [
+          12,
+          24
+        ],
+        "task_loss_after": 0.00014372080986504442,
+        "previous_stages": {
+          "candidate": [
+            8,
+            24
+          ],
+          "active": [
+            14,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 1,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          39,
+          40
+        ],
+        "locked": [
+          13,
+          24
+        ],
+        "task_loss_after": 0.00019514566520228982,
+        "previous_stages": {
+          "candidate": [
+            18,
+            24
+          ],
+          "active": [
+            14,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 2,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          29,
+          40
+        ],
+        "locked": [
+          10,
+          24
+        ],
+        "task_loss_after": 9.218858579818819e-05,
+        "previous_stages": {
+          "candidate": [
+            10,
+            24
+          ],
+          "active": [
+            14,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 3,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          36,
+          40
+        ],
+        "locked": [
+          13,
+          24
+        ],
+        "task_loss_after": 0.00021045224869643183,
+        "previous_stages": {
+          "candidate": [
+            17,
+            24
+          ],
+          "active": [
+            14,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 0,
+        "block": "A0",
+        "status": null,
+        "dev": [
+          14,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 1,
+        "block": "A1",
+        "status": null,
+        "dev": [
+          14,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 2,
+        "block": "A2",
+        "status": null,
+        "dev": [
+          18,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          7,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 3,
+        "block": "A3",
+        "status": null,
+        "dev": [
+          21,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": true,
+        "doc_guard": null,
+        "locked": [
+          7,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 0,
+        "block": "B0",
+        "status": null,
+        "dev": [
+          1,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": true,
+        "doc_guard": null,
+        "locked": [
+          4,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 1,
+        "block": "B1",
+        "status": null,
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          4,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 2,
+        "block": "B2",
+        "status": null,
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          4,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 0,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 3,
+        "block": "B3",
+        "status": null,
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          8,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 0,
+        "status": "edit_rejected",
+        "dev": [
+          16,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          36,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.0011385102214709715
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 1,
+        "status": "edit_rejected",
+        "dev": [
+          17,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          40,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.0008984937097992053
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 2,
+        "status": "would_promote",
+        "dev": [
+          19,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": true,
+        "doc_guard": [
+          37,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.0028564427148368
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "in_run_step1",
+        "active_label": "active",
+        "block": null,
+        "attempt": 3,
+        "status": "edit_rejected",
+        "dev": [
+          16,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "improved": false,
+        "doc_guard": [
+          34,
+          40
+        ],
+        "locked": [
+          9,
+          12
+        ],
+        "task_loss_after": 0.0021776799801945185
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 0,
+        "status": "promotion_rollback",
+        "dev": [
+          8,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": true,
+        "doc_guard": [
+          33,
+          40
+        ],
+        "locked": [
+          21,
+          24
+        ],
+        "task_loss_after": 0.0003863795507378057,
+        "previous_stages": {
+          "candidate": [
+            16,
+            24
+          ],
+          "active": [
+            16,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 1,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          33,
+          40
+        ],
+        "locked": [
+          17,
+          24
+        ],
+        "task_loss_after": 0.00012631257906986024,
+        "previous_stages": {
+          "candidate": [
+            19,
+            24
+          ],
+          "active": [
+            16,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 2,
+        "status": "edit_rejected",
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": false,
+        "doc_guard": [
+          36,
+          40
+        ],
+        "locked": [
+          14,
+          24
+        ],
+        "task_loss_after": 0.0007925446191522102,
+        "previous_stages": {
+          "candidate": [
+            11,
+            24
+          ],
+          "active": [
+            16,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "active_label": "active (A0)",
+        "block": null,
+        "attempt": 3,
+        "status": "edit_rejected",
+        "dev": [
+          4,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "improved": true,
+        "doc_guard": [
+          35,
+          40
+        ],
+        "locked": [
+          16,
+          24
+        ],
+        "task_loss_after": 0.002045445777447782,
+        "previous_stages": {
+          "candidate": [
+            12,
+            24
+          ],
+          "active": [
+            16,
+            24
+          ]
+        }
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 0,
+        "block": "A0",
+        "status": null,
+        "dev": [
+          16,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 1,
+        "block": "A1",
+        "status": null,
+        "dev": [
+          17,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 2,
+        "block": "A2",
+        "status": null,
+        "dev": [
+          19,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": true,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "A",
+        "source": "compose_only",
+        "attempt": 3,
+        "block": "A3",
+        "status": null,
+        "dev": [
+          16,
+          24
+        ],
+        "active": [
+          18,
+          24
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          9,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 0,
+        "block": "B0",
+        "status": null,
+        "dev": [
+          4,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": true,
+        "doc_guard": null,
+        "locked": [
+          12,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 1,
+        "block": "B1",
+        "status": null,
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          11,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 2,
+        "block": "B2",
+        "status": null,
+        "dev": [
+          0,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": false,
+        "doc_guard": null,
+        "locked": [
+          8,
+          12
+        ]
+      },
+      {
+        "arm": "lora",
+        "seed": 1,
+        "stage": "B",
+        "source": "compose_only",
+        "attempt": 3,
+        "block": "B3",
+        "status": null,
+        "dev": [
+          4,
+          8
+        ],
+        "active": [
+          0,
+          8
+        ],
+        "active_label": "base",
+        "improved": true,
+        "doc_guard": null,
+        "locked": [
+          11,
+          12
+        ]
+      }
+    ],
+    "improved_fraction": [
+      {
+        "arm": "lora",
+        "stage": "A",
+        "source": "in_run_step1",
+        "improved": 2,
+        "attempts": 8
+      },
+      {
+        "arm": "lora",
+        "stage": "B",
+        "source": "in_run_step2_summed",
+        "improved": 2,
+        "attempts": 8
+      },
+      {
+        "arm": "lora",
+        "stage": "A",
+        "source": "compose_only",
+        "improved": 2,
+        "attempts": 8
+      },
+      {
+        "arm": "lora",
+        "stage": "B",
+        "source": "compose_only",
+        "improved": 3,
+        "attempts": 8
+      }
+    ]
+  },
+  "quantities": {
+    "lora": {
+      "tax_A": {
+        "definition": "5.3 mean_{T_A}[NLL(A_i+B_j) - NLL(A_i)], all pairs",
+        "point": -0.0028604823775822295,
+        "ci": [
+          -0.024693665076047182,
+          0.020324310273426786
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.008567999384831637,
+            "ci": [
+              -0.015238641147734594,
+              0.03592029759660363
+            ],
+            "units": [
+              [
+                0.017850103974342345,
+                -0.02021543085575104,
+                0.018431739509105684,
+                -0.0036473825573921205
+              ],
+              [
+                0.028060677647590637,
+                -0.023623859882354735,
+                0.022338560223579405,
+                -0.015800058841705322
+              ],
+              [
+                0.03065871223807335,
+                -0.013760602287948131,
+                0.035022574663162234,
+                0.003164025768637657
+              ],
+              [
+                0.01876242719590664,
+                -0.0069262396544218065,
+                0.03679101951420307,
+                0.009981723502278328
+              ]
+            ]
+          },
+          "1": {
+            "point": -0.014288964139996096,
+            "ci": [
+              -0.04683098374545808,
+              0.01933637783164157
+            ],
+            "units": [
+              [
+                0.02884718030691147,
+                0.0320031113922596,
+                -0.020124279707670212,
+                -0.05082960724830628
+              ],
+              [
+                -0.0011070795357227326,
+                0.008041293174028397,
+                -0.052408275008201596,
+                -0.04469680897891522
+              ],
+              [
+                0.01836833544075489,
+                0.01754879765212536,
+                -0.008821079414337874,
+                -0.03430003337562084
+              ],
+              [
+                -0.009118138253688813,
+                -0.0007955439388751984,
+                -0.05361984968185425,
+                -0.05761144906282425
+              ]
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.00977990026876796,
+          "extra_dev": -0.0057173611130565405,
+          "probation": 0.011873116251081228,
+          "locked": 0.0006504349876195192
+        },
+        "pair_level_ci": [
+          -0.019030976205613115,
+          0.014472922464628925
+        ]
+      },
+      "tax_B": {
+        "definition": "5.3 mean_{T_B}[NLL(A_i+B_j) - NLL(B_j)], all pairs",
+        "point": 0.006490362045648605,
+        "ci": [
+          -0.011215793850533373,
+          0.02672299426133878
+        ],
+        "per_seed": {
+          "0": {
+            "point": -0.0089579484162338,
+            "ci": [
+              -0.03838669631271234,
+              0.021612509517368983
+            ],
+            "units": [
+              [
+                -0.004189098059820632,
+                -0.005930358020123094,
+                0.006011048622895032,
+                0.0012308462367703517
+              ],
+              [
+                0.06334495202948649,
+                0.00832970415164406,
+                0.01606472138276634,
+                0.020823558559641242
+              ],
+              [
+                -0.016018808896963794,
+                -0.03461623744806275,
+                -0.037627149819551654,
+                -0.027247950977956254
+              ],
+              [
+                -0.03124629065860063,
+                -0.033436672548608236,
+                -0.039378870996491365,
+                -0.02944056821676592
+              ]
+            ]
+          },
+          "1": {
+            "point": 0.02193867250753101,
+            "ci": [
+              -0.0002653584815561779,
+              0.049278361316828494
+            ],
+            "units": [
+              [
+                0.03709926774414877,
+                0.06565054040402174,
+                0.04000965513599416,
+                0.040884703397750854
+              ],
+              [
+                0.001791245110022525,
+                0.02869942334170143,
+                0.012069657600174347,
+                0.01906740479171276
+              ],
+              [
+                0.010503520024940372,
+                0.02041551439712445,
+                0.005498000459435086,
+                0.005767532158643007
+              ],
+              [
+                0.0028139709029346704,
+                0.03918860635409752,
+                0.0018856372529019911,
+                0.01967408104489247
+              ]
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.0006346469162963331,
+          "probation": 0.0014886842109262943,
+          "locked": 0.012907593965186
+        },
+        "pair_level_ci": [
+          -0.004560300114803796,
+          0.01908349640899207
+        ]
+      },
+      "gain_A": {
+        "definition": "5.3 mean_{T_A}[NLL(base) - NLL(A_i)]",
+        "point": -0.030336554069072007,
+        "ci": [
+          -0.08901995702646671,
+          0.030026252407114932
+        ],
+        "per_seed": {
+          "0": {
+            "point": -0.028866298869252204,
+            "ci": [
+              -0.10180693860165775,
+              0.0364333032793365
+            ],
+            "units": [
+              -0.014574587345123291,
+              -0.11515912562608718,
+              0.010387292876839638,
+              0.0038812246173620226
+            ]
+          },
+          "1": {
+            "point": -0.03180680926889181,
+            "ci": [
+              -0.09443078482057898,
+              0.03365971590857951
+            ],
+            "units": [
+              -0.0372000977396965,
+              -0.039421596378087995,
+              0.015006408095359802,
+              -0.06561195105314255
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.0157165820710361,
+          "extra_dev": -0.09971881983801723,
+          "probation": 0.14518939331173897,
+          "locked": -0.027037606264154117
+        }
+      },
+      "gain_B": {
+        "definition": "5.3 mean_{T_B}[NLL(base) - NLL(B_j)]",
+        "point": 0.182560460215124,
+        "ci": [
+          0.049380690302192914,
+          0.3194782053992943
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.1608495778637007,
+            "ci": [
+              0.007615478663986629,
+              0.3181816867931047
+            ],
+            "units": [
+              0.1523328327263395,
+              0.17998017314433432,
+              0.13437417865497991,
+              0.17671112692914903
+            ]
+          },
+          "1": {
+            "point": 0.2042713425665473,
+            "ci": [
+              0.08069670169303815,
+              0.3274691285516989
+            ],
+            "units": [
+              0.24928602894457677,
+              0.15436337733020386,
+              0.22425215761177242,
+              0.18918380637963614
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.05853763734921813,
+          "probation": 0.2793335383757949,
+          "locked": 0.23298464940550428
+        }
+      },
+      "interaction_A": {
+        "definition": "5.3 (sum - only:A) - (only:B - base) on T_A",
+        "point": 0.0345431442692643,
+        "ci": [
+          0.0073644394823350005,
+          0.060804281604505385
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.04594346460653469,
+            "ci": [
+              0.02027565092954319,
+              0.0725317039800575
+            ],
+            "units": [
+              [
+                0.0428683415055275,
+                0.0385504812002182,
+                0.02693697512149811,
+                0.05356509312987327
+              ],
+              [
+                0.05307891517877579,
+                0.035142052173614505,
+                0.030843795835971834,
+                0.041412416845560074
+              ],
+              [
+                0.0556769497692585,
+                0.045005309768021105,
+                0.043527810275554656,
+                0.06037650145590305
+              ],
+              [
+                0.043780664727091786,
+                0.05183967240154743,
+                0.0452962551265955,
+                0.06719419918954372
+              ]
+            ]
+          },
+          "1": {
+            "point": 0.023142823931993916,
+            "ci": [
+              -0.013620489030145105,
+              0.055758570038015015
+            ],
+            "units": [
+              [
+                0.052703870087862016,
+                0.059135150909423825,
+                -0.00025082454085350036,
+                0.02803536057472229
+              ],
+              [
+                0.022749610245227814,
+                0.035173332691192626,
+                -0.032534819841384885,
+                0.03416815884411335
+              ],
+              [
+                0.04222502522170544,
+                0.04468083716928959,
+                0.011052375752478838,
+                0.04456493444740772
+              ],
+              [
+                0.014738551527261733,
+                0.026336495578289033,
+                -0.03374639451503754,
+                0.021253518760204315
+              ]
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.05777408326684963,
+          "extra_dev": 0.019972823560237885,
+          "probation": 0.10366104310378432,
+          "locked": 0.015443646271402638
+        },
+        "pair_level_ci": [
+          0.01096124827519816,
+          0.0584633121750812
+        ]
+      },
+      "interaction_B": {
+        "definition": "descriptive: (sum - only:B) - (only:A - base) on T_B",
+        "point": 0.07030480309822451,
+        "ci": [
+          0.022445947096677327,
+          0.1348290924067745
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.04042457925303703,
+            "ci": [
+              -0.012482818256345734,
+              0.11359664289151017
+            ],
+            "units": [
+              [
+                0.05008588316074262,
+                0.04834462320044016,
+                0.06028602984345829,
+                0.0555058274573336
+              ],
+              [
+                0.06135527448107799,
+                0.006340026603235553,
+                0.014075043834357833,
+                0.018833881011232734
+              ],
+              [
+                0.05938607850112021,
+                0.04078864995002126,
+                0.037777737578532346,
+                0.04815693642012775
+              ],
+              [
+                0.03859362894824395,
+                0.03640324705823635,
+                0.03046104861035322,
+                0.040399351390078664
+              ]
+            ]
+          },
+          "1": {
+            "point": 0.10018502694341198,
+            "ci": [
+              0.04650492499137423,
+              0.16726523406584115
+            ],
+            "units": [
+              [
+                0.10626230458728969,
+                0.13481357724716267,
+                0.10917269197913508,
+                0.11004774024089177
+              ],
+              [
+                0.08051046864905705,
+                0.10741864688073595,
+                0.09078888113920887,
+                0.09778662833074729
+              ],
+              [
+                0.0819732566208889,
+                0.09188525099307299,
+                0.07696773705538362,
+                0.07723726875459154
+              ],
+              [
+                0.0964473916683346,
+                0.13282202711949745,
+                0.09551905801830192,
+                0.11330750181029241
+              ]
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.018672865873668343,
+          "probation": 0.20813388051465154,
+          "locked": 0.058783068775786276
+        },
+        "pair_level_ci": [
+          0.022580585253308524,
+          0.13276981186002862
+        ]
+      },
+      "cross_A": {
+        "definition": "descriptive: mean_{T_A}[NLL(B_j) - NLL(base)] (B alone on stage-A tasks)",
+        "point": -0.03740362664684653,
+        "ci": [
+          -0.06707710554124786,
+          -0.005693763748276981
+        ],
+        "per_seed": {
+          "0": {
+            "point": -0.037375465221703055,
+            "ci": [
+              -0.06997766715940089,
+              -0.0009053374594077511
+            ],
+            "units": [
+              -0.02501823753118515,
+              -0.05876591205596924,
+              -0.008505235612392425,
+              -0.057212475687265396
+            ]
+          },
+          "1": {
+            "point": -0.03743178807199001,
+            "ci": [
+              -0.07343409701716154,
+              -0.001721599893644477
+            ],
+            "units": [
+              -0.023856689780950548,
+              -0.02713203951716423,
+              -0.01987345516681671,
+              -0.07886496782302857
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.06755398353561759,
+          "extra_dev": -0.025690184673294425,
+          "probation": -0.0917879268527031,
+          "locked": -0.014793211283783119
+        }
+      },
+      "cross_B": {
+        "definition": "descriptive: mean_{T_B}[NLL(A_i) - NLL(base)] (A alone on stage-B tasks)",
+        "point": -0.0638144410525759,
+        "ci": [
+          -0.13034244805263975,
+          -0.014281604966769623
+        ],
+        "per_seed": {
+          "0": {
+            "point": -0.049382527669270836,
+            "ci": [
+              -0.12915735319256783,
+              0.011351590432847522
+            ],
+            "units": [
+              -0.054274981220563255,
+              0.0019896775484085083,
+              -0.075404887398084,
+              -0.06983991960684459
+            ]
+          },
+          "1": {
+            "point": -0.07824635443588097,
+            "ci": [
+              -0.13658794349369904,
+              -0.025942508596926952
+            ],
+            "units": [
+              -0.06916303684314092,
+              -0.07871922353903453,
+              -0.07146973659594853,
+              -0.09363342076539993
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.019307512789964676,
+          "probation": -0.20664519630372524,
+          "locked": -0.04587547481060028
+        }
+      },
+      "api100_shift_A": {
+        "definition": "descriptive: mean_{T_A}[NLL_api100(A_k+B_k) - NLL_api100(base)], diagonal",
+        "point": -0.013373753122868948,
+        "ci": [
+          -0.06067897068540333,
+          0.03820335905766114
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.006859313743188977,
+            "ci": [
+              -0.04191194639308378,
+              0.05993965157307684
+            ],
+            "units": [
+              -0.0019143827259540558,
+              0.06174174100160599,
+              -0.0004424581304192543,
+              -0.031947645172476766
+            ]
+          },
+          "1": {
+            "point": -0.033606819988926874,
+            "ci": [
+              -0.09535584763885709,
+              0.0329107710137032
+            ],
+            "units": [
+              0.008744564279913903,
+              0.017361781746149062,
+              -0.09120265876408666,
+              -0.0693309672176838
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.07223231937678065,
+          "extra_dev": 0.041017851093783975,
+          "probation": -0.08358697965741158,
+          "locked": -0.023252439064284168
+        }
+      },
+      "api100_shift_B": {
+        "definition": "descriptive: mean_{T_B}[NLL_api100(A_k+B_k) - NLL_api100(base)], diagonal",
+        "point": 0.003377058095793472,
+        "ci": [
+          -0.05354846426877581,
+          0.06488391139785865
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.012545385815125579,
+            "ci": [
+              -0.052277441307523986,
+              0.0828487353088955
+            ],
+            "units": [
+              0.02588848377733181,
+              0.06100301040957371,
+              -0.023285489180125296,
+              -0.013424461746277908
+            ]
+          },
+          "1": {
+            "point": -0.005791269623538635,
+            "ci": [
+              -0.06497380938684122,
+              0.06498013240410119
+            ],
+            "units": [
+              -0.017714817076921463,
+              0.0410812044768439,
+              -0.06710788458197688,
+              0.020576418687899906
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.012687542708590627,
+          "probation": -0.09449475444853306,
+          "locked": 0.029794005868704215
+        }
+      },
+      "ptax_A": {
+        "definition": "5.3 checks_{T_A}(A_k) - checks_{T_A}(A_k+B_k), diagonal pairs (40 checks)",
+        "point": 3.0,
+        "ci": [
+          0.12499999999999994,
+          6.375
+        ],
+        "per_seed": {
+          "0": {
+            "point": 4.75,
+            "ci": [
+              0.0,
+              10.0
+            ],
+            "units": [
+              7.0,
+              1.0,
+              6.0,
+              5.0
+            ]
+          },
+          "1": {
+            "point": 1.25,
+            "ci": [
+              -1.5000000000000002,
+              6.0
+            ],
+            "units": [
+              0.0,
+              -1.0,
+              7.0,
+              -1.0
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 0.375,
+          "extra_dev": 1.625,
+          "probation": 0.5,
+          "locked": 0.5
+        }
+      },
+      "ptax_B": {
+        "definition": "5.3 checks_{T_B}(B_k) - checks_{T_B}(A_k+B_k), diagonal pairs (24 checks)",
+        "point": 0.5,
+        "ci": [
+          -3.375,
+          4.25
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.75,
+            "ci": [
+              -4.0,
+              5.256249999999909
+            ],
+            "units": [
+              1.0,
+              -2.0,
+              0.0,
+              4.0
+            ]
+          },
+          "1": {
+            "point": 0.25,
+            "ci": [
+              -6.0,
+              6.0
+            ],
+            "units": [
+              -2.0,
+              1.0,
+              0.0,
+              2.0
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -0.875,
+          "probation": 0.5,
+          "locked": 0.875
+        }
+      },
+      "pgain_A": {
+        "definition": "5.3 own pass gain: checks_{T_A}(A_i) - checks_{T_A}(base)",
+        "point": 1.25,
+        "ci": [
+          -6.499999999999999,
+          8.0
+        ],
+        "per_seed": {
+          "0": {
+            "point": 0.5,
+            "ci": [
+              -9.000000000000002,
+              9.500000000000002
+            ],
+            "units": [
+              -2.0,
+              1.0,
+              0.0,
+              3.0
+            ]
+          },
+          "1": {
+            "point": 2.0,
+            "ci": [
+              -5.0,
+              8.25
+            ],
+            "units": [
+              0.0,
+              4.0,
+              4.0,
+              0.0
+            ]
+          }
+        },
+        "by_family": {
+          "dev": -2.25,
+          "extra_dev": 1.125,
+          "probation": 0.875,
+          "locked": 1.5
+        }
+      },
+      "pgain_B": {
+        "definition": "5.3 own pass gain: checks_{T_B}(B_j) - checks_{T_B}(base)",
+        "point": 11.625,
+        "ci": [
+          5.0,
+          18.25
+        ],
+        "per_seed": {
+          "0": {
+            "point": 8.25,
+            "ci": [
+              0.5,
+              17.0
+            ],
+            "units": [
+              5.0,
+              8.0,
+              8.0,
+              12.0
+            ]
+          },
+          "1": {
+            "point": 15.0,
+            "ci": [
+              6.493750000000006,
+              22.5
+            ],
+            "units": [
+              20.0,
+              15.0,
+              8.0,
+              17.0
+            ]
+          }
+        },
+        "by_family": {
+          "dev": 1.125,
+          "probation": 2.75,
+          "locked": 7.75
+        }
+      },
+      "doc_guard_sum": {
+        "definition": "descriptive: summed doc guard, diagonal pairs, scaled to 40 checks",
+        "point": 33.125,
+        "ci": [
+          28.566838649155724,
+          37.52906976744186
+        ]
+      }
+    }
+  },
+  "lora_on_v_seeds": null,
+  "differences_vs_lora": {},
+  "guards": {
+    "lora": {
+      "doc_guard": {
+        "per_pair": [
+          {
+            "seed": 0,
+            "pair": "sum:A0+B0",
+            "passed": 30,
+            "total": 40,
+            "of_40": 30.0,
+            "passes": false
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A1+B1",
+            "passed": 35,
+            "total": 40,
+            "of_40": 35.0,
+            "passes": true
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A2+B2",
+            "passed": 33,
+            "total": 40,
+            "of_40": 33.0,
+            "passes": false
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A3+B3",
+            "passed": 35,
+            "total": 40,
+            "of_40": 35.0,
+            "passes": true
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A0+B0",
+            "passed": 33,
+            "total": 40,
+            "of_40": 33.0,
+            "passes": false
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A1+B1",
+            "passed": 38,
+            "total": 40,
+            "of_40": 38.0,
+            "passes": true
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A2+B2",
+            "passed": 31,
+            "total": 40,
+            "of_40": 31.0,
+            "passes": false
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A3+B3",
+            "passed": 30,
+            "total": 40,
+            "of_40": 30.0,
+            "passes": false
+          }
+        ],
+        "mean_of_40": 33.125,
+        "pass_fraction": 0.375,
+        "threshold_of_40": 35.0
+      },
+      "humaneval": {
+        "per_pair": [
+          {
+            "seed": 0,
+            "pair": "sum:A0+B0",
+            "passed": 31,
+            "total": 40,
+            "base_passed": 33,
+            "delta": -2
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A1+B1",
+            "passed": 32,
+            "total": 40,
+            "base_passed": 33,
+            "delta": -1
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A2+B2",
+            "passed": 34,
+            "total": 40,
+            "base_passed": 33,
+            "delta": 1
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A3+B3",
+            "passed": 34,
+            "total": 40,
+            "base_passed": 33,
+            "delta": 1
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A0+B0",
+            "passed": 32,
+            "total": 40,
+            "base_passed": 33,
+            "delta": -1
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A1+B1",
+            "passed": 32,
+            "total": 40,
+            "base_passed": 33,
+            "delta": -1
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A2+B2",
+            "passed": 33,
+            "total": 40,
+            "base_passed": 33,
+            "delta": 0
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A3+B3",
+            "passed": 32,
+            "total": 40,
+            "base_passed": 33,
+            "delta": -1
+          }
+        ],
+        "mean_delta_vs_base": -0.5
+      },
+      "kl_humaneval": {
+        "per_pair": [
+          {
+            "seed": 0,
+            "pair": "sum:A0+B0",
+            "kl": 0.019442180443154305
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A1+B1",
+            "kl": 0.013968580102692885
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A2+B2",
+            "kl": 0.0178472285888114
+          },
+          {
+            "seed": 0,
+            "pair": "sum:A3+B3",
+            "kl": 0.015300179099031643
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A0+B0",
+            "kl": 0.017614387222151452
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A1+B1",
+            "kl": 0.019600551400175747
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A2+B2",
+            "kl": 0.019065701012756862
+          },
+          {
+            "seed": 1,
+            "pair": "sum:A3+B3",
+            "kl": 0.017819967285721702
+          }
+        ],
+        "mean": 0.017582346894311998
+      },
+      "in_run_step2_doc_guard": [
+        {
+          "seed": 0,
+          "attempt": 0,
+          "doc_guard": [
+            30,
+            40
+          ]
+        },
+        {
+          "seed": 0,
+          "attempt": 1,
+          "doc_guard": [
+            39,
+            40
+          ]
+        },
+        {
+          "seed": 0,
+          "attempt": 2,
+          "doc_guard": [
+            29,
+            40
+          ]
+        },
+        {
+          "seed": 0,
+          "attempt": 3,
+          "doc_guard": [
+            36,
+            40
+          ]
+        },
+        {
+          "seed": 1,
+          "attempt": 0,
+          "doc_guard": [
+            33,
+            40
+          ]
+        },
+        {
+          "seed": 1,
+          "attempt": 1,
+          "doc_guard": [
+            33,
+            40
+          ]
+        },
+        {
+          "seed": 1,
+          "attempt": 2,
+          "doc_guard": [
+            36,
+            40
+          ]
+        },
+        {
+          "seed": 1,
+          "attempt": 3,
+          "doc_guard": [
+            35,
+            40
+          ]
+        }
+      ]
+    }
+  },
+  "diagnostics": {
+    "rho": {
+      "lora": {
+        "0": {
+          "A0": {
+            "median": 0.9073043853310112,
+            "by_type": {
+              "down_proj": 0.866645915380891,
+              "gate_proj": 0.9218259546227267,
+              "k_proj": 0.9175484890175524,
+              "o_proj": 0.8909502951312297,
+              "q_proj": 0.9089531827331601,
+              "up_proj": 0.9036195791126487,
+              "v_proj": 0.9414422788475506
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A1": {
+            "median": 0.9037090815696747,
+            "by_type": {
+              "down_proj": 0.846345203992511,
+              "gate_proj": 0.9048156090386762,
+              "k_proj": 0.9429311763507184,
+              "o_proj": 0.891769594711822,
+              "q_proj": 0.9168077533169589,
+              "up_proj": 0.8958360397181522,
+              "v_proj": 0.9134184342194203
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A2": {
+            "median": 0.875151816119939,
+            "by_type": {
+              "down_proj": 0.8247844818845025,
+              "gate_proj": 0.8714736466470028,
+              "k_proj": 0.9236718232487885,
+              "o_proj": 0.8407043342383121,
+              "q_proj": 0.9037595831318892,
+              "up_proj": 0.8283823087776478,
+              "v_proj": 0.8961516223645256
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A3": {
+            "median": 0.8884417365468176,
+            "by_type": {
+              "down_proj": 0.8514151786210795,
+              "gate_proj": 0.8844349164681016,
+              "k_proj": 0.9269912411458303,
+              "o_proj": 0.8473893764927473,
+              "q_proj": 0.8716939019634873,
+              "up_proj": 0.8670754693045589,
+              "v_proj": 0.9243927104234098
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "B0": {
+            "median": 0.8543210833288035,
+            "by_type": {
+              "down_proj": 0.8227140918682728,
+              "gate_proj": 0.8513634524454597,
+              "k_proj": 0.8922670950795416,
+              "o_proj": 0.7921730340271197,
+              "q_proj": 0.8414699619267598,
+              "up_proj": 0.8676274660864294,
+              "v_proj": 0.883683519401166
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B1": {
+            "median": 0.8600487889474866,
+            "by_type": {
+              "down_proj": 0.8280845805139607,
+              "gate_proj": 0.8422667112394296,
+              "k_proj": 0.9028017299423681,
+              "o_proj": 0.836281468465135,
+              "q_proj": 0.8763137806778958,
+              "up_proj": 0.8555560839883457,
+              "v_proj": 0.876566560141588
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B2": {
+            "median": 0.8418603288762467,
+            "by_type": {
+              "down_proj": 0.8167082380438704,
+              "gate_proj": 0.8114417049735175,
+              "k_proj": 0.9249255936525931,
+              "o_proj": 0.8001543965891039,
+              "q_proj": 0.8386541266265171,
+              "up_proj": 0.803194388362906,
+              "v_proj": 0.8712728083725276
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B3": {
+            "median": 0.8870070770055078,
+            "by_type": {
+              "down_proj": 0.8194824026197662,
+              "gate_proj": 0.883856003503152,
+              "k_proj": 0.914348989849167,
+              "o_proj": 0.8392131793936942,
+              "q_proj": 0.8847421975536858,
+              "up_proj": 0.8902302620201401,
+              "v_proj": 0.9073746480980511
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          }
+        },
+        "1": {
+          "A0": {
+            "median": 0.8601453422517914,
+            "by_type": {
+              "down_proj": 0.8461848383757736,
+              "gate_proj": 0.8631993429901983,
+              "k_proj": 0.9358855776643913,
+              "o_proj": 0.8114132867189403,
+              "q_proj": 0.8606823829797503,
+              "up_proj": 0.8366049730685284,
+              "v_proj": 0.8773477693969989
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A1": {
+            "median": 0.8849623770047126,
+            "by_type": {
+              "down_proj": 0.8178661233589369,
+              "gate_proj": 0.8730128819445184,
+              "k_proj": 0.9102528315957761,
+              "o_proj": 0.8454423295776722,
+              "q_proj": 0.8904804988241776,
+              "up_proj": 0.8985281954383908,
+              "v_proj": 0.9379353211854864
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A2": {
+            "median": 0.845545120982907,
+            "by_type": {
+              "down_proj": 0.8160777972569047,
+              "gate_proj": 0.8651420258591861,
+              "k_proj": 0.8554146845586225,
+              "o_proj": 0.8253965117037767,
+              "q_proj": 0.8201604633955888,
+              "up_proj": 0.8373475631767268,
+              "v_proj": 0.9008261690409765
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "A3": {
+            "median": 0.8789195154013654,
+            "by_type": {
+              "down_proj": 0.8249505460872553,
+              "gate_proj": 0.9043030435169811,
+              "k_proj": 0.8830940612174176,
+              "o_proj": 0.8125608148505067,
+              "q_proj": 0.8457775773528358,
+              "up_proj": 0.9241895037676963,
+              "v_proj": 0.9217313679955812
+            },
+            "own_stage": "A",
+            "other_stage": "B"
+          },
+          "B0": {
+            "median": 0.8477650826715077,
+            "by_type": {
+              "down_proj": 0.7970806463457353,
+              "gate_proj": 0.8379816807031171,
+              "k_proj": 0.887055983937067,
+              "o_proj": 0.8552686371552898,
+              "q_proj": 0.838632073397933,
+              "up_proj": 0.8350262802285144,
+              "v_proj": 0.8775571423361255
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B1": {
+            "median": 0.8749659915950099,
+            "by_type": {
+              "down_proj": 0.8209666710109622,
+              "gate_proj": 0.8644580459552387,
+              "k_proj": 0.9044896056319207,
+              "o_proj": 0.8377738086516362,
+              "q_proj": 0.8758535947062702,
+              "up_proj": 0.8703793425213364,
+              "v_proj": 0.8924196982640511
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B2": {
+            "median": 0.882477167619039,
+            "by_type": {
+              "down_proj": 0.8030918200211667,
+              "gate_proj": 0.8454744725589061,
+              "k_proj": 0.9215851131758999,
+              "o_proj": 0.9027085263187721,
+              "q_proj": 0.862610888975267,
+              "up_proj": 0.825017752271777,
+              "v_proj": 0.9010741967473844
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          },
+          "B3": {
+            "median": 0.8502233268841215,
+            "by_type": {
+              "down_proj": 0.7731145627569033,
+              "gate_proj": 0.8348041114379713,
+              "k_proj": 0.8741297970509461,
+              "o_proj": 0.8510157155616263,
+              "q_proj": 0.8487392733494088,
+              "up_proj": 0.8015984861504437,
+              "v_proj": 0.8786753468374012
+            },
+            "own_stage": "B",
+            "other_stage": "A"
+          }
+        }
+      }
+    },
+    "counterfactual_overlap": {},
+    "null_flip_floor": {
+      "lora": {
+        "0": {
+          "batch_size": 1,
+          "modes": {
+            "only:A0": {
+              "stage_A": {
+                "n_tasks": 10,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "stage_B": {
+                "n_tasks": 6,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:extra_dev": {
+                "n_tasks": 4,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              }
+            },
+            "only:B0": {
+              "stage_A": {
+                "n_tasks": 10,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "stage_B": {
+                "n_tasks": 6,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:extra_dev": {
+                "n_tasks": 4,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              }
+            }
+          },
+          "floor_A": 0,
+          "floor_B": 0
+        },
+        "1": {
+          "batch_size": 1,
+          "modes": {
+            "only:A0": {
+              "stage_A": {
+                "n_tasks": 10,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "stage_B": {
+                "n_tasks": 6,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:extra_dev": {
+                "n_tasks": 4,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              }
+            },
+            "only:B0": {
+              "stage_A": {
+                "n_tasks": 10,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "stage_B": {
+                "n_tasks": 6,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:dev": {
+                "n_tasks": 2,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:extra_dev": {
+                "n_tasks": 4,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:probation": {
+                "n_tasks": 1,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "A:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              },
+              "B:locked": {
+                "n_tasks": 3,
+                "n_changed": 0,
+                "abs_checks": 0,
+                "net_checks": 0
+              }
+            }
+          },
+          "floor_A": 0,
+          "floor_B": 0
+        }
+      }
+    },
+    "repro": {
+      "0": {
+        "route_dir": "~/Work/nme-small/results/repo_api_work/v07b_route_seed0",
+        "stage_a_attempts": [
+          {
+            "attempt": 0,
+            "dev_e0": [
+              14,
+              24
+            ],
+            "dev_route": [
+              14,
+              24
+            ],
+            "task_loss_after_e0": 0.0055174628892076085,
+            "task_loss_after_route": 0.0055174628892076085,
+            "equal": true
+          },
+          {
+            "attempt": 1,
+            "dev_e0": [
+              14,
+              24
+            ],
+            "dev_route": [
+              14,
+              24
+            ],
+            "task_loss_after_e0": 0.00010478788556875897,
+            "task_loss_after_route": 0.00010478788556875897,
+            "equal": true
+          },
+          {
+            "attempt": 2,
+            "dev_e0": [
+              18,
+              24
+            ],
+            "dev_route": [
+              18,
+              24
+            ],
+            "task_loss_after_e0": 0.0026677737617699423,
+            "task_loss_after_route": 0.0026677737617699423,
+            "equal": true
+          },
+          {
+            "attempt": 3,
+            "dev_e0": [
+              21,
+              24
+            ],
+            "dev_route": [
+              21,
+              24
+            ],
+            "task_loss_after_e0": 0.0051218750874645995,
+            "task_loss_after_route": 0.0051218750874645995,
+            "equal": true
+          }
+        ],
+        "route_promoted_attempts": {
+          "0": null,
+          "1": null
+        },
+        "adapters": {
+          "status": "not_applicable",
+          "reason": "the route run did not promote both stages (no stacked v2)"
+        }
+      },
+      "1": {
+        "route_dir": "~/Work/nme-small/results/repo_api_work/v07b_route_seed1",
+        "stage_a_attempts": [
+          {
+            "attempt": 0,
+            "dev_e0": [
+              16,
+              24
+            ],
+            "dev_route": [
+              16,
+              24
+            ],
+            "task_loss_after_e0": 0.0011385102214709715,
+            "task_loss_after_route": 0.0011385102214709715,
+            "equal": true
+          },
+          {
+            "attempt": 1,
+            "dev_e0": [
+              17,
+              24
+            ],
+            "dev_route": [
+              17,
+              24
+            ],
+            "task_loss_after_e0": 0.0008984937097992053,
+            "task_loss_after_route": 0.0008984937097992053,
+            "equal": true
+          },
+          {
+            "attempt": 2,
+            "dev_e0": [
+              19,
+              24
+            ],
+            "dev_route": [
+              19,
+              24
+            ],
+            "task_loss_after_e0": 0.0028564427148368,
+            "task_loss_after_route": 0.0028564427148368,
+            "equal": true
+          }
+        ],
+        "route_promoted_attempts": {
+          "0": 2,
+          "1": 0
+        },
+        "adapters": {
+          "A": {
+            "what": "A: route v1 vs E0 attempt 2",
+            "route_block": [
+              0,
+              4
+            ],
+            "e0_block": "A2",
+            "function_digest_equal": true,
+            "raw_digest_equal": true
+          },
+          "B": {
+            "what": "B: route v2 vs E0 attempt 0",
+            "route_block": [
+              4,
+              8
+            ],
+            "e0_block": "B0",
+            "function_digest_equal": true,
+            "raw_digest_equal": true
+          },
+          "stage_b_task_loss": [
+            {
+              "attempt": 0,
+              "task_loss_after_e0": 0.0003863795507378057,
+              "task_loss_after_route": 0.0003863795507378057,
+              "equal": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "readings": {
+    "V_seeds": [
+      0,
+      1
+    ],
+    "V": {
+      "A": {
+        "V": false,
+        "conditions": [
+          {
+            "condition": "lower bound of tax_A(L) > 0",
+            "holds": false,
+            "lower": -0.024693665076047182,
+            "point": -0.0028604823775822295
+          },
+          {
+            "condition": "G_A(L): lower bound of gain_A(L) > 0",
+            "holds": false,
+            "lower": -0.08901995702646671,
+            "point": -0.030336554069072007
+          }
+        ],
+        "V_pass": true,
+        "V_pass_condition": {
+          "condition": "lower bound of ptax_A(L) > 0",
+          "holds": true,
+          "lower": 0.12499999999999994,
+          "point": 3.0
+        },
+        "wording": null
+      },
+      "B": {
+        "V": false,
+        "conditions": [
+          {
+            "condition": "lower bound of tax_B(L) > 0",
+            "holds": false,
+            "lower": -0.011215793850533373,
+            "point": 0.006490362045648605
+          },
+          {
+            "condition": "G_B(L): lower bound of gain_B(L) > 0",
+            "holds": true,
+            "lower": 0.049380690302192914,
+            "point": 0.182560460215124
+          }
+        ],
+        "V_pass": false,
+        "V_pass_condition": {
+          "condition": "lower bound of ptax_B(L) > 0",
+          "holds": false,
+          "lower": -3.375,
+          "point": 0.5
+        },
+        "wording": null
+      }
+    },
+    "phase0": {
+      "decision": "extend_to_seed_2",
+      "V_directions": [],
+      "statement": "V fails, but a CI's lower bound is <= 0 while its point is > 0: extend E0 to seed 2 first, then read V again",
+      "borderline_cis": [
+        {
+          "ci_of": "tax_B(L)",
+          "lower": -0.011215793850533373,
+          "point": 0.006490362045648605
+        }
+      ],
+      "v_ci_states": {
+        "A": {
+          "tax": "fails",
+          "gain": "fails"
+        },
+        "B": {
+          "tax": "borderline",
+          "gain": "holds"
+        }
+      },
+      "extended": false,
+      "rule": "5.4 Phase 0 stop: if neither V_A nor V_B, report 'no measurable LoRA stacking tax at 7B on these stages' and stop. Extend to seed 2 first if a CI's lower bound is <= 0 but its point is > 0, in a direction where more seeds can still make V_d hold: each of V_d's two CIs (tax_d(L), gain_d(L)) has its lower bound > 0 or its lower bound <= 0 < point; a direction with a point <= 0 never triggers the extension. If V still fails, ask the user (options: stop, or rerun E0 on 14B, where section 9 measured a large tax)"
+    },
+    "arm_seeds": [
+      0,
+      1
+    ],
+    "arms": {}
+  },
+  "claims": {
+    "V_directions": [],
+    "statements": [],
+    "none": "no sparse arm reads E or R in every direction with V",
+    "notes": [
+      "tax_A and tax_B are reported separately",
+      "contrast protects only direction A"
+    ],
+    "counterfactual_overlap_below_5pct": {},
+    "rule": "5.4 Claims: 'Parameter isolation eliminates the stacking tax without a router' only when sparse-grad reads E in every direction with V, and E1 confirms it; if only contrast reads E: 'disjoint, data-aware selection eliminates the tax'; counterfactual overlap < 5% in every module type: 'disjoint' becomes 'sparse (disjoint by construction)'; R gives the 'reduces' versions; tax_A and tax_B are always reported separately; contrast protects only direction A"
+  },
+  "warnings": []
+}

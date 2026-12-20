@@ -11,7 +11,8 @@ new experiments are added here.
   [flags added in v0.3](#flags-added-in-v03).
 - [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
   bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
-  cartridges and the [flags added in v0.4](#flags-added-in-v04).
+  cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs) and the
+  [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -1625,6 +1626,120 @@ Caveats:
 
 Summaries are in `results/repo_api_v04/cart_kv_full_seed0/`, `cart_am_kl_seed0/`, `cart_kv_trunc_seed0/` and `cart_am_seed{0,1,2}/`.
 
+### 14. Summed LoRA blocks on 7B: no stacking tax by the pre-registered test; sparse runs not started
+
+Step 3 asks whether per-stage weight updates confined to disjoint sets of weight entries can be summed on every prompt, with no router, without the interference that section 9 found when summing LoRA blocks on 14B. A sparse arm can only show that it removes a tax if summed LoRA blocks pay one, so the plan measured that first, on LoRA alone (Phase 0). Its quantities and reading rules were committed with the report script (`scripts/e0_tax_report.py`, commit 57a1bea) before the first run.
+
+The pre-registered test reads the tax in NLL, and it finds none in either direction on these two stages. Summing does cost stage A 2.3 of 40 verifier checks, an interval above 0, but the rule does not decide on checks. The rule then offered two options: stop, or repeat Phase 0 on 14B, where section 9 measured a large tax. We stopped.
+
+The sparse mechanism (`--mechanism sparse`, flags below) is built. It passes its CPU tests and a CPU run of its smoke script on Qwen2.5-Coder-0.5B-Instruct, but it has never run on the GPU, so this section says nothing about sparse updates.
+
+**Design.** Three seeds, each pinned to its routed-LoRA run from section 12 with `--stream-from --stream-parity`. Every run reads its stream solutions from the routed run, so it trains on the same verified pairs. A run stops unless its frozen measurements match the routed run's, and a stage-A run also its stage-A practice (the stage-B runs have none). There is no router, so the router checks are recorded as skipped. All six runs matched.
+- **Stage-A run.** Section 12's recipe with `--stage-isolation grow_mask` instead of `route`. Training is the same: each stage's rank-4 block trains on the frozen base with the other blocks masked off. Inference differs: every block is summed on every prompt, with no router. The run covers stage A only, with four tune attempts. Each attempt is gated, none is promoted (`--evaluate-only`), and each is saved: A_0 to A_3.
+- **Stage-B run.** Starts from A_0 and makes four stage-B attempts, B_0 to B_3, each gated as A_0 + B_j summed.
+  - Under grow_mask a stage-B block trains with the stage-A block masked off, and no promoted pair is replayed. So given the same training pairs, it does not depend on the stage-A block's values.
+  - The pairs are the same in every run: they come from the routed run, where seed 1's stage-B stream was solved with its stage-A block active and seeds 0 and 2's by the frozen model (section 12).
+  - Two checks confirm it. A CPU check on a toy model found the trained stage-B block bitwise identical for two different stage-A blocks. On the GPU, seed 1's routed stage-B block, trained next to A_2, is bitwise equal to B_0 here, trained next to A_0.
+
+  So every A_i can be paired with every B_j, and no stage-A block has to be chosen.
+- **Composition** (`scripts/compose_adapters_eval.py`). It works on the held-out tasks, without the API in the prompt:
+  - it generates and verifies the frozen model, each block alone and the four diagonal sums A_k + B_k;
+  - for all 16 sums, it scores the teacher-forced NLL of each task's reference solution.
+
+  Held out means every task the stage does not train on:
+  - for stage A (T_A): the 2 dev, 4 extended-dev, 1 probation and 3 locked tasks (40 checks);
+  - for stage B (T_B): the 2 dev, 1 probation and 3 locked tasks (24 checks).
+
+The quantities, for each direction d (A or B), were written down before the runs:
+- **tax_d**: how much adding the other stage's block raises the NLL on T_d over stage d's own block alone. It is averaged over the tasks and all 16 pairs.
+- **gain_d**: how much stage d's own block alone lowers the NLL on T_d against the frozen model.
+- **ptax_d** and **pgain_d**: the same two in verifier checks, on the four diagonal pairs.
+- **Intervals**: 95%, from 10,000 bootstrap replicates. Each replicate draws the tasks once, shared by all seeds. Within each seed it draws the A attempts and the B attempts independently. The seeds themselves are not resampled.
+
+The test V_d, "LoRA pays a tax in direction d", holds only if the lower bounds of both tax_d and gain_d are above 0: the block learned something, and summing loses some of it. Both are NLL quantities. A second reading, V_pass_d (the lower bound of ptax_d above 0), only decides how a tax is worded once V_d holds.
+
+If neither direction passes V_d, Phase 0 stops. After seeds 0 and 1, tax_B's interval included 0 but its point estimate was positive. The rule resolves that case with a third seed before deciding, so seed 2 was run, and the reading below uses all three.
+
+**Per attempt**
+
+| Seed | Stage-A dev per attempt (frozen 18/24) | Stage-B dev per attempt, A_0 + B_j (frozen 0/8) | Stage-B dev, B_j alone | Stage-A dev under A_0 + B_j (A_0 alone) | Doc guard, A_0 + B_j (A_0 alone; frozen 37/40) |
+|---|---|---|---|---|---|
+| 0 | 14, 14, 18, **21** | 0, 0, 0, 0 | **1**, 0, 0, 0 | 8, 18, 10, 17 (14) | 30, 39, 29, 36 (39) |
+| 1 | 16, 17, **19**, 16 | **8**, 0, 0, **4** | **4**, 0, 0, **4** | 16, 19, 11, 12 (16) | 33, 33, 36, 35 (36) |
+| 2 | 14, 13, 9, 13 | **4**, **4**, 0, **4** | 0, 0, 0, **4** | 12, 12, 9, 12 (14) | 30, 28, 23, 28 (26) |
+| 3 seeds | 2 of 12 improved | 5 of 12 improved | 4 of 12 improved | 3 higher, 1 equal, 8 lower | 4 of 12 at 35 or more |
+
+- **Stage A repeats section 12.** In every seed the stage-A attempts reproduce the routed run's tunes exactly, in dev and in final task loss, for all 11 attempts the routed runs made. In seed 1 the routed run kept both stages, and its two blocks are bitwise equal to A_2 and B_0 here. So the stage-A rates above are section 12's, plus seed 1's fourth attempt. The frozen 7B already passes 18 of the 24 stage-A dev checks.
+- **No summed stage-B candidate would have been promoted.** Seven of the twelve did not improve stage-B dev. Of the five that did:
+  - four failed the stage-A dev gate because stage-A dev fell under the sum (seed 1: 16 → 12; seed 2: 14 → 12, three times). For one of the seed-2 candidates, B_0, the run records the retention NLL check as the reason, which it also failed;
+  - seed 1's B_0, at 8/8, passed the dev gates and was rolled back by the doc guard at 33/40.
+
+  Routed, seeds 1 and 2 promoted a stage-B block (section 12), and in seed 1 it was this same B_0. The stage-A dev these gates protect is A_0's. In every seed A_0 is a candidate that its own gate rejected, and it scores below the frozen model on stage-A dev (14, 16 and 14 against 18). A real grow_mask run would have kept a stage-A block only in seed 1, and that block is A_2.
+
+**The pre-registered reading** (three seeds). NLL is the mean per reference token; the frozen model scores 0.266 on T_A and 0.413 on T_B.
+
+| | Stage A (T_A) | Stage B (T_B) |
+|---|---|---|
+| tax_d, NLL | 0.0099 [−0.010, 0.031] | 0.0002 [−0.024, 0.018] |
+| gain_d, NLL | −0.032 [−0.087, 0.025] | **0.176 [0.032, 0.324]** |
+| ptax_d, checks | **2.3 [0.4, 4.6]** of 40 | 0.7 [−3.6, 4.8] of 24 |
+| pgain_d, checks | −1.1 [−9.2, 6.3] of 40 | **11.4 [5.2, 17.8]** of 24 |
+| V_d (NLL) | no: no tax and no gain | no: a gain, but no tax |
+| V_pass_d (checks; wording only) | holds | no |
+
+- **Stage A learned nothing the NLL test can tax, but summing still costs it checks.**
+  - The frozen 7B passes 26 of the 40 held-out stage-A checks. The stage-A blocks alone average 24.9 (16 to 30), and their NLL gain is negative in every seed.
+  - Summed with a stage-B block, they lose 2.3 more checks, averaging 22.6, and that interval lies above 0.
+  - V_A still fails, twice over: the NLL tax's interval includes 0, and the blocks show no NLL gain. The check tax does pass V_pass_A, but the rule uses that reading only to word a tax once V_A holds.
+- **Stage B learned, and summing costs it nothing measurable.** The stage-B blocks alone pass 11.4 of 24 held-out stage-B checks (frozen 0); summed with a stage-A block, 10.8. The NLL tax is 0.0002, with an interval from −0.024 to 0.018.
+- **On the locked tasks alone, the measure section 9 used, summing costs each stage less than one check on average.** These are 12 checks per stage, with no intervals.
+
+  | Locked checks (of 12) | Frozen | Block alone | Summed | Section 9 (14B): alone → summed |
+  |---|---|---|---|---|
+  | Stage A | 7 | 7.75 | 7.08 | 9 → 4.5 |
+  | Stage B | 0 | 7.83 | 6.92 | 11.5 → 8.5 |
+
+  In seed 1 every stage-A block scores 9/12, alone and in its diagonal sum.
+- **Decision.** Neither direction passes V_d, so the rule reads "no measurable LoRA stacking tax at 7B on these stages" and offers two options: stop, or repeat on 14B. We stopped. The sparse runs were not started. The plan had about 16 more GPU hours for them:
+  - a GPU smoke test;
+  - a learning-rate pilot;
+  - two sparse arms on two seeds;
+  - a three-seed run of the full pipeline, if one arm removed or reduced the tax.
+
+What else the measurements show (descriptive; none of it was a pre-registered decision):
+- **The blocks are barely selective, and the two parts of the tax largely offset each other.**
+  - Each block's response to the other stage's sleep pairs is 83–91% of its response to its own. The response is the rms of the block's output on the frozen model's inputs to each module, and the figure is the median over modules for each block.
+  - The tax splits into a non-additive part and the other block's effect alone. The non-additive part is positive in both directions (A 0.045 [0.022, 0.069], B 0.049 [0.002, 0.113]).
+  - In direction A the other block's effect alone is negative: stage B's block alone lowers the stage-A NLL by 0.035 [0.005, 0.063]. In direction B the point is negative too, but its interval includes 0: stage A's block alone changes the stage-B NLL by −0.049 [−0.127, 0.006].
+  - The two parts cancel in B (0.049 against −0.049) and largely in A (0.045 against −0.035, leaving 0.010, an interval that includes 0).
+- **NLL and the verifier disagree.**
+  - The stage-B blocks alone lower the stage-A reference NLL, yet they cut the stage-A checks from 26 to 15.8 of 40 on average.
+  - With the API in the prompt, the sums change the held-out NLL by less than 0.005 on average (intervals within ±0.075), yet the doc guard falls from the frozen 37 to 31.5.
+  - The pre-registered test reads NLL, so it can miss costs that show only in generated code.
+- **In-context reading.**
+  - On the doc guard (API in the prompt), the 12 diagonal sums averaged 31.5 of 40 (frozen 37), and 3 of the 12 reached 35.
+  - Part of that drop is the stage-A blocks themselves: alone, in their own runs, they averaged 33.8 (7 of 12 reached 35). The runs and the composition score A_0 + B_0 the same in every seed, so the two sources compare.
+  - Paired with their own stage-A block, the sums lose 3.5 and 3.75 checks on average in seeds 0 and 1. They gain 0.5 in seed 2, where the stage-A blocks alone already score 26, 39, 23 and 23.
+  - The stage-B blocks alone were not scored on the doc guard, so the stage-B block's own effect cannot be separated from the effect of summing.
+- **General coding barely moves.** Without a router, the HumanEval prompts also see the blocks. The diagonal sums score 31–34 of 40 on the audit (frozen 33, mean −0.6). Their top-64 KL to the frozen model on the canonical solutions is 0.014–0.020.
+- **Batch size.** A_0 alone and B_0 alone were rescored at batch size 1 on the splits without the API, and no task's checks changed in any seed. The sums and the doc guard were not rescored.
+- **Cost.** Per seed: 47–58 minutes for stage A, 41–45 for stage B and 51–59 for the composition. That is about 7.5 GPU hours in all, as planned with the third seed.
+
+Caveats:
+- This is a result about LoRA on 7B on these two stages, not about summing in general. Section 9's 14B stage-A block gained 6 locked checks (3 → 9) and lost 4.5 of them when summed. The 7B stage-A blocks gain under one locked check on average, so direction A has little that a tax could take.
+- The pre-registered test reads NLL, and the verifier shows costs that it does not count:
+  - 2.3 stage-A checks on the held-out tasks;
+  - in the runs' own gates, none of the five stage-B candidates that improved stage-B dev survived the sum, and four of them failed the stage-A dev gate. That gate protects A_0's stage-A dev score, which is below the frozen model's in every seed (14, 16 and 14 against 18).
+- There are twelve stage-A and twelve stage-B attempts across three seeds. Inference is conditional on each seed's verified pairs, which all attempts within a seed share.
+- No claim about sparse updates: the code exists and has been tested on the CPU only.
+
+Summaries are in `results/repo_api_v04/e0_lora_stage{A,B}_seed{0,1,2}/` and the compositions in `e0_lora_compose_seed{0,1,2}/`. The reports are in `results/repo_api_v04/e0_lora_report/`, each listed with the seed flags that produce it:
+- `seeds01.json` (`--seeds 0,1`): the two-seed reading that called for seed 2. Rerun now, it also warns that seed 2 exists and is not read.
+- `seeds01_vseeds012.json` (`--seeds 0,1 --v-seeds 0,1,2`): the pre-registered reading. The decision is under `readings` and the three-seed numbers under `lora_on_v_seeds`; its top-level `quantities` are seeds 0 and 1 only.
+- `seeds012.json` (`--seeds 0,1,2`): everything on all three seeds.
+
+Run with those flags plus `--results-dir results/repo_api_v04 --layout 'e0_{arm}_{step}_seed{seed}' --route-layout 'route_seed{seed}'`, the report rebuilds each file from the committed summaries. The exceptions are the seed-1 checks against the routed run's adapter files (block digests and the stage-B task-loss row), which need that run's `idle_sleep_state/`.
+
 ### Flags added in v0.4
 
 Defaults behave as before.
@@ -1635,3 +1750,25 @@ Defaults behave as before.
 - The summary's architecture label and the default `--out` now follow `--model-id`; the 14B values are unchanged.
 - The API definitions that the benchmark extracts from `nme/idle_sleep.py` are hash-pinned by a test (`tests/test_doc_guard.py`).
 - `--mechanism {lora,kv_cartridge}` (default `lora`), with `--cartridge-init {kv_full,kv_trunc,am}` (default `am`), `--cartridge-p` (352), `--cartridge-train {none,kl}` (default `none`) and `--cartridge-max-queries` (8192): section 13's per-stage KV-cache cartridges (`nme/kv_cartridge.py`) behind the stage router. `kv_cartridge` requires `--stage-isolation route --isolation-rank 1 --adapter-rank 1 --repetition-penalty 1.0 --distill-weight 0 --no-isolation-lr-compensation` and `--stream-from`, and rejects `--distill-measure`; the `--cartridge-*` flags need `--mechanism kv_cartridge`, and `--cartridge-train kl` takes its steps and learning rate from `--tune-steps` and `--lr`. The run reads its stream solutions from the `--stream-from` run and stops unless its frozen measurements, the practice accepted before its first sleep cycle and its routers match that run. Runner side: a backbone can ask to be told the stage it tunes (`tune_wants_stage`); the LoRA path is unchanged.
+- `--stream-parity` (needs `--stream-from`): a LoRA run checks the following against the source run and stops on a mismatch, as a `kv_cartridge` run always does:
+  - its frozen measurements;
+  - the practice accepted before its first sleep cycle;
+  - under `--stage-isolation route`, its routers. Without a router, the router checks are recorded as skipped.
+- `scripts/compose_adapters_eval.py`, for section 14. Defaults behave as before.
+  - **Crossed blocks:** `--a-block STAGE=PATH[:START:END]` and `--b-block STAGE=PATH:START:END`, each repeated, with modes `base`, `only` and `sum`. `--gen-pairs` sets which sums are generated and `--nll-pairs` which are scored.
+  - `--expect-a-digest`: the stage-A part of every B file must have this LoRA function digest.
+  - `--interference` scores:
+    - the teacher-forced NLL of the held-out reference solutions, with and without the API in the prompt;
+    - the NLL of the sleep pairs given by `--pairs-a`/`--pairs-b`;
+    - the top-64 KL to the frozen model on the HumanEval canonical solutions;
+    - each block's response ratio between the two stages' pairs.
+  - `--null-batch-size` and `--null-modes`: rescore at another batch size.
+  - `--parity-source`: the run must reproduce a driver summary's config and doc-guard checks.
+  - Also new: `--humaneval-audit`/`--humaneval-modes`, `--doc-guard-modes`, `--repetition-penalty`, `--coding-probe-path`, a `doc_guard` split batched as the driver does, and `--mechanism {lora,sparse}` with `--sparse-decode`.
+- `scripts/export_stage_pairs.py`: writes one stage's verified sleep pairs from a run's episode log, in the `AdapterStore` JSONL format.
+- `scripts/e0_tax_report.py`: section 14's quantities, bootstrap and reading rules. It runs on the CPU and writes JSON.
+- `--mechanism sparse`: disjoint sparse per-stage weight deltas (`nme/sparse_delta.py`). Tested on the CPU only; never run on the GPU.
+  - Each stage gets its own set of weight entries, excluding every entry an earlier stage owns. By default a matrix gets as many entries as the rank-4 LoRA has parameters there.
+  - Flags (defaults in brackets): `--sparse-select {contrast,grad,fisher,random}` (`contrast`), `--sparse-budget-rank` (4), `--sparse-budget-scale` (1.0), `--sparse-col-cap` (4.0) and `--sparse-decode {csr,segment,ell}` (`csr`).
+  - Needs `--stage-isolation grow_mask` or `route`, `--isolation-rank 1 --adapter-rank 1 --no-isolation-lr-compensation` and `--stream-from`. The `--sparse-*` flags need `--mechanism sparse`.
+  - Runner side: a backbone can ask for the training pairs that are not the current stage's own (`tune_wants_other_pairs`). These are the other stages' verified episodes, promoted pairs not attributed to the stage, and the general-distillation and replay pairs.
