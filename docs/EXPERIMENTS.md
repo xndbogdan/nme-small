@@ -10,8 +10,8 @@ new experiments are added here.
 - [Part 3](#part-3-v03-the-stacking-tax-and-the-fix): v0.3, the stage-stacking ablation, the fix it points to and the
   [flags added in v0.3](#flags-added-in-v03).
 - [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
-  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B and the
-  [flags added in v0.4](#flags-added-in-v04).
+  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
+  cartridges and the [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -1545,6 +1545,86 @@ Section 9's caveats carry over: the router has an easy job with two disjoint API
 
 Summaries are in `results/repo_api_v04/route_seed{0,1,2}/`.
 
+### 13. KV-cache cartridges behind the stage router (no weight updates)
+
+Each stage gets a cartridge instead of a LoRA block. A cartridge is a key/value prefix for every attention layer, taken from the frozen model reading that stage's API document; the prompts the router sends to that stage attend to it. The weights never change. `--cartridge-init am` compacts the cached document (1,277 tokens for stage A, 1,220 for stage B) to 352 keys and values per layer and KV head with Attention Matching:
+- keys are kept by how much attention they get from reference queries, with the first key always kept. The reference queries are the frozen model's queries on the stage's verified sleep pairs, read with the document in front of them, at most 8,192 per KV head;
+- a bias per kept key is fitted by non-negative least squares;
+- the values are refitted by least squares.
+
+That is 10.1M numbers, the size of the rank-4 LoRA. Two more arms bracket it:
+- `kv_full` keeps the whole document cache (36.6M numbers for stage A, 35.0M for stage B). It is a ceiling for a cartridge built from this document, not for the model with the API in its prompt.
+- `kv_trunc` keeps the first 352 document tokens: the header, imports, private helpers and the opening lines of `SleepEpisode` or `AdapterStore`, but none of the public functions or methods. It is a control.
+
+`--cartridge-train kl` adds 48 Adam steps of top-64 KL toward the frozen model reading the document. A retry would rebuild an untrained cartridge identically, so the untrained arms get one attempt per stage; the trained arm gets four.
+
+Everything else is section 12's routed run: the same router, dev, non-inferiority, doc-guard and HumanEval gates. Each run replays the routed-LoRA run of the same seed (`--stream-from`). It stops unless its frozen measurements, the practice accepted before its first sleep cycle and its routers match that run's; all six runs matched. So the cartridge runs learn from exactly the verified pairs the LoRA runs learned from. The arms and the reading criteria below were written down before the first cartridge run.
+
+**Seed 0, four arms**
+
+| Arm | Size | Stage-A new dev per attempt (from 18/24) | Stage-B new dev (from 0/8) | Locked A / B | Total | Locked, API in prompt | Doc guard, final (40) | KL to the doc reader, A / B | Minutes |
+|---|---|---|---|---|---|---|---|---|---|
+| `kv_full` (ceiling) | whole document, 35.0–36.6M | **24** (promoted) | **7** (promoted) | 9/12 / 12/12 | **21/24** | 21/24 | 39 | 0.0003 / 0.0004 | 27.9 |
+| `am` | 352 keys per layer and KV head, 10.1M | **24** (promoted) | **7** (promoted) | 9/12 / 12/12 | **21/24** | 17/24 | 39 | 0.0042 / 0.0028 | 32.5 |
+| `am` + KL training | same, 10.1M | 21 (rejected), **24** (promoted) | **7** (promoted) | 9/12 / 12/12 | **21/24** | 17/24 | 36 | 0.0052 / 0.0030 | 35.8 |
+| `kv_trunc` (control) | first 352 tokens, 10.1M | 16 (rejected) | 0 (rejected) | 7/12 / 0/12 | 7/24 | 21/24 | 37 | 0.33 / 0.43 | 20.1 |
+| Frozen 7B | | | | 7/12 / 0/12 | 7/24 | 21/24 | 37 | 0.63 / 0.65 (no cartridge) | |
+
+**`am`, three seeds**
+
+| Seed | Stage A: new dev, doc guard | Stage B: new dev, doc guard | Stage A locked | Stage B locked | Total | Locked, API in prompt | Doc guard, final (40) | HumanEval gate / audit | Audit with cartridges forced on: A / B |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | **24**, 40 (promoted) | **7**, 39 (promoted) | 9/12 | 12/12 | **21/24** | 17/24 | 39 | 36 / 33 | 33 / 33 |
+| 1 | 24, 33 (rolled back by the doc guard) | **7**, 36 (promoted) | 7/12 | 12/12 | **19/24** | 17/24 | 36 | 36 / 33 | – / 33 |
+| 2 | **24**, 36 (promoted) | **7**, 35 (promoted) | 9/12 | 12/12 | **21/24** | 17/24 | 35 | 36 / 33 | 33 / 33 |
+| Cartridges, 3 seeds | 3 of 3 improved, 2 promoted | 3 of 3 improved, 3 promoted | 25/36 | 36/36 | **61/72** | 51/72 | | 108 / 99 of 120 | |
+| Routed LoRA, 3 seeds (section 12) | 2 of 11 tunes improved, 1 promoted | 2 of 6 improved, 2 promoted | 23/36 | 16/36 | 39/72 | 59/72 | | 108 / 99 of 120 | |
+| Frozen 7B, 3 seeds | | | 21/36 | 0/36 | 21/72 | 63/72 | 37 | 108 / 99 of 120 | 33 |
+
+**Against the criteria written down before the runs:**
+- **Helps** (3-seed locked total at least 27/72, no seed below the frozen 7/24): yes. 61/72; the lowest seed is 19/24.
+- **Beats routed LoRA** (more than 39/72): yes, 61/72. Per attempt, all 6 cartridges improved their stage's dev, against 4 of 17 LoRA tunes.
+- **Keeps general coding** (HumanEval gate and audit within 2 of 36 / 33, forced-on audit within 2 of 33): yes. Every `am` seed scored 36 / 33, and 33 with each cartridge forced on.
+- **Keeps reading** (final doc guard at least 35/40 and locked with the API in the prompt at least 19/24, in every seed): **no**. The doc guard passed (39, 36, 35), but locked with the API in the prompt was 17/24 in every seed, all from one task.
+
+What the runs show:
+- **Untrained, the compacted cartridge matches the whole-document ceiling on blind recall.** Wherever a stage-A cartridge was promoted (seeds 0 and 2, and seed 0 with KL training), locked without the API matched the frozen model with the API in its prompt, task by task, at 21/24. The one stage-A task it adds is `total_verified_tests` (2/4 → 4/4). Stage B went from 0/12 to 12/12 in all three seeds; routed LoRA reached 12/12 in one.
+- **Every cartridge improved its stage's dev on its one attempt.** Stage A went from 18 to 24/24 three times and stage B from 0 to 7/8 three times. The seeds differ only through their verified sleep pairs. Seeds 0 and 2 had the same stage-B pairs, so they built the same stage-B cartridge (identical slot digest and KL). That is 5 distinct cartridges, not 6. Three seeds of this arm are therefore less independent than three LoRA seeds, whose training adds its own randomness.
+- **It breaks one task when the API is also in the prompt.** With the stage-B cartridge on and the API source in the prompt, the model answers `processed_snapshot` with `return store.load_processed()`. That returns a set, not a sorted list, so the task fails all 4 checks. This happened in every seed and in the KL-trained arm.
+  - Without the API in the prompt, the same cartridge writes `sorted(store.load_processed())` and passes, as the frozen model does with the API.
+  - The whole-document cartridge keeps 21/24.
+  - Routed LoRA's seed-2 block failed the same task the same way (section 12). The same task carried most of section 7's stacking loss.
+  - The doc guard cannot see it, because none of its tasks uses `load_processed` (section 7). With every stage-B cartridge, including the whole-document one, the guard's stage-B part was 11 of 12 against the frozen 12. That lost check is on `active_generation`, whether `processed_snapshot` broke or not.
+- **The doc guard stopped a candidate for the first time.** Seed 1's stage-A cartridge improved dev to 24/24 and passed non-inferiority. It also cut the guard's stage-A checks from 25 to 21 of 28 (33/40 overall, below the limit of 35), so the runner rolled it back, and seed 1's stage A stays at the frozen 7/12. The other stage-A cartridges scored 36 to 40 on the guard.
+- **KL training made the cartridge worse.** 48 Adam steps at learning rate 2e-2 raised the KL to the model reading the document in every attempt, both on the training positions and on a held-out probe that asks the model to repeat the document:
+
+  | | Training positions, before → after | Held-out probe, before → after |
+  |---|---|---|
+  | Stage A, attempt 1 | 0.0042 → 0.0093 | 0.19 → 0.22 |
+  | Stage A, attempt 2 | 0.0042 → 0.0052 | 0.19 → 0.22 |
+  | Stage B | 0.0028 → 0.0030 | 0.16 → 0.18 |
+
+  - The logged per-step loss shows why. Within the first few steps it rose from 0.003–0.004 to 0.06–0.16, and by step 48 it was only back near where it started. The learning rate is too high for a starting point this close.
+  - The first stage-A attempt reached 21/24 on dev (from 18; the untrained cartridge reached 24). It was rejected because the bootstrap lower bound over six tasks was −0.125, below the −0.05 margin, as for section 12's seed-0 LoRA tune at 21/24.
+  - Locked scores were the same as the untrained arm's, and the final doc guard was lower (36 against 39).
+  - The plan ran seeds 1 and 2 on "the better of am / am_kl" without saying how to rank them. With locked scores tied, the untrained arm was chosen for its higher final doc guard, lower KL and first-try promotion.
+  - In one seed and three attempts this recipe did not improve on the Attention Matching start; that is not a test of trained cartridges in general.
+- **Compaction keeps what the sleep pairs attend to, not the whole document.** On the sleep pairs, the same pairs Attention Matching took its reference queries from, the compacted cartridge's KL to the model reading the document is 0.003–0.005 (no cartridge 0.63–0.68; whole document 0.0003–0.0004). On the held-out repeat-the-document probe it is 0.16–0.21 (no cartridge 0.61–0.67; whole document below 0.000001). The first 352 document tokens alone stay at 0.33–0.45 and changed nothing: both stages were rejected (dev 18 → 16 and 0 → 0). So the gain needs the API content; a same-size prefix without it does not help. This control cannot separate Attention Matching's key selection from its fitted biases and values.
+- **HumanEval and probes.** The gate and audit equal the frozen model's in every run, because the router sends every probe (48 multiple-choice, 80 HumanEval) to the frozen base, as in section 12. With the cartridges forced on, the audit is 33–34 of 40 against 33. This implementation puts at most one cartridge in a prompt (concatenating two was deferred), so there is no audit with both on.
+- **Cost.** 28–34 minutes per seed for `am` (routed LoRA: 74–87).
+  - Building a cartridge, with its KL measurements, takes 30–44 seconds per stage.
+  - Peak VRAM while building or training a cartridge is 6.9–7.0 GB (LoRA: 6.8–7.1).
+  - Stage-A practice uses the same exercises and accepts the same answers. It took 382–399 seconds, against 777–859 in the LoRA runs, which generate through the LoRA wrapper.
+  - CPU-only development work ran on the same machine during these runs, so these times may be slightly longer than on an idle machine.
+
+Caveats:
+- Section 9's caveats carry over: the router has an easy job with two disjoint APIs, and the HumanEval guard measures routing, not the cartridges.
+- Each stage made one deterministic attempt: stage A from 6 verified pairs (3 stream solutions, 3 practice answers), stage B from 3 or 4.
+- The reading failure is one task, 4 checks, and no doc-guard task covers it.
+- Here a cartridge needs the router, because this implementation puts one cartridge in a prompt; concatenated cartridges were not tested. Whether per-stage updates can share a model without a router (section 9: summed LoRA blocks interfere) is left to a concatenation arm and to disjoint sparse updates.
+
+Summaries are in `results/repo_api_v04/cart_kv_full_seed0/`, `cart_am_kl_seed0/`, `cart_kv_trunc_seed0/` and `cart_am_seed{0,1,2}/`.
+
 ### Flags added in v0.4
 
 Defaults behave as before.
@@ -1554,3 +1634,4 @@ Defaults behave as before.
 - `--frozen-only`: measure the frozen model (locked tasks and retention; with `--doc-guard` also the API-in-prompt and doc-guard measurements; with `--coding-probe N` also HumanEval) and stop. Its default output is `results/repo_api/<model>/frozen_only/summary.json`.
 - The summary's architecture label and the default `--out` now follow `--model-id`; the 14B values are unchanged.
 - The API definitions that the benchmark extracts from `nme/idle_sleep.py` are hash-pinned by a test (`tests/test_doc_guard.py`).
+- `--mechanism {lora,kv_cartridge}` (default `lora`), with `--cartridge-init {kv_full,kv_trunc,am}` (default `am`), `--cartridge-p` (352), `--cartridge-train {none,kl}` (default `none`) and `--cartridge-max-queries` (8192): section 13's per-stage KV-cache cartridges (`nme/kv_cartridge.py`) behind the stage router. `kv_cartridge` requires `--stage-isolation route --isolation-rank 1 --adapter-rank 1 --repetition-penalty 1.0 --distill-weight 0 --no-isolation-lr-compensation` and `--stream-from`, and rejects `--distill-measure`; the `--cartridge-*` flags need `--mechanism kv_cartridge`, and `--cartridge-train kl` takes its steps and learning rate from `--tune-steps` and `--lr`. The run reads its stream solutions from the `--stream-from` run and stops unless its frozen measurements, the practice accepted before its first sleep cycle and its routers match that run. Runner side: a backbone can ask to be told the stage it tunes (`tune_wants_stage`); the LoRA path is unchanged.
