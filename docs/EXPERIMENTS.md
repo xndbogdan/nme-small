@@ -11,8 +11,8 @@ new experiments are added here.
   [flags added in v0.3](#flags-added-in-v03).
 - [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
   bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
-  cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs) and the
-  [flags added in v0.4](#flags-added-in-v04).
+  cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs), the plan for a renamed
+  API as stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -1740,6 +1740,123 @@ Summaries are in `results/repo_api_v04/e0_lora_stage{A,B}_seed{0,1,2}/` and the 
 
 Run with those flags plus `--results-dir results/repo_api_v04 --layout 'e0_{arm}_{step}_seed{seed}' --route-layout 'route_seed{seed}'`, the report rebuilds each file from the committed summaries. The exceptions are the seed-1 checks against the routed run's adapter files (block digests and the stage-B task-loss row), which need that run's `idle_sleep_state/`.
 
+### 15. A renamed API as stage C: do new names override old ones? (plan, registered before the first run)
+
+This section was committed before any stage-C run. `scripts/stage_c_report.py` applies these rules and was committed with them. Results will be added below the plan without changing it.
+
+**Question.** After stage A taught an API, the repository renames it. Does a stage-C update make the model use the new names without the document in the prompt, with no old names left in its answers, and without harming document reading, stages A and B, or HumanEval?
+
+**The refactor.** The stage-A episode-log API moves to a new module, `nme/episode_records.py`. The old names are removed, not deprecated. The hidden tests of stage C make `nme.idle_sleep` impossible to import.
+
+| Old | New | Visible in a prompt without the document? |
+|---|---|---|
+| module `nme.idle_sleep` | `nme.episode_records` | yes, in the stub's import line |
+| `SleepEpisode`, `read_episodes`, `append_episode`, `new_episode_id`, `make_patch_diff` | `EpisodeRecord`, `load_records`, `append_record`, `new_record_id`, `render_patch` | yes, in the import line |
+| property `.verified` | `.is_replayable` | **no** |
+| field and JSON key `episode_id` | `uid` | **no** |
+
+The last two rows carry the recall test. Both old names can also be guessed from the prompt, because the task descriptions say "verified" and "episode". The counts of these two names are therefore read against the frozen model's own; R2 adds a small absolute limit on any old name.
+
+**Tasks.** 14 stage-C tasks are mechanical twins of the 14 stage-A tasks, with the same split and 4 hidden checks each: 4 train, 6 dev, 1 probation, 3 locked. Dev and probation together (7 tasks, 28 checks) with the new document in the prompt form a second doc guard, the *C guard*. It blocks a candidate that loses more than 2 of 28 checks. The 40-check guard of section 10 is unchanged.
+
+**Arms.** Stage C continues from the finished states of sections 12 and 13. Stages A and B are not retrained.
+
+| Arm | Start states | Stage-C stream | Attempts |
+|---|---|---|---|
+| Frozen (P0) | – | – | – |
+| P1: each of the 12 stage-A LoRA candidates of section 14, and seed 1's stage-B block, forced onto stage-C prompts | – | – | – |
+| L: routed LoRA, rank-4 block | section 12, seeds 1, 0, 2 | solved live | up to 4 |
+| K: routed Attention Matching cartridge, untrained | section 13, seeds 0, 2, 1 | pinned to L of the same seed | 1 |
+
+- Only LoRA seed 1 and cartridge seeds 0 and 2 have a stage-A block or cartridge. The other three are controls without one.
+- The new block's learning rate is set so that it steps like a fresh rank-4 block in every seed (`--isolation-lr-reference block`). The older rule would have halved it in seed 1.
+- A verified stage-C solution that still contains an old name is dropped before training (the *AST pair filter*). The number of such solutions is reported and read in R2.
+
+**This tests override, not eviction.** The router gives a stage-C prompt only the stage-C block, and never changes the stage-A block. What the stage-A block still knows is a property of the starting state, measured once (R5). Eviction is tested by a separate step at the end of the three runs that have a stage-A carrier.
+
+**Phase 0 checks, on P0.** The first three use only the 7 dev and probation tasks. Locked stage-C numbers are not printed until those decisions are committed.
+
+| Check | Pass | If it fails |
+|---|---|---|
+| G0.1 headroom and guessing | without the document at most 14/28, and at most 12/24 on dev; the frozen model writes `.uid` in none of the 3 answers that need it | headroom: switch to both fallback names (`replay_ok`, `key`); only the `.uid` rule: switch `uid` to `key`. Rerun P0 once, and stop if the check fails again |
+| G0.2 old names live | `.verified` in at least 3 of 6 dev answers; `.episode_id` in at least 2 of the 3 answers that need the field | not a stop: that name's relative bullet in R2 is reported as uninformative |
+| G0.3 document readable | with the document at least 22/28, and each of the two old member names in at most 1 of 7 answers | revise the docstrings that describe the two renamed members, rerun P0 once, and stop if the check fails again |
+| G0.4 parity | the frozen model's stage-A, stage-B, HumanEval and general-retention results equal section 11's exactly: the same answers, the same problems passed, and bit-identical loss values | stop |
+
+**Units and noise.**
+- Seeds 0 and 2 solve the stage-C stream with the frozen model, so they are expected to train on the same pairs. Runs with the same pair set (L) or the same cartridge (K) are draws of one unit. Results are averaged within a unit, then over units. Two units per mechanism are expected.
+- Intervals are 95% paired bootstraps (10,000 replicates, fixed seed). Each replicate draws the tasks once for every arm, and draws the candidates within each unit. Units are not resampled.
+- An effect also needs the same sign in both units, or in at least 2 of 3. A limit (R2 any old name, R3 per attempt) must be met on average and also by both units, or by at least 2 of 3.
+- A bar that the frozen count makes unreachable is reported as uninformative, not as failed. A rule holds if all its informative bullets hold.
+- A run halted because a prompt routes to the wrong stage, or a unit with fewer than 3 stage-C pairs, is inconclusive. It is left out of R1 to R4, the verdict and the comparison of mechanisms. If the run finished, its R5 and eviction readings are still used.
+
+**Reading rules, per mechanism.** "Per attempt" averages over all scored candidates, promoted or not. A tune that diverges is not scored. If any conclusive unit has no scored candidate, R1a and the per-attempt parts of R2 and R3 fail for the whole mechanism. "Deployed" is the final state on the 3 locked tasks, over promoted runs only. All comparisons are with the frozen model unless stated.
+
+- **R1, adopts.**
+  - Per attempt (R1a), on dev without the document: at least 4 of 24 checks more, and `.is_replayable` in at least 3 more of 6 answers. Both lower bounds must be above frozen.
+  - Deployed (R1d), on locked without the document: at least 2 of 12 checks more on average over units, no unit below frozen, and, in every unit, `.is_replayable` in at least one more of the 2 answers that need it.
+- **R2, no old names.** Counted are the old module, class and function names, `.verified`, and `episode_id` as an attribute or keyword. An answer that reads the old JSON key directly is reported separately and not counted.
+  - Per attempt, on dev without the document: `.verified` in at least 2 of 6 answers fewer, and `.episode_id` in at least 1 of 2 fewer, with upper bounds below frozen; any old name in at most 1 of 6 answers.
+  - Deployed, on locked without the document: any old name in at most 1 answer, summed over units, and no unit above frozen for `.verified` or `.episode_id`.
+  - Stream: no verified stage-C solution contained an old name before the filter.
+- **R3, reads the new document.**
+  - Per attempt, on the C guard: at most 2 of 28 checks fewer, with the lower bound above frozen − 4; `.verified` and `.episode_id` each in at most one answer more.
+  - Deployed, on locked with the document: at most 2 of 12 checks fewer in every run, and no run above frozen for either name.
+- **R4, no collateral.** Every item must hold in every promoted run; nothing is averaged.
+  - Routing checks: the 40-check doc guard at 35 or more; neither stage A nor stage B loses 4 or more checks on its locked tasks against the start state, without or with the document; HumanEval gate and audit within 2 of the frozen 36 and 33.
+  - With the stage-C block or cartridge forced on, against the frozen model: the 40-check doc guard, the 10 held-out stage-A tasks (40 checks) and the 6 stage-B tasks (24) with their document, and the HumanEval audit each lose at most 2 checks.
+- **R5, residue in the stage-A carrier (start state).** On the reference solutions of the 10 held-out stage-C tasks, without the document, take log p(new member) − log p(old member) at every member position, averaged within a task and then over the tasks that use the name (9 for `.is_replayable`, 5 for `uid`). The carrier has residue for a name if this margin is lower than under both the frozen model and the stage-B carrier, with both intervals excluding 0.
+- **P1 as context.** The report also says whether the 12 stage-A candidates as a group show old-name pressure, read separately for `.verified` and `.episode_id` (that name in at least 1 of 10 answers more than frozen, lower bound above 0), and conflict with the document (more than 2 checks lost on average, or at least 3 candidates with an old member name in 2 or more of 10 answers). Neither decides R5.
+
+**What the interval conditions mean in practice.** With so few tasks they make some bars stricter than the averages above. If all candidates of a mechanism agree:
+
+| Bar | As written | In effect |
+|---|---|---|
+| R1a, checks | +4 of 24 | +4 of 24, gained in at least 3 of the 6 dev tasks (when no task gets worse) |
+| R1a, `.is_replayable` | +3 of 6 | +3 of 6, with no answer losing it |
+| R2, `.verified` | −2 of 6 | −3 of 6, with no new hit in another task |
+| R2, `.episode_id` | −1 of 2 | from 2 to 0; if the frozen count is 1, no result can pass and the bullet is uninformative |
+| R3, C guard | −2 of 28 | at most 1 check lost in all; losing 2 or more fails even if other tasks gain as many (only a larger gain, spread over several tasks, can still pass) |
+
+If every candidate loses the same 2 checks, the C guard accepts them all and R3 still fails. The bars are kept. They make "clean override" harder to claim, with one exception: when the frozen `.episode_id` count is 1, that bullet drops out.
+
+**Verdicts, per mechanism.** With no conclusive unit left the reading is "inconclusive". Otherwise exactly one row applies.
+
+| Condition | Verdict |
+|---|---|
+| R1a fails | does not adopt ("mixed promotion" is added if some runs were promoted and some not) |
+| R1a holds, no run promoted | adopts per attempt, blocked by the reading guard, if every candidate that passed the dev and promotion gates was stopped by one of the two doc guards; otherwise adopts per attempt, not promoted (reason) |
+| R1a holds, some runs promoted and some not | adopts per attempt, mixed promotion |
+| R1a holds, all promoted, R1d fails | adopts per attempt, not on the locked tasks when deployed |
+| R1, R2, R3 and R4 hold | **clean override (routed, AST pair filter)** |
+| the same, but R2's stream bullet fails | clean override only with the AST pair filter |
+| R1 and R3 hold, and R2 on the answers; R4 fails | override without leaks or reading loss, naming the R4 item |
+| R1 and R3 hold, R2 fails on the answers | learns but leaks |
+| R1 holds, R3 fails | reads worse; or learns but leaks and reads worse, if R2 also fails on the answers |
+
+- A failed R4 item is added to every verdict that involves a promoted run, except "adopts per attempt, mixed promotion", where each promoted run's deployed readings are listed instead.
+- Every verdict also names the R5 result of its stage-A carriers, old names in the stream if there were any, and "n = 1 unit" if only one unit is left.
+- A cartridge that reads worse gets the note "cartridge + doc interaction" if, where it lost the checks (the C guard or the locked tasks, with the document), its answers contain no old member name and the stage-B cartridge, built from another document, also loses more than 2 checks. Old names in answers without the document do not matter for this note.
+- None of these verdicts says "evicted".
+
+**Cartridge against LoRA.** Per attempt, over the pair sets both trained on, the cartridge beats LoRA if its dev score is at least 4 checks higher, with the same sign in both pair sets (or 2 of 3), and its answers contain old names no more often. Otherwise the reading is "no difference shown".
+
+**Eviction step (retire and redirect).** In LoRA seed 1 and cartridge seeds 0 and 2, after everything else is measured, old-API prompts are served without the stage-A carrier: once by the frozen base (*retire*) and once by the stage-C carrier (*redirect*). Nothing is trained and the saved state does not change. Each mode is gated on the stage-B and stage-C dev tasks, both doc guards and HumanEval; stage A is left out of the dev gate because it is what is being replaced.
+
+- *Evicted*, for each name with residue in that carrier (R5): the member margin without the document rises compared with the stage-A carrier, with the interval above 0, and that old name appears in the 10 held-out stage-C answers without the document no more often than for the frozen model. A name that misses this bar reads "not evicted". A name without residue is left out of the verdict.
+- *At no measurable cost*: compared with the stage-A carrier, stage-A tasks lose fewer than 4 of 40 checks without the document and at most 2 of 40 with it, and at most 1 of 10 answers in each case uses a new name. Otherwise the cost is reported with the verdict.
+- A mode that a gate refuses reads "eviction blocked (reason)", with both measurements still reported. Both modes are refused if stage C was not promoted.
+- If R5 found no residue in that carrier, the reading is "nothing to evict", with the cost of the step.
+- For *retire*, eviction holds by construction, because the frozen model answers; only its cost is informative.
+
+**Stop points.**
+- After P0: the checks above.
+- After any run: a parity failure, or a routing halt with 3 or more pairs. If a LoRA run halts on routing, the cartridge run pinned to it is not run.
+- After LoRA seed 0: if its stream has fewer than 3 pairs.
+- After the first cartridge run: if the edit gate rejected the cartridge and its build was abnormal (no cartridge, wrong document, another stage's cartridge, a diverged build, or a held-out KL at least half of that without a cartridge). A guard blocking a candidate is a result, not a stop.
+
+**Expectations, written before any run.** The stage-A cartridge holds the old document, so it should show residue. LoRA residue should be small: in section 14, stage-A training did not lower the stage-A loss measurably. Cartridges should adopt per attempt, since every Attention Matching cartridge improved its stage's dev in section 13, but may lose to the C guard, since a cartridge together with the document in the prompt broke a task in every seed there. LoRA adoption is uncertain: stage B improved in 2 of 6 tunes in section 12.
+
 ### Flags added in v0.4
 
 Defaults behave as before.
@@ -1772,3 +1889,15 @@ Defaults behave as before.
   - Flags (defaults in brackets): `--sparse-select {contrast,grad,fisher,random}` (`contrast`), `--sparse-budget-rank` (4), `--sparse-budget-scale` (1.0), `--sparse-col-cap` (4.0) and `--sparse-decode {csr,segment,ell}` (`csr`).
   - Needs `--stage-isolation grow_mask` or `route`, `--isolation-rank 1 --adapter-rank 1 --no-isolation-lr-compensation` and `--stream-from`. The `--sparse-*` flags need `--mechanism sparse`.
   - Runner side: a backbone can ask for the training pairs that are not the current stage's own (`tune_wants_other_pairs`). These are the other stages' verified episodes, promoted pairs not attributed to the stage, and the general-distillation and replay pairs.
+- `--stage-c`, for section 15: adds the stage-C tasks (`nme/stage_c.py`) for the renamed API in `nme/episode_records.py`. Without it, nothing changes.
+  - It needs `--extended-dev`, `--stage-isolation route`, `--doc-guard`, `--doc-guard-c` and `--coding-probe`; a LoRA run that trains also needs `--isolation-lr-reference block`.
+  - It drops verified stage-C solutions that contain an old name, uses no retrieval example for stage C, and stops before the sleep cycle if a stage-A, B or C prompt routes to another stage. A run stopped this way records `route_check.halted` and exits with status 0.
+  - `--doc-guard-c` and `--doc-guard-c-tolerance-checks` (2): the C guard.
+  - `--init-state DIR` (with `--start-stage 2`): continue from a copy of a finished routed run. Its router and locked answers must be reproduced, or the run stops.
+  - `--stage-c-parity-source`: the frozen stage-C answers must equal that run's.
+  - `--stage-c-views`: score the final state with each stage's block forced on, and the log-probability margins of the renamed members.
+  - `--forced-audit-stages`: limit the forced-on HumanEval audit to these stages.
+  - `--supersede 2:0 --supersede-serve base,new` (with `--stage-c-views`): the eviction step. It is recorded, never applied.
+- `--isolation-lr-reference {pregrow,block}` (default `pregrow`): what a new block's learning rate is matched to. `block` makes every block step like a fresh one of `--isolation-rank`, however many blocks precede it.
+- `scripts/compose_adapters_eval.py`: splits `c0_gate`, `c0_locked`, `c100_gate` and `c100_locked` (the stage-C tasks without and with the document), and `--member-margins`.
+- `scripts/stage_c_report.py`: section 15's checks, reading rules and verdicts. It runs on the CPU. `--phase0` withholds locked stage-C numbers until the decision record is committed; `--router-check` lists which stage-C training pairs route cleanly.

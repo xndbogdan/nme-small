@@ -23,6 +23,10 @@ Splits per stage: 4 train (stream) / 2 dev / 1 probation / 3 locked -> 8 / 4 /
 
 ``make_repo_api_extra_dev`` builds four more stage-A dev tasks for an opt-in
 larger dev gate.  They are not part of the suite above.
+
+Stage C (``nme/stage_c.py``, opt-in) renames the stage-A API.  Its tasks are
+built there; this module only serves its API excerpt (``api_excerpt(2)``) and
+its family name (``family_of``).
 """
 
 from __future__ import annotations
@@ -48,6 +52,9 @@ SOURCE_COMMIT = "4756d21"
 STAGE_NAMES: tuple[str, ...] = ("stage_a_episode_log", "stage_b_adapter_store")
 REPO_API_FAMILIES: tuple[str, ...] = ("episode_log", "adapter_store")
 STAGE_OF_FAMILY = {family: i for i, family in enumerate(REPO_API_FAMILIES)}
+# Stage C (opt-in, nme/stage_c.py) stays out of REPO_API_FAMILIES, which the
+# suite, its fingerprint and the 40-check doc guard are built from.
+_FAMILY_OF_STAGE = {**dict(enumerate(REPO_API_FAMILIES)), 2: "episode_records"}
 SPLITS = ("train", "dev", "probation", "locked")
 SPLIT_COUNTS = {"train": 4, "dev": 2, "probation": 1, "locked": 3}
 REPO_API_SYSTEM_PROMPT = (
@@ -57,8 +64,16 @@ REPO_API_SYSTEM_PROMPT = (
 )
 
 
+def family_of(stage: int) -> str:
+    """Family name of a stage index, stage C included."""
+    if int(stage) not in _FAMILY_OF_STAGE:
+        raise ValueError(f"unknown stage: {stage}")
+    return _FAMILY_OF_STAGE[int(stage)]
+
+
 # ---------------------------------------------------------------------------
-# Real API excerpts (verbatim from nme/idle_sleep.py)
+# Real API excerpts (verbatim from nme/idle_sleep.py; stage C from
+# nme/episode_records.py)
 # ---------------------------------------------------------------------------
 def _file_sha256(rel_path: str) -> str:
     return hashlib.sha256((REPO_ROOT / rel_path).read_bytes()).hexdigest()
@@ -100,6 +115,14 @@ _ADAPTER_API_HEADER = (
     "from typing import Any, Iterable, Mapping, Sequence\n\n"
     "import numpy as np\n"
 )
+_RECORDS_API_HEADER = (
+    "from __future__ import annotations\n\n"
+    "import difflib\nimport json\nimport os\nimport time\nimport uuid\n"
+    "from dataclasses import dataclass, field\n"
+    "from pathlib import Path\n"
+    "from typing import Any, Mapping\n\n"
+    "import numpy as np\n"
+)
 _EPISODE_API_NAMES = (
     "_jsonable", "_append_jsonl", "SleepEpisode", "make_patch_diff",
     "append_episode", "new_episode_id", "read_episodes",
@@ -107,15 +130,21 @@ _EPISODE_API_NAMES = (
 _ADAPTER_API_NAMES = (
     "_jsonable", "_atomic_write_json", "_append_jsonl", "AdapterStore",
 )
+_RECORDS_API_NAMES = (
+    "_jsonable", "_append_jsonl", "EpisodeRecord", "render_patch",
+    "append_record", "new_record_id", "load_records",
+)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def api_excerpt(stage: int) -> str:
     """Self-contained excerpt of the real repo API used by one stage."""
     if int(stage) == 0:
         return _EPISODE_API_HEADER + "\n" + _extract_defs("nme/idle_sleep.py", _EPISODE_API_NAMES)
     if int(stage) == 1:
         return _ADAPTER_API_HEADER + "\n" + _extract_defs("nme/idle_sleep.py", _ADAPTER_API_NAMES)
+    if int(stage) == 2:
+        return _RECORDS_API_HEADER + "\n" + _extract_defs("nme/episode_records.py", _RECORDS_API_NAMES)
     raise ValueError(f"unknown stage: {stage}")
 
 
@@ -330,8 +359,11 @@ def build_repo_api_prompt(
     )
 
 
-def _function_stub_from_code(code: str, function_name: str) -> str:
-    """Keep imports + the function signature, replace the body with a stub."""
+def _function_stub_from_code(code: str, function_name: str, module: str | None = None) -> str:
+    """Keep imports + the function signature, replace the body with a stub.
+
+    ``module`` is the API module the stub's message names (default
+    ``nme.idle_sleep``)."""
     lines = str(code).splitlines()
     out: list[str] = []
     def_idx = None
@@ -352,7 +384,8 @@ def _function_stub_from_code(code: str, function_name: str) -> str:
         if depth <= 0 and ln.rstrip().endswith(":"):
             break
     out.extend(sig_lines)
-    out.append('    raise NotImplementedError("implement using the repository nme.idle_sleep API")')
+    module = module or "nme.idle_sleep"
+    out.append(f'    raise NotImplementedError("implement using the repository {module} API")')
     return "\n".join(out)
 
 
@@ -367,7 +400,8 @@ def sleep_prompt_task(task: RepoApiTask) -> RepoApiTask:
     from dataclasses import replace
 
     if task.split == "train":
-        stub = _function_stub_from_code(task.buggy_code, task.function_name)
+        module = task.source_path.removesuffix(".py").replace("/", ".")
+        stub = _function_stub_from_code(task.buggy_code, task.function_name, module)
     else:
         stub = task.buggy_code
     return replace(task, buggy_code=stub, api_excerpt="", visible_tests="")

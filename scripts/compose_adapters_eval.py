@@ -93,6 +93,23 @@ as before (same backbone config, same calls, same JSON keys).
 * ``--null-batch-size B --null-modes M,...`` (crossed only): the api0 splits
   rescored at batch size B in those modes (the flip floor).
 
+Step 4, stage C (opt-in)
+------------------------
+* ``--splits ...,c0_gate,c0_locked,c100_gate,c100_locked``: the held-out
+  stage-C tasks (``nme/stage_c.py``), whatever ``--stages``.  Each split is
+  one call of ``canonical_c_calls`` scored as ONE batch group in its order, so
+  a row has the batch partners it has in every other producer: ``c0_*`` as
+  the gates see the tasks, ``c100_*`` with the API source in the prompt;
+  ``*_gate`` is dev + extra dev + probation (28 checks) and ``*_locked`` the
+  locked tasks (12 checks).  Every mode scores them.  With
+  ``--parity-source`` the ``base`` rows (code and checks) must equal the
+  frozen stage-C rows of that ``--stage-c`` summary, otherwise
+  ``ComposeParityError``.
+* ``--member-margins`` (crossed LoRA blocks only): after the base mode, the
+  teacher-forced log p(new) - log p(old) of the renamed members in the
+  stage-C reference solutions (``nme.stage_c.member_margins``), without and
+  with the API source, for ``base`` and every only mode.
+
 Output JSON (``--out``)
 -----------------------
 Always (as before)::
@@ -155,6 +172,15 @@ Added only when a Gate-0 flag is on:
   checks_by_split, seconds, rows, vs_regular?: {n_tasks, n_tasks_changed,
   abs_check_change, net_check_change}}}}`` (rows as in ``modes``); ``vs_regular`` compares each row with the same
   mode's regular-batch row (only when that mode was generated).
+* ``member_margins`` (``--member-margins``, which also adds
+  ``config.member_margins: true``): ``{definition, tasks: {task_id:
+  function_name}, modes: {MODE: {active_blocks, active_digests, api0,
+  api100}}, seconds}``; ``api0`` and ``api100`` are ``member_margins``
+  results (``{positions, by_task: {ver|eid: {task_id: margin}}}``).
+
+The block a run's ``--expect-a-digest`` adapter is among A0, A1, ... is the one
+whose ``config.blocks[].function_digest`` (= ``active_digests[0]`` of its only
+mode) equals ``config.crossed.expect_a_digest.function_digest``.
 """
 
 from __future__ import annotations
@@ -201,6 +227,7 @@ from nme.hybrid_repo_api import (  # noqa: E402
     tasks_for_stages,
     with_api_context,
 )
+from nme.stage_c import MEMBER_RENAMES, canonical_c_calls, member_margins  # noqa: E402
 
 MODEL_ID = "Qwen/Qwen2.5-Coder-14B-Instruct"
 # Same as scripts/repo_api_experiment.py (the saved adapters wrap these).
@@ -212,8 +239,18 @@ MECHANISMS = ("lora", "sparse")
 LEGACY_MODES = "base,sum,oracle"
 CROSSED_MODES = "base,only,sum"
 DOC_GUARD = "doc_guard"
-# Splits batched as one group in task order (the driver's doc-guard batch).
-ONE_GROUP_SPLITS = (DOC_GUARD,)
+# Stage-C splits -> (context, call) of ``nme.stage_c.canonical_c_calls``.
+C_SPLITS = {
+    "c0_gate": (0, "guard"),
+    "c0_locked": (0, "locked"),
+    "c100_gate": (100, "guard"),
+    "c100_locked": (100, "locked"),
+}
+# Splits batched as one group in task order (the driver's doc-guard batch and
+# the canonical stage-C calls).
+ONE_GROUP_SPLITS = (DOC_GUARD, *C_SPLITS)
+# Splits whose prompts carry the API source.
+API100_SPLITS = (DOC_GUARD, "c100_gate", "c100_locked")
 ONE_GROUP = "all"
 KL_TOPK = 64
 PAIR_CHOICES = ("diagonal", "all", "none")
@@ -274,7 +311,7 @@ def route(mode: str, task_stage: int, block_stages: list[int]) -> tuple[int, ...
 
 
 SPLITS = ("dev", "extra_dev", "probation", "locked")
-ALL_SPLITS = SPLITS + (DOC_GUARD,)
+ALL_SPLITS = SPLITS + ONE_GROUP_SPLITS
 
 
 def parse_splits(text: str) -> list[str]:
@@ -290,7 +327,8 @@ def split_tasks(suite: dict, extra_dev: dict, splits: list[str], stage_ids: list
     """``[(split, task)]`` for the chosen splits and stages, split-major.
 
     ``doc_guard`` is the driver's own doc-guard task list (every stage, in
-    the driver's order, API source in the prompt), whatever ``stage_ids``.
+    the driver's order, API source in the prompt), whatever ``stage_ids``;
+    a ``C_SPLITS`` split is one canonical stage-C call, also whatever they are.
     """
     out = []
     for split in splits:
@@ -300,6 +338,9 @@ def split_tasks(suite: dict, extra_dev: dict, splits: list[str], stage_ids: list
             if doc_guard_tasks is None:
                 doc_guard_tasks = _driver()._doc_guard_tasks(suite)
             tasks = list(doc_guard_tasks)
+        elif split in C_SPLITS:
+            context, call = C_SPLITS[split]
+            tasks = canonical_c_calls(context)[call]
         else:
             tasks = tasks_for_stages(suite[split], stage_ids)
         out.extend((split, t) for t in tasks)
@@ -308,7 +349,8 @@ def split_tasks(suite: dict, extra_dev: dict, splits: list[str], stage_ids: list
 
 def group_tasks(tasks, splits, active_of) -> dict[tuple, list]:
     """``{(split, task stage, active): tasks}`` in task order; a one-group
-    split (``doc_guard``) keeps all its tasks in one group (stage ``"all"``)."""
+    split (``ONE_GROUP_SPLITS``) keeps all its tasks in one group (stage
+    ``"all"``)."""
     groups: dict[tuple, list] = {}
     for i, task in enumerate(tasks):
         split = splits[i] if splits is not None else "locked"
@@ -486,6 +528,32 @@ def doc_guard_parity_record(source: dict, view: dict) -> dict:
     return _required_record(
         "base", "doc_guard.frozen.api100.task_checks",
         drv._dig(source, "doc_guard", "frozen", "api100", "task_checks"), view["task_checks"],
+    )
+
+
+def frozen_c_rows(source: dict, split: str):
+    """The source's frozen rows of one ``C_SPLITS`` split, in its order, or the
+    driver's ``_ABSENT``.  The driver keeps the locked ones after the other
+    stages': only the split's own tasks are taken."""
+    drv = _driver()
+    rows = drv._dig(source, *drv._FROZEN_CALL_ROWS[split].split("."))
+    if rows is drv._ABSENT:
+        return rows
+    context, call = C_SPLITS[split]
+    ids = {t.task_id for t in canonical_c_calls(context)[call]}
+    return [r for r in rows if r["task_id"] in ids] or drv._ABSENT
+
+
+def c_parity_record(source: dict, split: str, rows: list[dict]) -> dict:
+    """The base rows of a stage-C split against the source's frozen ones."""
+    drv = _driver()
+
+    def view(rs):
+        return [[r["task_id"], r["code"], int(r["tests_passed"]), int(r["tests_total"])] for r in rs]
+
+    return _required_record(
+        "base", f"{split}: {drv._FROZEN_CALL_ROWS[split]}[task_id, code, tests_passed, tests_total]",
+        drv._lift(view, frozen_c_rows(source, split)), view(r for r in rows if r["split"] == split),
     )
 
 
@@ -1109,7 +1177,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--splits", default="locked",
         help="comma-separated task splits: dev, extra_dev (the --extended-dev tasks), "
         "probation, locked, doc_guard (the driver's doc-guard tasks, API source in "
-        "the prompt, one batch group) (default: locked)",
+        "the prompt, one batch group), c0_gate, c0_locked, c100_gate, c100_locked (the "
+        "held-out stage-C tasks without / with the API source, one batch group each) "
+        "(default: locked)",
     )
     parser.add_argument("--model-id", default=MODEL_ID)
     parser.add_argument("--target-modules", default=",".join(TARGET_MODULES))
@@ -1163,6 +1233,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="rescore the api0 splits at this batch size (0 = off)")
     parser.add_argument("--null-modes", default=None,
                         help="modes of the --null-batch-size rows, e.g. only:A0,only:B0")
+    # Step 4, stage C (opt-in).
+    parser.add_argument("--member-margins", action="store_true",
+                        help="teacher-forced new-over-old member-name margins in the stage-C "
+                        "references, base and every only mode (crossed LoRA blocks)")
     return parser
 
 
@@ -1179,6 +1253,7 @@ def _gate0_requested(args) -> bool:
         or args.expect_a_digest is not None
         or args.interference or args.pairs_a is not None or args.pairs_b is not None
         or int(args.null_batch_size or 0) > 0 or args.null_modes is not None
+        or args.member_margins
     )
 
 
@@ -1214,6 +1289,8 @@ def main(argv: list[str] | None = None) -> None:
         if args.sparse_decode is None:
             problems.append("--mechanism sparse needs --sparse-decode {csr,segment,ell} (the kernel "
                             "of the runs that trained the blocks)")
+        if args.member_margins:
+            problems.append("--member-margins scores LoRA blocks only")
         if problems:
             parser.error("; ".join(problems))
     crossed = bool(args.a_block or args.b_block)
@@ -1237,6 +1314,8 @@ def main(argv: list[str] | None = None) -> None:
                     raise ValueError(f"--{flag.replace('_', '-')} needs --a-block/--b-block")
             if args.interference or int(args.null_batch_size or 0) > 0:
                 raise ValueError("--interference and --null-batch-size need --a-block/--b-block")
+            if args.member_margins:
+                raise ValueError("--member-margins needs --a-block/--b-block")
         else:
             a_spec = [parse_block(s) for s in args.a_block]
             b_spec = [parse_block(s) for s in args.b_block]
@@ -1276,6 +1355,7 @@ def main(argv: list[str] | None = None) -> None:
             raise ValueError("--repetition-penalty must be > 0")
         splits = parse_splits(args.splits)
         doc_on = DOC_GUARD in splits
+        c_splits = [s for s in splits if s in C_SPLITS]
         if args.doc_guard_modes is not None and not doc_on:
             raise ValueError("--doc-guard-modes needs --splits ...,doc_guard")
         doc_modes = (
@@ -1305,7 +1385,7 @@ def main(argv: list[str] | None = None) -> None:
             null_modes = (
                 parse_some(args.null_modes, "--null-modes") if args.null_modes is not None else []
             )
-            api0_splits = [s for s in splits if s != DOC_GUARD]
+            api0_splits = [s for s in splits if s not in API100_SPLITS]
             if null_modes and not api0_splits:
                 raise ValueError("--null-batch-size rescoring needs an api0 split in --splits")
             if args.interference and diag_pairs and args.parity_source is None:
@@ -1321,7 +1401,7 @@ def main(argv: list[str] | None = None) -> None:
                 raise ValueError(f"file not found: {path}")
     except ValueError as exc:
         parser.error(str(exc))
-    gate0 = _gate0_requested(args) or doc_on
+    gate0 = _gate0_requested(args) or doc_on or bool(c_splits)
     stage_ids = (
         [int(s) for s in args.stages.split(",") if s.strip()]
         if args.stages else list(range(len(REPO_API_FAMILIES)))
@@ -1465,6 +1545,8 @@ def main(argv: list[str] | None = None) -> None:
     if gate0:
         if doc_on:
             config["batching"] += "; doc_guard: one group in the driver's order"
+        if c_splits:
+            config["batching"] += "; c0_*, c100_*: one group each, the canonical stage-C calls"
         config.update({
             "mechanism": args.mechanism,
             "repetition_penalty": (
@@ -1494,6 +1576,8 @@ def main(argv: list[str] | None = None) -> None:
         })
         if sparse:
             config["sparse"] = sparse_info
+        if args.member_margins:
+            config["member_margins"] = True
     result: dict = {"config": config, "modes": {}}
 
     if source is not None:
@@ -1542,6 +1626,11 @@ def main(argv: list[str] | None = None) -> None:
             "where": "base", "check": "doc_guard.frozen.api100.task_checks",
             "status": "not_measured", "detail": ["no base mode in --modes"],
         })
+        result["parity"]["checks"].extend(
+            {"where": "base", "check": split, "status": "not_measured",
+             "detail": ["no base mode in --modes"]}
+            for split in c_splits
+        )
     doc_tasks = [t for s, t in pairs if s == DOC_GUARD]
     audit = list(coding_ctx["audit"][:n_audit]) if coding_ctx is not None and n_audit > 0 else []
     if n_audit > 0:
@@ -1564,14 +1653,16 @@ def main(argv: list[str] | None = None) -> None:
         _print_mode(mode, entry)
         _write(args.out, result)
         if source is not None and mode == "base":
+            records = [c_parity_record(source, split, rows) for split in c_splits]
             if mode in doc_modes:
-                apply_parity(result, args.out, args.parity_source, "base",
-                             [doc_guard_parity_record(source, entry["doc_guard"])])
+                records.insert(0, doc_guard_parity_record(source, entry["doc_guard"]))
             else:
                 result["parity"]["checks"].append({
                     "where": "base", "check": "doc_guard.frozen.api100.task_checks",
                     "status": "not_measured", "detail": ["base did not score the doc_guard split"],
                 })
+            if records:
+                apply_parity(result, args.out, args.parity_source, "base", records)
         if mode in he_modes:
             active = crossed_active(mode) if crossed else route(mode, -1, block_stages)
             scorer.load(active, scorer._state_name(f"humaneval:{mode}", active))
@@ -1592,7 +1683,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"wrote {args.out}", flush=True)
         return
 
-    # -- crossed: base, interference, the other modes, null rows ---------------
+    # -- crossed: base, interference, margins, the other modes, null rows -------
     if "base" in modes:
         run_mode("base")
     if args.interference:
@@ -1601,6 +1692,8 @@ def main(argv: list[str] | None = None) -> None:
             len(a_spec), len(b_spec), nll_pairs, diag_pairs,
             audit if audit else (list(coding_ctx["audit"]) if coding_ctx is not None else []),
         )
+    if args.member_margins:
+        _run_member_margins(result, args, backbone, scorer)
     for mode in modes:
         if mode != "base":
             run_mode(mode)
@@ -1692,9 +1785,46 @@ def _run_interference(
         _write(args.out, result)
 
 
+def _run_member_margins(result: dict, args, backbone, scorer: Scorer) -> None:
+    """The renamed members' margins under ``base`` and every only mode.  The
+    loaded stack holds just the mode's blocks, so no rank mask is needed."""
+    t_all = time.perf_counter()
+    contexts = {
+        key: [t for call in canonical_c_calls(context).values() for t in call]
+        for key, context in (("api0", 0), ("api100", 100))
+    }
+    block = {
+        "definition": "log p(new member name) - log p(old one) at each renamed member of the "
+        "stage-C references under build_repo_api_prompt (nme.stage_c.member_margins); by_task = "
+        "mean over the task's positions; api100 = with_api_context(task)",
+        "tasks": {t.task_id: t.function_name for t in contexts["api0"]},
+        "modes": {},
+    }
+    result["member_margins"] = block
+    for mode in ["base"] + [f"only:{name}" for name in scorer.blocks]:
+        active = crossed_active(mode)
+        scorer.load(active, scorer._state_name("margins", active))
+        entry = {"active_blocks": list(active),
+                 "active_digests": list(scorer.active_digests(active)),
+                 **{key: member_margins(backbone, tasks) for key, tasks in contexts.items()}}
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        block["modes"][mode] = entry
+        means = " | ".join(
+            f"{key} " + " ".join(
+                f"{family} {statistics.mean(entry[key]['by_task'][family].values()):+.3f}"
+                for family in MEMBER_RENAMES
+            )
+            for key in contexts
+        )
+        print(f"  margins {mode:<12} {means}", flush=True)
+        block["seconds"] = float(time.perf_counter() - t_all)
+        _write(args.out, result)
+
+
 def _run_null(result: dict, args, scorer: Scorer, pairs, null_modes, active_of_mode) -> None:
     bs = int(args.null_batch_size)
-    api0 = [(s, t) for s, t in pairs if s != DOC_GUARD]
+    api0 = [(s, t) for s, t in pairs if s not in API100_SPLITS]
     api0_splits = list(dict.fromkeys(s for s, _t in api0))
     block = {"batch_size": bs, "splits": api0_splits, "modes": {}}
     result["null"] = block

@@ -554,6 +554,15 @@ def _canonical_check_vector(
     return out
 
 
+def _slim_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Gate rows as logged by ``log_gate_rows``."""
+    return [
+        {k: _jsonable(r.get(k)) for k in
+         ("task_id", "stage", "tests_passed", "tests_total", "outcomes", "code")}
+        for r in rows
+    ]
+
+
 def _decision_dict(decision: GateDecision) -> dict[str, Any]:
     return {
         "accepted": bool(decision.accepted),
@@ -813,6 +822,11 @@ class IdleSleepConfig:
     # per step as a shared-subspace tune.  When set (default) an isolated tune
     # trains lora_B with lr * r'/r, which undoes exactly that.
     isolation_lr_compensation: bool = True
+    # What the compensated step is matched to.  "pregrow" (default): a tune at
+    # the pre-grow rank r, so a block's step shrinks as blocks accumulate.
+    # "block" (opt-in): a fresh block of ``isolation_rank`` (lora_B trains with
+    # lr * r'/isolation_rank), so every block steps alike whatever came before.
+    isolation_lr_reference: str = "pregrow"
     # Opt-in KL distillation against the active (previously promoted) adapter
     # on the promoted code pairs; weight 0 disables it.  ``distill_measure``
     # only *measures* that KL (before/after each tune) without changing the
@@ -874,8 +888,11 @@ STAGE_ISOLATION_MODES = ("none", "grow_freeze", "grow_mask", "route")
 GROWING_ISOLATION_MODES = ("grow_freeze", "grow_mask", "route")
 # Modes that train a new block with other stages' blocks masked out.
 MASKED_ISOLATION_MODES = ("grow_mask", "route")
+ISOLATION_LR_REFERENCES = ("pregrow", "block")
 OLD_STAGE_PAIR_MODES = ("keep", "drop")
 DISTILL_POSITION_MODES = ("completion", "prompt", "all")
+# What ``supersede_step`` serves to the superseded stage's prompts.
+SERVE_MODES = ("new", "base")
 
 
 class IdleSleepRunner:
@@ -902,6 +919,11 @@ class IdleSleepRunner:
     ``config.doc_guard_tolerance`` below it.  It runs before the coding probe,
     so a blocked candidate is never probed.  Without a reference it fails
     closed.
+
+    ``doc_guard_extra`` (optional, ``{name: (eval_fn, reference, tolerance)}``)
+    adds parts to the doc guard, each with its own fixed reference and
+    tolerance.  They are measured where the main guard is, and a candidate
+    passes only if the main guard and every part pass.
     """
 
     def __init__(
@@ -922,6 +944,9 @@ class IdleSleepRunner:
         candidate_locked_eval: Callable[[Any, int, int], dict[str, Any]] | None = None,
         doc_guard_eval: Callable[[Any], dict[str, Any]] | None = None,
         doc_guard_reference: Mapping[str, Any] | None = None,
+        doc_guard_extra: Mapping[
+            str, tuple[Callable[[Any], dict[str, Any]], Mapping[str, Any] | None, float]
+        ] | None = None,
     ):
         self.backbone = backbone
         self.config = config
@@ -940,6 +965,13 @@ class IdleSleepRunner:
                 f"unknown old_stage_pairs {config.old_stage_pairs!r}; "
                 f"expected one of {OLD_STAGE_PAIR_MODES}"
             )
+        if str(config.isolation_lr_reference) not in ISOLATION_LR_REFERENCES:
+            raise ValueError(
+                f"unknown isolation_lr_reference {config.isolation_lr_reference!r}; "
+                f"expected one of {ISOLATION_LR_REFERENCES}"
+            )
+        if str(config.isolation_lr_reference) == "block" and not config.isolation_lr_compensation:
+            raise ValueError('isolation_lr_reference="block" needs isolation_lr_compensation')
         mode = str(config.stage_isolation)
         if mode in MASKED_ISOLATION_MODES:
             # Hard-target replay of another stage's pairs would train the new
@@ -994,6 +1026,14 @@ class IdleSleepRunner:
         self.doc_guard_reference: dict[str, Any] | None = (
             dict(doc_guard_reference) if doc_guard_reference is not None else None
         )
+        if doc_guard_extra and doc_guard_eval is None:
+            raise ValueError("doc_guard_extra adds parts to the doc guard; it needs doc_guard_eval")
+        self.doc_guard_extra: dict[
+            str, tuple[Callable[[Any], dict[str, Any]], dict[str, Any], float]
+        ] = {
+            str(name): (eval_fn, dict(reference or {}), tolerance)
+            for name, (eval_fn, reference, tolerance) in (doc_guard_extra or {}).items()
+        }
         # stage_isolation="route": the installed router, the committed
         # per-stage rank blocks, the block the current tune attempt is
         # training (switched on for its stage while the candidate is scored),
@@ -1002,6 +1042,9 @@ class IdleSleepRunner:
         self._stage_blocks_cache: list[dict[str, int]] = []
         self._pending_block: dict[str, int] | None = None
         self._route_counts: dict[str, int] = {}
+        # Routed label -> label whose blocks serve it instead (None: the
+        # frozen base).  Empty unless a stage was superseded.
+        self._serve_map: dict[str, str | None] = {}
 
     # -- stage routing (stage_isolation="route") ------------------------------
     def _stage_blocks_path(self) -> Path:
@@ -1054,13 +1097,75 @@ class IdleSleepRunner:
         self._stage_blocks_cache = [dict(b) for b in blocks] + [dict(block)]
         self._pending_block = None
 
+    def _serve_map_path(self) -> Path:
+        # Runner-owned, like stage_blocks.json; exists only while a map is set.
+        return Path(self.config.state_dir) / "serve_map.json"
+
+    def _read_serve_map(self) -> dict[str, str | None]:
+        """``{routed stage: stage served instead, or None for the base}``."""
+        path = self._serve_map_path()
+        if not path.exists():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise TypeError("expected an object")
+            return {str(int(k)): None if v is None else str(int(v)) for k, v in raw.items()}
+        except (ValueError, TypeError) as exc:
+            raise RuntimeError(
+                f"unreadable {path} ({exc}); it records which stage's blocks serve a "
+                "superseded stage's prompts (stage_isolation='route')"
+            ) from exc
+
+    def _check_serve_map(
+        self, serve_map: Mapping[str, str | None], blocks: Sequence[Mapping[str, int]]
+    ) -> None:
+        """A stage without a block would silently serve the base; refuse it."""
+        stages = {int(b["stage"]) for b in blocks}
+        missing = sorted({v for v in serve_map.values() if v is not None and int(v) not in stages})
+        if missing:
+            raise RuntimeError(
+                f"route: serve map {dict(serve_map)} names stage(s) {missing} without a "
+                f"block in {self._stage_blocks_path()}"
+            )
+
+    @contextlib.contextmanager
+    def serving(self, serve_map: Mapping[str, str | None]):
+        """Serve under ``serve_map`` inside the block, then restore the
+        previous one.  In memory only; the cached results of the active adapter
+        belong to the previous map, so measure through the evals directly."""
+        self._check_serve_map(serve_map, self._stage_blocks_cache)
+        previous, self._serve_map = self._serve_map, dict(serve_map)
+        try:
+            yield
+        finally:
+            self._serve_map = previous
+
+    def set_serve_map(self, serve_map: Mapping[str, str | None]) -> dict[str, Any]:
+        """Adopt a serve map durably, e.g. one ``supersede_step`` would promote
+        (an empty map removes the file).  Returns the router record."""
+        if str(self.config.stage_isolation) != "route":
+            raise ValueError('a serve map needs stage_isolation="route"')
+        self._check_serve_map(serve_map, self._read_stage_blocks())
+        self._ensure_active_loaded()
+        if serve_map:
+            _atomic_write_json(self._serve_map_path(), dict(serve_map))
+        else:
+            self._serve_map_path().unlink(missing_ok=True)
+        return self._install_router()
+
     def _route_mask(self, prompt: str) -> list[float]:
-        """Backbone ``rank_mask_fn``: 1 on the routed stage's blocks, else 0."""
+        """Backbone ``rank_mask_fn``: 1 on the routed stage's blocks, else 0.
+
+        The serve map replaces the stage whose blocks are switched on, never
+        adds one, so a row still gets the blocks of at most one stage.
+        """
         rank = int(self.backbone.rank)
         label = self.router.route(prompt) if self.router is not None else "general"
         self._route_counts[label] = self._route_counts.get(label, 0) + 1
         mask = [0.0] * rank
-        if label == "general":
+        label = self._serve_map.get(label, label)
+        if label is None or label == "general":
             return mask
         blocks = list(self._stage_blocks_cache)
         if self._pending_block is not None:
@@ -1113,7 +1218,11 @@ class IdleSleepRunner:
                     f"components no block in {path} accounts for ({spans}); it was not "
                     "promoted under stage_isolation='route'"
                 )
-        changed = self.router is not None and self.router.fingerprint() != router.fingerprint()
+        serve_map = self._read_serve_map()
+        self._check_serve_map(serve_map, blocks)
+        changed = self.router is not None and (
+            self.router.fingerprint() != router.fingerprint() or serve_map != self._serve_map
+        )
         if changed:
             # Rows, retention and probe results of the active adapter were
             # produced under the old routes.
@@ -1123,10 +1232,13 @@ class IdleSleepRunner:
         self.router = router
         self._stage_blocks_cache = blocks
         self._pending_block = None
+        self._serve_map = serve_map
         self.backbone.rank_mask_fn = self._route_mask
         out = router.describe()
         out["stage_blocks"] = [dict(b) for b in blocks]
         out["caches_cleared"] = bool(changed)
+        if serve_map:
+            out["serve_map"] = dict(serve_map)
         return out
 
     # -- caches / store bookkeeping ----------------------------------------
@@ -1324,10 +1436,19 @@ class IdleSleepRunner:
         return out, candidate
 
     def _doc_guard_measure(self) -> dict[str, Any] | None:
-        """Doc-guard result of the loaded candidate (None without a guard)."""
+        """Doc-guard result of the loaded candidate (None without a guard).
+
+        With ``doc_guard_extra`` the results of its parts are under "parts".
+        """
         if self.doc_guard_eval is None:
             return None
-        return dict(self.doc_guard_eval(self.backbone))
+        out = dict(self.doc_guard_eval(self.backbone))
+        if self.doc_guard_extra:
+            out["parts"] = {
+                name: dict(eval_fn(self.backbone))
+                for name, (eval_fn, _reference, _tolerance) in self.doc_guard_extra.items()
+            }
+        return out
 
     def _doc_guard_decision(
         self, candidate: Mapping[str, Any] | None, *, gated: bool
@@ -1337,14 +1458,48 @@ class IdleSleepRunner:
         ``gated`` says whether the decision can block this candidate (both
         gates accepted it); a diagnostic-only record keeps the verdict but
         never blocks.  A missing reference fails closed.
+
+        With ``doc_guard_extra`` the verdict is the conjunction: "main" keeps
+        the main guard's own verdict, "parts" has one record per part, and
+        "reason" names every part that failed (``<part>:<its reason>``).
         """
         if candidate is None:
             return None
-        reference = self.doc_guard_reference or {}
+        out = self._doc_guard_record(
+            self.doc_guard_reference or {}, candidate,
+            float(self.config.doc_guard_tolerance), gated=gated,
+        )
+        if not self.doc_guard_extra:
+            return out
+        measured = candidate.get("parts") or {}
+        out["main"] = {"accepted": out["accepted"], "reason": out["reason"]}
+        out["parts"] = {
+            name: self._doc_guard_record(
+                reference, measured.get(name) or {}, tolerance, gated=gated
+            )
+            for name, (_eval_fn, reference, tolerance) in self.doc_guard_extra.items()
+        }
+        failed = [] if out["accepted"] else [out["reason"]]
+        failed += [
+            f"{name}:{part['reason']}" for name, part in out["parts"].items()
+            if not part["accepted"]
+        ]
+        if failed:
+            out["accepted"] = False
+            out["reason"] = "; ".join(failed)
+        return out
+
+    def _doc_guard_record(
+        self,
+        reference: Mapping[str, Any],
+        candidate: Mapping[str, Any],
+        tolerance: float,
+        *,
+        gated: bool,
+    ) -> dict[str, Any]:
+        """One doc-guard part's decision with the counts it was read from."""
         decision = doc_following_gate(
-            reference.get("pass_rate"),
-            candidate.get("pass_rate"),
-            tolerance=float(self.config.doc_guard_tolerance),
+            reference.get("pass_rate"), candidate.get("pass_rate"), tolerance=tolerance
         )
         out = _decision_dict(decision)
         out["gated"] = bool(gated)
@@ -1409,7 +1564,7 @@ class IdleSleepRunner:
         return (str(episode.prompt), completion)
 
     def _seen_tasks(
-        self, stage: int
+        self, stage: int, *, supersedes: Sequence[tuple[int, int]] = ()
     ) -> tuple[list[Any], list[Any], list[Any], list[Any], list[Any], list[Any]]:
         """Gate-set protocol for one stage cycle.
 
@@ -1421,14 +1576,18 @@ class IdleSleepRunner:
           only evaluated after the edit gate accepts, which keeps gating cheap.
         * Probation tasks from older stages are not re-evaluated at later
           stages (old-stage non-inferiority is carried by the old dev tasks).
+        * ``supersedes``: ``(new, old)`` stage pairs; a stage that ``stage``
+          supersedes leaves the old-stage set.  Only ``supersede_step`` passes
+          it: ``run_once`` gates a stage against every earlier one.
         """
+        superseded = {int(old) for new, old in supersedes if int(new) == int(stage)}
         stages = sorted(
             set(self.gate_tasks_by_stage) | set(self.probation_tasks_by_stage) | {int(stage)}
         )
         new_dev = list(self.gate_tasks_by_stage.get(int(stage), []))
         new_ids = {str(t.task_id) for t in new_dev}
         new_prob = list(self.probation_tasks_by_stage.get(int(stage), []))
-        old_stages = [k for k in stages if k < int(stage)]
+        old_stages = [k for k in stages if k < int(stage) and k not in superseded]
         old_dev = [t for k in old_stages for t in self.gate_tasks_by_stage.get(k, [])]
         seen_dev = old_dev + new_dev
         seen_prob = new_prob
@@ -1482,6 +1641,8 @@ class IdleSleepRunner:
             extra_entry["old_stage_pairs"] = promoted_info
         tune_extra: dict[str, Any] = {}
         anchor_state = before
+        is_lora = getattr(bb, "mechanism", "lora") == "lora"
+        block_lr = str(cfg.isolation_lr_reference) == "block"
         if str(cfg.stage_isolation) in GROWING_ISOLATION_MODES:
             isolation = self._isolation_grow(
                 stage=stage, attempt=attempt, rank_before=rank_before
@@ -1520,6 +1681,12 @@ class IdleSleepRunner:
                 # stage's block; nothing else exists to mask.
                 self._pending_block = {"stage": int(stage), "start": 0, "end": int(rank_before)}
                 isolation["block"] = dict(self._pending_block)
+                if block_lr and is_lora:
+                    # Nothing grew and nothing is rescaled: 1.0 when the
+                    # adapter starts at ``isolation_rank``.
+                    isolation["effective_step_vs_fresh_block"] = (
+                        float(cfg.isolation_rank) / float(rank_before)
+                    )
             if isolation["applied"]:
                 tune_extra["frozen_rank"] = rank_before
                 if mode in MASKED_ISOLATION_MODES:
@@ -1557,13 +1724,13 @@ class IdleSleepRunner:
                 )
                 rank_grown = int(bb.rank)
                 b_lr_scale = (
-                    float(rank_grown) / float(rank_before)
+                    float(rank_grown) / float(cfg.isolation_rank if block_lr else rank_before)
                     if cfg.isolation_lr_compensation and rank_before > 0
                     else 1.0
                 )
                 if b_lr_scale != 1.0:
                     tune_extra["lora_b_lr_scale"] = b_lr_scale
-                if getattr(bb, "mechanism", "lora") != "lora":
+                if not is_lora:
                     # A non-LoRA block (a KV-cartridge slot) has no LoRA scale
                     # or lora_B lr: record only the lr its tune was given.
                     isolation["lr"] = float(cfg.lr)
@@ -1581,6 +1748,10 @@ class IdleSleepRunner:
                             * float(rank_before) / float(rank_grown),
                         }
                     )
+                    if block_lr:
+                        isolation["effective_step_vs_fresh_block"] = (
+                            float(b_lr_scale) * float(cfg.isolation_rank) / float(rank_grown)
+                        )
         distill_weight = max(0.0, float(cfg.distill_weight))
         if distill_weight > 0.0 or cfg.distill_measure:
             limit = int(cfg.max_distill_pairs)
@@ -1739,15 +1910,8 @@ class IdleSleepRunner:
             **guards,
         )
         if cfg.log_gate_rows:
-            def _slim(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-                return [
-                    {k: _jsonable(r.get(k)) for k in
-                     ("task_id", "stage", "tests_passed", "tests_total", "outcomes", "code")}
-                    for r in rows
-                ]
-
-            entry["candidate_dev_rows"] = _slim(cand_dev_rows)
-            entry["active_dev_rows"] = _slim(active_dev_rows)
+            entry["candidate_dev_rows"] = _slim_rows(cand_dev_rows)
+            entry["active_dev_rows"] = _slim_rows(active_dev_rows)
         if cfg.log_dev_task_checks:
             # One task at a time through the gate's own check vector, so the
             # per-task counts add up to the passed/total numbers of the gate.
@@ -2246,6 +2410,103 @@ class IdleSleepRunner:
         cycle = _jsonable(cycle)
         self.store.append_history(cycle)
         return cycle
+
+    def supersede_step(self, old: int, new: int, serve: str) -> dict[str, Any]:
+        """Would-promote decision for retiring a superseded stage's blocks.
+
+        Stage ``new`` (already promoted) replaces stage ``old``: prompts routed
+        to ``old`` would be served by ``new``'s blocks (``serve="new"``) or by
+        the frozen base (``"base"``).  Nothing is trained; the candidate is a
+        serve map.  ``old`` leaves the gate set of this decision alone
+        (``run_once`` never sees ``supersedes``).  The gates are
+        non-inferiority on the dev tasks of the remaining stages up to ``new``
+        (``old_stage_margin``), the doc guard with its extra parts, and then
+        the coding probe.
+
+        As under ``evaluate_only`` nothing is promoted: the decision goes to
+        the history as "would_promote" (or its rejection), and the previous
+        serve map is restored, so both serve modes can be scored one after the
+        other.  ``set_serve_map(record["serve_map"])`` would adopt one.
+        """
+        t0 = time.perf_counter()
+        cfg = self.config
+        bb = self.backbone
+        old, new, serve = int(old), int(new), str(serve)
+        if serve not in SERVE_MODES:
+            raise ValueError(f"unknown serve mode {serve!r}; expected one of {SERVE_MODES}")
+        if old >= new:
+            raise ValueError(f"stage {new} cannot supersede stage {old}: only an earlier stage")
+        if str(cfg.stage_isolation) != "route":
+            raise ValueError('supersede_step needs stage_isolation="route"')
+        active_name = self._ensure_active_loaded()
+        router_info = self._install_router()
+        seen_dev, *_ = self._seen_tasks(new, supersedes=((new, old),))
+        serve_map = {**self._serve_map, str(old): str(new) if serve == "new" else None}
+        entry: dict[str, Any] = {
+            "event": "supersede_step",
+            "timestamp": float(time.time()),
+            "action": "supersede",
+            "stage": new,
+            "superseded_stage": old,
+            "serve": serve,
+            "serve_map_before": dict(self._serve_map),
+            "serve_map": serve_map,
+            "active_before": active_name,
+            "router": router_info,
+            "dev_task_ids": [str(t.task_id) for t in seen_dev],
+            "accepted": False,
+        }
+        if new not in {int(b["stage"]) for b in self._stage_blocks_cache}:
+            entry.update({"status": "edit_rejected", "reason": "new_stage_not_promoted"})
+        elif not seen_dev:
+            entry.update({"status": "edit_rejected", "reason": "no_gate_tasks"})
+        else:
+            active_rows = self._rows_for(active_name, seen_dev)
+            self._coding_probe_for(active_name)
+            self._route_counts = {}
+            with self.serving(serve_map):
+                cand_rows = self.gate_eval(bb, list(seen_dev))
+                dev_dec = edit_gate(
+                    self._check_vector(active_rows, seen_dev),
+                    self._check_vector(cand_rows, seen_dev),
+                    mode="non_inferior",
+                    margin=float(cfg.old_stage_margin),
+                    n_boot=int(cfg.bootstrap_samples),
+                    seed=int(cfg.seed) + 4000 + new * 50,
+                )
+                # Always measured: its superseded-stage part is a cost of the step.
+                doc = self._doc_guard_decision(
+                    self._doc_guard_measure(), gated=bool(dev_dec.accepted)
+                )
+                ok = dev_dec.accepted and (doc is None or doc["accepted"])
+                coding = self._coding_probe_guard(active_name)[0] if ok else None
+            if cfg.log_gate_rows:
+                entry["candidate_dev_rows"] = _slim_rows(cand_rows)
+                entry["active_dev_rows"] = _slim_rows(active_rows)
+            entry["edit_gate"] = _decision_dict(dev_dec)
+            if doc is not None:
+                entry["doc_guard"] = doc
+            if coding is not None:
+                entry["coding_probe"] = coding
+            if not dev_dec.accepted:
+                entry.update({"status": "edit_rejected", "reason": str(dev_dec.reason)})
+            elif not ok:
+                entry.update({"status": "promotion_rollback", "reason": doc["reason"]})
+            elif coding is not None and not coding["accepted"]:
+                entry.update({"status": "promotion_rollback", "reason": coding["reason"]})
+            else:
+                entry["status"] = "would_promote"
+            entry["route_counts"] = dict(sorted(self._route_counts.items()))
+        entry["active_after"] = active_name
+        entry["rank_after"] = int(bb.rank)
+        entry["wall_seconds"] = float(time.perf_counter() - t0)
+        self.log(
+            f"supersede stage {old} by {new} (serve {serve}) status={entry['status']}"
+            + (f" reason={entry['reason']}" if "reason" in entry else "")
+        )
+        entry = _jsonable(entry)
+        self.store.append_history(entry)
+        return entry
 
     def _prune_only_cycle(self, active_name: str, t0: float) -> dict[str, Any]:
         cfg = self.config
