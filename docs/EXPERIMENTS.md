@@ -9,8 +9,8 @@ new experiments are added here.
   plus its driver-flag reference and the open gaps as they stood before v0.3.
 - [Part 3](#part-3-v03-the-stacking-tax-and-the-fix): v0.3, the stage-stacking ablation, the fix it points to and the
   [flags added in v0.3](#flags-added-in-v03).
-- [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
-  bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
+- [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off): the Qwen2.5-Coder-7B-Instruct mechanism
+  bake-off: the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
   cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs), a renamed API as
   stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
 
@@ -1480,7 +1480,7 @@ Defaults behave as before.
 
 ---
 
-# Part 4: Qwen2.5-Coder-7B-Instruct, a mechanism bake-off (in progress)
+# Part 4: Qwen2.5-Coder-7B-Instruct, a mechanism bake-off
 
 Qwen2.5-Coder-7B-Instruct replaces the 14B backbone to cut per-seed wall-clock time (the v0.3 14B runs took 66–96 minutes per seed, about 90 for the routed recipe, and peaked at up to 14.2 GB) and to free VRAM for multi-seed mechanism comparisons.
 
