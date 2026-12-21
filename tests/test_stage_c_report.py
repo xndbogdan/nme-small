@@ -474,7 +474,7 @@ def _margins(value: float) -> dict:
 
 NEW, OLD = ("new", 4), ("old", 1)
 # doc_sha256 of a cartridge slot built from api_excerpt(2); moves with that pin.
-SLOT_DOC_C = "f2dd0dbb7f3dd895808a83848694bde9448665dde7f2b3fe079229d5392722fa"
+SLOT_DOC_C = "9f167dd1de5f74cab27aebdaf29c8d25640416524c9a04046c188dfb9da64bcc"
 MARGIN = {"frozen": 1.0, "deployed": 3.0, "forced_a": -1.0, "forced_b": 2.0}  # stage A's carrier has a residue
 
 

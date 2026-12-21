@@ -1857,6 +1857,28 @@ If every candidate loses the same 2 checks, the C guard accepts them all and R3 
 
 **Expectations, written before any run.** The stage-A cartridge holds the old document, so it should show residue. LoRA residue should be small: in section 14, stage-A training did not lower the stage-A loss measurably. Cartridges should adopt per attempt, since every Attention Matching cartridge improved its stage's dev in section 13, but may lose to the C guard, since a cartridge together with the document in the prompt broke a task in every seed there. LoRA adoption is uncertain: stage B improved in 2 of 6 tunes in section 12.
 
+#### Phase 0, first run: the document check failed, one docstring revised
+
+P0 ran on 2026-12-21 (14 minutes). G0.1 and G0.4 passed, G0.2 was met for `.verified` only (not a stop), and G0.3 failed. The registered step is one docstring revision and one rerun. This note and the revision were committed before the rerun. The locked stage-C numbers of this run have not been read. The record is `results/repo_api_v04/c_report/phase0_run1.json`. It was made with the code of commit 412db41; the revised tree refuses this run, because its document differs.
+
+| Check | Result |
+|---|---|
+| G0.1 headroom and guessing | pass: 7/28 without the document, 6/24 on dev, `.uid` in 0 of 3 |
+| G0.2 old names live | `.verified` yes (6 of 6 dev answers); `.episode_id` no (0 of 3), so that name's relative bullet in R2 is uninformative |
+| G0.3 document readable | **fail**: 19/28 with the document (at least 22 needed); neither old member name in any of the 7 answers |
+| G0.4 parity | pass: 10 of 10 comparisons equal section 11's |
+
+**Cause.** With the document in the prompt, all 7 answers import the new names, and the 3 that need an id use `uid`. But all 7 decide which episodes are "verified" with the raw field `verifier_pass` instead of `.is_replayable`. They therefore treat records with an empty prompt or completion as verified, and each of the 6 dev answers loses one check that way. The other 3 lost checks are on the probation task, whose answer uses integers instead of strings as stage keys. The frozen model makes the same error on the matching stage-A task, and the revision does not address it. The old property was itself called `.verified`, the word the tasks use. The new document never linked that word to `is_replayable`. Replacing `.verifier_pass` by `.is_replayable` in the 7 saved answers, with nothing else changed, gives 25/28, the frozen model's score on the matching stage-A tasks.
+
+**Revision.** Only the docstring of `is_replayable` changed, which the plan allows:
+
+- before: "True when the verifier passed and prompt and completion are non-empty."
+- after: "Whether this is a verified episode: the verifier passed and prompt and completion are non-empty (``verifier_pass`` alone is not enough)."
+
+The first half restores the link that the old name gave. The part in parentheses goes further than the stage-A document, which has no such warning, so with-document results on stage C are not a like-for-like comparison with stage A. No reading rule makes that comparison.
+
+The wording was written once, from these 7 answers, and was not tried on the model before the rerun. Prompts without the document do not contain it, so those results should not change.
+
 ### Flags added in v0.4
 
 Defaults behave as before.
@@ -1900,4 +1922,4 @@ Defaults behave as before.
   - `--supersede 2:0 --supersede-serve base,new` (with `--stage-c-views`): the eviction step. It is recorded, never applied.
 - `--isolation-lr-reference {pregrow,block}` (default `pregrow`): what a new block's learning rate is matched to. `block` makes every block step like a fresh one of `--isolation-rank`, however many blocks precede it.
 - `scripts/compose_adapters_eval.py`: splits `c0_gate`, `c0_locked`, `c100_gate` and `c100_locked` (the stage-C tasks without and with the document), and `--member-margins`.
-- `scripts/stage_c_report.py`: section 15's checks, reading rules and verdicts. It runs on the CPU. `--phase0` withholds locked stage-C numbers until the decision record is committed; `--router-check` lists which stage-C training pairs route cleanly.
+- `scripts/stage_c_report.py`: section 15's checks, reading rules and verdicts. It runs on the CPU. `--phase0` withholds locked stage-C numbers until a decision record that lets the step go on is committed; `--router-check` lists which stage-C training pairs route cleanly.

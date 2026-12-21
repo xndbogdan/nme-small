@@ -71,7 +71,8 @@ class EpisodeRecord:
 
     @property
     def is_replayable(self) -> bool:
-        """True when the verifier passed and prompt and completion are non-empty."""
+        """Whether this is a verified episode: the verifier passed and prompt and
+        completion are non-empty (``verifier_pass`` alone is not enough)."""
         return (
             self.verifier_pass is True
             and bool(str(self.prompt).strip())

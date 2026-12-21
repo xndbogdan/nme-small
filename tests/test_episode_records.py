@@ -134,9 +134,10 @@ def test_module_is_standalone_and_names_nothing_old() -> None:
 # ---------------------------------------------------------------------------
 def test_stage_c_excerpt_is_pinned() -> None:
     """The stage-C prompts, the C cartridge and the C doc guard are built from
-    this text.  A G0.3 docstring revision moves the pin once."""
+    this text.  Moved once, by the G0.3 docstring revision of 2026-12-21 (from
+    47e53a64f17a...); section 15 allows no second one."""
     assert hashlib.sha256(api_excerpt(2).encode()).hexdigest() == (
-        "47e53a64f17a245f8fca3a123c71ceb97414dcda5fb0aceda9fff71c9a1ea22a"
+        "f9deb17635b6518c92b5824a25cc616af5631f1a1fd7a793383cee8bae0b32e0"
     )
 
 
@@ -257,8 +258,8 @@ def test_doc_revision_scope_check_sees_every_other_change() -> None:
 
     for old, new in (
         ('"""One logged local-use record: prompt', '"""One logged record (``uid`` is its id): prompt'),
-        ('"""True when the verifier passed and prompt',
-         '"""Whether the record counts as a verified episode:\n\n        verifier passed, prompt'),
+        ('"""Whether this is a verified episode: the verifier passed and prompt and',
+         '"""True when the verifier passed and prompt and'),
         ("    def to_dict(self) -> dict[str, Any]:\n",
          '    def to_dict(self) -> dict[str, Any]:\n        """JSON payload; the id is under "uid"."""\n'),
         ('Mapping[str, Any]) -> "EpisodeRecord":\n',

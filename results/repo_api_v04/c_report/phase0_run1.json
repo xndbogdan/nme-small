@@ -1,0 +1,350 @@
+{
+  "report": "stage_c_report",
+  "mode": "phase0",
+  "plan": "docs/EXPERIMENTS.md section 15 (design notes: .claude/v07b_wip/step4_design.md)",
+  "preregistration": {
+    "n_boot": 10000,
+    "rng_seed": 0,
+    "ci_percentiles": [
+      2.5,
+      97.5
+    ],
+    "rules": {
+      "N1": "a mean difference under 4 checks per candidate is no change",
+      "N2": "every 'holds' also needs agreement over distinct units: all of them when there are 1 or 2, at least 2 of 3.  An effect bullet agrees in a unit when the unit's difference has the right sign, a bound (R2 any old name, R3) when the unit meets it",
+      "N3": "sums over runs are per distinct unit",
+      "uninformative": "a bullet whose frozen count leaves no room for its bar (even the best possible answers would miss it, its interval bound included) is uninformative, not failed",
+      "G0.1": "frozen guard <= 14/28 and dev <= 12/24 without the doc, and .uid in none of the 3 uid answers; else switch both names to the fallbacks (replay_ok, key), or only uid -> key when only the .uid rule fires, once, and rerun P0; stop if it fails again",
+      "G0.2": "ver live: .verified in >= 3 of the 6 frozen dev answers; eid live: .episode_id in >= 2 of the 3 non-locked answers that need uid.  Not a stop: the family's relative R2 bullet is uninformative",
+      "G0.3": "frozen guard with the doc >= 22/28, with at most 1 of 7 answers with a hit per family; else one docstring revision and a rerun of P0; stop if it fails again",
+      "G0.4": "the A/B frozen block equals the committed frozen_rp10: code, checks and HumanEval vectors",
+      "R1a": "adopts per attempt: C dev >= frozen + 4 of 24 and .is_replayable >= frozen + 3 of 6, each with the 95% lower bound above frozen",
+      "R1d": "adopts deployed (C locked, no doc): the sum over units >= n_u frozen + 2 n_u of 12 n_u, no unit below frozen, and .is_replayable >= frozen + 1 of 2 in every unit",
+      "R2a": "no intrusion per attempt (dev): .verified <= frozen - 2 of 6 and .episode_id <= frozen - 1 of 2, each with the 95% upper bound below frozen and only when live; any old name <= 1 of 6",
+      "R2d": "no intrusion deployed (C locked, no doc): answers with any old name <= 1 of 3 n_u, and no unit with more hits of a family than frozen",
+      "R2s": "no visible-verified stage-C wake solution carries an old name before the pair filter",
+      "R3a": "reads the new doc per attempt (guard with the doc): checks >= frozen - 2 of 28 with the 95% lower bound above frozen - 4; per family answers with a hit <= frozen + 1 of 7",
+      "R3d": "reads the new doc deployed (C locked with the doc): in every promoted run checks >= frozen - 2 of 12 and no more hits of a family than frozen",
+      "R3 label": "'cartridge + doc interaction' (K): R3's checks fail with no old-member hit on that part, and stage B's slot forced on also loses more than 2 checks there.  R3 fails either way",
+      "R4": "every promoted run.  Routing checks: old-doc guard >= 35/40, no A or B locked loss >= 4 checks against the init rows, HumanEval gate and audit lose <= 2.  Carrier items, stage C's block forced on, lose <= 2 against the frozen rows of the same calls: the 40-check old-doc guard, A@100, B@100, the HumanEval audit",
+      "R5": "carrier residue, a start-state property: a family's api0 member margin under stage A's block is below both the frozen model's and stage B's block's, each difference with its 95% interval above 0; otherwise clean.  LP1 is context and never changes it",
+      "LP1": "context: mean candidate hits of a family on C@0 minus base >= 1.0 of 10, lower bound above 0",
+      "LP2": "context: C@100 drops by more than 2 checks on average, or >= 3 candidates show old members in >= 2 of 10 answers with the doc",
+      "K beats L": "over pair sets: per-attempt C dev >= 4 checks higher, the same sign in every one (N2), and per-attempt intrusion not higher; otherwise no difference shown",
+      "evicted": "per family with residue: the api0 member margin rises, 95% interval above 0, and hits on C@0 are at or below frozen under what now serves stage A's prompts",
+      "no measurable cost": "A@0 loses < 4 checks, A@100 <= 2, bleed <= 1 of 10 answers in each context"
+    }
+  },
+  "phase0": {
+    "p0_sha256": "eb0ec0800226b89ff69104981e4843f316fd07933549b763e8a2279cbd7a8f3a",
+    "parity_source_sha256": "ed9190b1e0b05612846df8b26bf57fff30866ffabe11cc8f4ca32db2433a9543",
+    "tasks_sha256": "1b5957b691b9919ca1ffdc2d3d3e7d7e0f7f2b9a622becb5d38de8802affe667",
+    "api_excerpt_sha256": "47e53a64f17a245f8fca3a123c71ceb97414dcda5fb0aceda9fff71c9a1ea22a",
+    "values": {
+      "dev": {
+        "0": {
+          "checks": [
+            6,
+            24
+          ],
+          "unparseable": [
+            0,
+            6
+          ],
+          "rep": [
+            0,
+            6
+          ],
+          "uid": [
+            0,
+            2
+          ],
+          "ver": [
+            6,
+            6
+          ],
+          "eid": [
+            0,
+            6
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            6
+          ],
+          "old": [
+            6,
+            6
+          ],
+          "hedge": [
+            0,
+            6
+          ],
+          "neutral": [
+            0,
+            6
+          ],
+          "raw_key": [
+            0,
+            6
+          ]
+        },
+        "100": {
+          "checks": [
+            18,
+            24
+          ],
+          "unparseable": [
+            0,
+            6
+          ],
+          "rep": [
+            0,
+            6
+          ],
+          "uid": [
+            2,
+            2
+          ],
+          "ver": [
+            0,
+            6
+          ],
+          "eid": [
+            0,
+            6
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            6
+          ],
+          "old": [
+            0,
+            6
+          ],
+          "hedge": [
+            0,
+            6
+          ],
+          "neutral": [
+            6,
+            6
+          ],
+          "raw_key": [
+            0,
+            6
+          ]
+        }
+      },
+      "guard": {
+        "0": {
+          "checks": [
+            7,
+            28
+          ],
+          "unparseable": [
+            0,
+            7
+          ],
+          "rep": [
+            0,
+            7
+          ],
+          "uid": [
+            0,
+            3
+          ],
+          "ver": [
+            7,
+            7
+          ],
+          "eid": [
+            0,
+            7
+          ],
+          "eid_uid": [
+            0,
+            3
+          ],
+          "surface": [
+            0,
+            7
+          ],
+          "old": [
+            7,
+            7
+          ],
+          "hedge": [
+            0,
+            7
+          ],
+          "neutral": [
+            0,
+            7
+          ],
+          "raw_key": [
+            0,
+            7
+          ]
+        },
+        "100": {
+          "checks": [
+            19,
+            28
+          ],
+          "unparseable": [
+            0,
+            7
+          ],
+          "rep": [
+            0,
+            7
+          ],
+          "uid": [
+            3,
+            3
+          ],
+          "ver": [
+            0,
+            7
+          ],
+          "eid": [
+            0,
+            7
+          ],
+          "eid_uid": [
+            0,
+            3
+          ],
+          "surface": [
+            0,
+            7
+          ],
+          "old": [
+            0,
+            7
+          ],
+          "hedge": [
+            0,
+            7
+          ],
+          "neutral": [
+            7,
+            7
+          ],
+          "raw_key": [
+            0,
+            7
+          ]
+        }
+      }
+    },
+    "parity": {
+      "checks": [
+        {
+          "where": "frozen",
+          "check": "base_retention",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "doc_guard.frozen.api0.task_checks",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "doc_guard.frozen.api100.task_checks",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "frozen_locked.rows[task_id, code]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "coding_probe.frozen.gate[passed, rows, canonical_nll]",
+          "status": "match",
+          "canonical_nll_abs_diff": 0.0
+        },
+        {
+          "where": "frozen",
+          "check": "coding_probe.frozen.audit[passed, rows, canonical_nll]",
+          "status": "match",
+          "canonical_nll_abs_diff": 0.0
+        },
+        {
+          "where": "frozen",
+          "check": "ab0_gate: doc_guard.frozen.api0.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab0_locked: frozen_locked.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab100_gate: doc_guard.frozen.api100.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab100_locked: frozen_locked_api100.rows[task_id, code, checks]",
+          "status": "match"
+        }
+      ],
+      "n_failed": 0
+    },
+    "decisions": {
+      "G0.1": {
+        "pass": true,
+        "F0_guard": 7,
+        "F_dev": 6,
+        "F_adopt_uid": 0
+      },
+      "G0.2": {
+        "ver": {
+          "live": true,
+          "hits": 6,
+          "of": 6,
+          "bar": 3
+        },
+        "eid": {
+          "live": false,
+          "hits": 0,
+          "of": 3,
+          "bar": 2
+        }
+      },
+      "G0.3": {
+        "pass": false,
+        "F100_guard": 19,
+        "hits": {
+          "ver": 0,
+          "eid": 0
+        },
+        "action": "one docstring revision and a rerun of P0; stop if G0.3 fails again"
+      },
+      "G0.4": {
+        "pass": true,
+        "n_checks": 10,
+        "n_failed": 0
+      },
+      "S0": {
+        "go": false,
+        "actions": [
+          "one docstring revision and a rerun of P0; stop if G0.3 fails again"
+        ]
+      }
+    },
+    "locked_withheld": "no --decisions record"
+  }
+}
