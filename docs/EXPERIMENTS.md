@@ -2086,3 +2086,33 @@ Tasks: the 10 doc-guard tasks (40 checks, which are dev and probation) and the 6
   - HumanEval audit: `both` is at most 2 problems below the frozen 33/40.
 
 **Not covered:** updated documents (an old cartridge with a new document or a new cartridge), more than two cartridges, and partial documents.
+
+#### Results: the gate works; coexistence without a router misses its criterion by one check
+
+One run, 52 minutes, 6.6 GB peak VRAM. `routed` reproduced every saved answer in all three pairs.
+
+| | Frozen | seed 0: routed | seed 0: both | seed 2: routed | seed 2: both | `kv_full`: routed | `kv_full`: both |
+|---|---|---|---|---|---|---|---|
+| Dev and probation without the API, of 40 | 19 | 36 | **33** | 36 | **33** | 36 | 33 |
+| Locked without the API, of 24 | 7 | 21 | 24 | 21 | 24 | 21 | 21 |
+| Doc guard with the API, of 40 | 37 | 39 | 35 | 35 | 35 | 39 | 33 |
+| the same, gated | | 37 | 36 | 37 | 36 | | 37 |
+| Locked with the API, of 24 | 21 | 17 | 17 | 17 | 17 | 21 | 24 |
+| the same, gated | | 21 | 19 | 21 | 21 | | 21 |
+| HumanEval audit, of 40 | 33 | routed to frozen | 34 | routed to frozen | 34 | routed to frozen | 34 |
+
+**The gate: passes.** `routed_gate` gives the frozen model's answers, character for character, on all 16 prompts with the API, in both pairs. Locked with the API returns from 17/24 to 21/24. On the doc guard that is a gain for seed 2 (35 to 37) and a loss for seed 0 (39 to 37), where the cartridge had helped the model read its document.
+
+**Coexistence without a router: not met, by one check in each pair.** Without the API, `both` scores 33 of 40 on dev and probation against 36 routed, and the plan allows a loss of 2. Every other condition holds in both pairs: locked without the API (24 against 21), doc guard gated (36, limit 35), locked with the API gated (19 and 21, limit 19) and HumanEval (34 against 33).
+
+- **The miss is one task,** `episode_ids_by_task`, from 4/4 to 1/4 in every pair. All three answers use the right API (`read_episodes`, `.verified`, `.episode_id`). Two misuse a comprehension variable; the third parses the task id out of the episode id instead of reading `.task_id`.
+- **Compaction is not the cause:** the whole-document pair fails the same task with the same code as seed 0.
+- **Nor is the order, or the second sink entry:** `both_rev` and `both_nosink` also score 33.
+- **The locked gain is one task too,** `diff_line_counts` (1/4 to 4/4). It is a counting error that has nothing to do with recalling the API, and seed 0 loses it again in the reversed order. It should not be read as the pair recalling more than the routed cartridges.
+- **Neither stage's API recall collapses.** Stage B scores the same with both cartridges as routed (11/12 dev and probation, 12/12 locked). Section 9's summed LoRA blocks on 14B lost checks on both stages (locked 9 to 4.5 and 11.5 to 8.5 of 12); that is another model and another mechanism, so it is context and not a comparison.
+
+**The other stage's cartridge still disturbs reading a little.** With both on and no gate, `processed_snapshot` fails as in section 13 (0/4). With the gate, only the stage-A cartridge stays on next to the stage-B document. Seed 0's answer is then `list(...)` where `sorted(...)` is needed (2/4), and seed 2's is correct. So the gate removes the known failure under routing, but not fully without a router.
+
+**What this does not show.** There are two pairs with one shared stage-B cartridge, and the deciding miss is a single task whose answer turns on a coding slip. This neither shows that concatenated cartridges are free nor that they interfere the way summed LoRA blocks do. All other things equal, the router remains the better-supported choice for these two stages. Concatenation is a working building block for prompts that need both documents, a case no task here tests.
+
+Results are in `results/repo_api_v05/cart_compose/summary.json`. To reproduce, give the script the three run directories of section 13, which need their adapter files (not committed).
