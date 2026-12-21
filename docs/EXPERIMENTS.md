@@ -1879,6 +1879,24 @@ The first half restores the link that the old name gave. The part in parentheses
 
 The wording was written once, from these 7 answers, and was not tried on the model before the rerun. Prompts without the document do not contain it, so those results should not change.
 
+#### Phase 0, rerun: all checks pass, the document check exactly at its limit
+
+The rerun with the revised docstring (2026-12-21, 14 minutes) lets the step go on. The committed decision record is `docs/step4_phase0.json`.
+
+| Check | First run | Rerun |
+|---|---|---|
+| G0.1 headroom and guessing | 7/28, dev 6/24, `.uid` 0 of 3 | the same: the 7 answers without the document are identical |
+| G0.2 old names live | `.verified` 6 of 6, `.episode_id` 0 of 3 | the same |
+| G0.3 document readable | 19/28, fail | **22/28, pass** (limit 22); no old member name in any answer |
+| G0.4 parity | 10 of 10 | 10 of 10 |
+
+With the document in the prompt the frozen model now uses `.is_replayable` in 4 of 7 answers (3 of the 6 dev answers). The other 3 still use `verifier_pass` and each lose one check for it. The remaining 3 lost checks are the probation task's integer keys.
+
+What this means for the runs, written before any of them:
+
+- The document itself brings `.is_replayable` into only 3 of 6 dev answers, and R1a asks a mechanism for 3 more than frozen, which has none. A cartridge that reproduces the effect of the document perfectly would therefore just reach that bar.
+- R2's relative bullet for `.episode_id` is uninformative for both mechanisms. `.verified` carries that part of the test alone.
+
 ### Flags added in v0.4
 
 Defaults behave as before.
