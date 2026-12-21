@@ -648,6 +648,82 @@ def test_two_active_slots_in_a_row_raise(env, built) -> None:
             pass
 
 
+def test_shifted_slot_reads_the_same(env, built) -> None:
+    """RoPE is relative: moving a slot and the prompt together changes nothing."""
+    bb = _with_slots(env, built["amB"])
+    ref, batch = _logits(bb, env.pairs_b)
+    s = built["amB"].clone()
+    inv = kc._find_rotary(env.model).inv_freq
+    s.keys = [kc.shift_keys(k, inv, 700) for k in s.keys]
+    s.logical_len += 700
+    got, _ = _logits(_with_slots(env, s), env.pairs_b)
+    m = batch["attention_mask"].bool()
+    assert torch.allclose(got[m], ref[m], atol=2e-2)
+    s.logical_len -= 700  # the prompt alone does not move with it
+    off, _ = _logits(_with_slots(env, s), env.pairs_b)
+    assert (off[m] - ref[m]).abs().max() > 0.5
+
+
+def test_concatenated_slots(env, built) -> None:
+    A, B = built["amA"], built["truncB"]
+    bb = _with_slots(env, A, B)
+    bb.enable_multi_slot()
+    assert bb.supports_multi_slot_rows and not KvCartridgeBackbone.supports_multi_slot_rows
+    both = bb._active_slot_rows(1)[0]
+    assert (both.p, both.logical_len) == (A.p + B.p, A.logical_len + B.logical_len)
+    assert torch.equal(both.keys[3][:, :A.p], A.keys[3])
+    assert torch.equal(both.values[3], torch.cat([A.values[3], B.values[3]], 1))
+    assert torch.equal(both.beta[0][:, A.p:], torch.zeros(2, B.p))
+    assert bb._active_slot_rows(1)[0] is both  # cached
+    # Serving both slots equals serving the concatenation as one slot.
+    two, _ = _logits(bb, env.pairs_a[:2])
+    one, _ = _logits(_with_slots(env, both), env.pairs_a[:2])
+    assert torch.equal(one, two)
+    bb = _with_slots(env, A, B)  # the newest backbone owns the shared model's hooks
+    bb.enable_multi_slot()
+    # One prompt with both, one with A, one with none, in one batch.
+    masks = {env.pairs_a[0][0]: [1, 1], env.pairs_a[1][0]: [1, 0], env.general[0]: [0, 0]}
+    bb.rank_mask_fn = masks.__getitem__
+    pairs = [env.pairs_a[0], env.pairs_a[1], env.general]
+    mixed, batch = _logits(bb, pairs)
+    for i, pair in enumerate(pairs):
+        n = int(batch["attention_mask"][i].sum())
+        alone, _ = _logits(bb, [pair])
+        assert torch.allclose(mixed[i, batch["attention_mask"][i].bool()], alone[0, :n], atol=2e-2)
+    # Loading new slots drops the cached concatenation.
+    bb.rank_mask_fn = None
+    bb.load_adapter_state(CartridgeState(name="u", slots=[B, A]), activate_name="u")
+    assert torch.equal(bb._active_slot_rows(1)[0].values[0][:, :B.p], B.values[0])
+    bb.enable_multi_slot(reverse=True, drop_later_sinks=True)
+    rev = bb._active_slot_rows(1)[0]
+    assert rev.p == A.p + B.p - 1 and torch.equal(rev.values[0][:, A.p:], B.values[0][:, 1:])
+    bb.disable_multi_slot()
+    with pytest.raises(RuntimeError, match="multi-slot rows"):
+        bb._active_slot_rows(1)
+
+
+def test_doc_gate_switches_off_only_the_slot_whose_document_is_shown(env, built) -> None:
+    bb = _with_slots(env, built["amA"], built["amB"])
+    bb.enable_multi_slot()
+    bb.rank_mask_fn = lambda p: [1.0, 1.0]
+    show = {k: env.chat(f"API:\n```python\n{DOCS[k].strip()}\n```\nWrite f.") for k in DOCS}
+    both = env.chat(DOCS[0] + "\n" + DOCS[1])
+    cut = env.chat(DOCS[0].strip()[:-20])
+    prompts = [env.pairs_a[0][0], show[0], show[1], both, cut]
+    assert bb.route_masks(prompts) == [(1.0, 1.0)] * 5  # off by default
+    bb.doc_gate = True
+    assert bb.route_masks(prompts) == [
+        (1.0, 1.0), (0.0, 1.0), (1.0, 0.0), (0.0, 0.0), (1.0, 1.0)]
+    bb.rank_mask_fn = lambda p: [1.0, 0.0]  # never switches a slot on
+    assert bb.route_masks([show[1], show[0]]) == [(1.0, 0.0), (0.0, 0.0)]
+    assert _gen(bb, [show[0]])[0].tolist() == _gen(env.plain, [show[0]])[0].tolist()
+    with bb.fixed_rank_mask([1.0, 0.0]):
+        assert bb._active_slot_rows(1)[0] is bb.slots[0]
+    bb.slots[0].meta["doc_sha256"] = "stale"
+    with pytest.raises(RuntimeError, match="another version"):
+        bb.route_masks([show[0]])
+
+
 # ---------------------------------------------------------------------------
 # 8. Gradients
 # ---------------------------------------------------------------------------

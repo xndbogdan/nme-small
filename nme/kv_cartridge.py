@@ -21,13 +21,20 @@ Mechanics (transformers 5.27):
   prefix columns a row does not own.  Rows with an AM ``beta`` get a float mask
   in the query dtype, one SDPA call per KV-head group (mask head dim 1, never
   ``num_key_value_heads``).  A row with two active slots raises
-  (``supports_multi_slot_rows = False``).
+  (``supports_multi_slot_rows = False``) unless ``enable_multi_slot`` was
+  called: then the row reads one slot concatenated from them
+  (``concat_slots``), so the attention function never sees two.
 * A hook on ``model.model.rotary_emb.forward`` adds the row's slot
   ``logical_len`` to its RoPE positions (bypassed when no slot is active).
 
 Mask precedence (per forward): ``fixed_rank_mask`` > routed rows
 (``route_masks`` always returns rows when a router is installed) > default
 (every non-empty slot on).
+
+``doc_gate`` (default off) switches a slot off in every routed row whose
+prompt already contains that slot's own API excerpt verbatim: the model then
+reads the document from the prompt only.  Slots of other documents stay on.
+It never applies under ``fixed_rank_mask``.
 
 ``_tune`` builds the one empty slot the training mask turns on (index >=
 ``frozen_rank``) from the stage's doc (``api_excerpt(stage)`` in a leading
@@ -279,6 +286,57 @@ class CartridgeSlot:
             n_frozen=int(payload.get("n_frozen", 1)),
             meta=dict(payload.get("meta", {})),
         )
+
+
+def shift_keys(keys: torch.Tensor, inv_freq: torch.Tensor, delta: int) -> torch.Tensor:
+    """Post-RoPE keys ``[..., head_dim]`` moved ``delta`` positions later
+    (transformers' half-split rotary layout)."""
+    if int(delta) == 0:
+        return keys
+    angle = float(delta) * inv_freq.to(device=keys.device, dtype=torch.float64)
+    angle = torch.cat([angle, angle])
+    cos, sin = angle.cos().to(keys.dtype), angle.sin().to(keys.dtype)
+    a, b = keys.chunk(2, dim=-1)
+    return keys * cos + torch.cat([-b, a], dim=-1) * sin
+
+
+def concat_slots(slots, inv_freq: torch.Tensor, *, drop_later_sinks: bool = False) -> CartridgeSlot:
+    """One slot that reads as the given slots back to back.
+
+    Slot ``i``'s keys move past the ``logical_len`` of the slots before it, so
+    the last slot keeps its distance to the prompt and earlier ones sit
+    further away, as consecutive documents would.  A slot without ``beta``
+    gets a zero bias when another has one.  ``drop_later_sinks`` leaves out
+    the ``n_frozen`` leading (attention sink) entries of every slot but the
+    first, which each slot otherwise brings along.
+    """
+    slots = list(slots)
+    if not slots:
+        raise ValueError("concat_slots needs at least one slot")
+    any_beta = any(s.has_beta for s in slots)
+    offsets, total = [], 0
+    for s in slots:
+        offsets.append(total)
+        total += int(s.logical_len)
+    skip = [int(s.n_frozen) if drop_later_sinks and i else 0 for i, s in enumerate(slots)]
+    keys, values, beta = [], [], []
+    for layer in range(slots[0].n_layers):
+        kk, vv, bb = [], [], []
+        for s, off, cut in zip(slots, offsets, skip):
+            k, v, b = s.layer_kv(layer)
+            kk.append(shift_keys(k, inv_freq, off)[:, cut:])
+            vv.append(v[:, cut:])
+            if any_beta:
+                bb.append((k.new_zeros(k.shape[:2]) if b is None else b)[:, cut:])
+        keys.append(torch.cat(kk, dim=1))
+        values.append(torch.cat(vv, dim=1))
+        if any_beta:
+            beta.append(torch.cat(bb, dim=1))
+    return CartridgeSlot(
+        keys=keys, values=values, beta=beta if any_beta else None, logical_len=total,
+        n_frozen=int(slots[0].n_frozen),
+        meta={"concat_of": [s.digest() for s in slots], "drop_later_sinks": bool(drop_later_sinks)},
+    )
 
 
 @dataclass
@@ -723,6 +781,9 @@ class KvCartridgeBackbone(HybridLlmBackbone):
         # Set before the base __init__, which snapshots v0.
         self.slots: list[CartridgeSlot | None] = [None]
         self._row_slots: list[tuple[float, ...]] | None = None
+        self.doc_gate = False
+        self._multi_slot: dict[str, bool] | None = None
+        self._concat_cache: dict[tuple[int, ...], tuple[list, CartridgeSlot]] = {}
         self.tune_wants_stage = True
         self.cart_config = cart_config or CartridgeConfig()
         self._runtime = _CartridgeRuntime(self)
@@ -817,6 +878,7 @@ class KvCartridgeBackbone(HybridLlmBackbone):
                     f"{(self.n_layers, self.n_kv_heads, self.head_dim)}"
                 )
         self.slots = [None if s is None else s.clone(device=self.device) for s in state.slots]
+        self._concat_cache = {}
         self._step_counter = int(state.step)
         if activate_name is not None:
             self.active_adapter_name = str(activate_name)
@@ -864,7 +926,56 @@ class KvCartridgeBackbone(HybridLlmBackbone):
                 rows.append((1.0,) * rank)
                 continue
             rows.append(_check_binary(mask, rank, "route mask"))
+        if self.doc_gate:
+            rows = [self._gate_row(str(p), row) for p, row in zip(prompts, rows)]
         return rows
+
+    def _gate_row(self, prompt: str, row: tuple[float, ...]) -> tuple[float, ...]:
+        """``row`` without the slots whose own API excerpt is in ``prompt``."""
+        out = list(row)
+        for i in self._on_slots(row):
+            meta = self.slots[i].meta
+            if "stage" not in meta or "doc_sha256" not in meta:
+                raise RuntimeError(f"doc gate: slot {i} does not record its document")
+            stage = int(meta["stage"])
+            sha = hashlib.sha256(self.doc_text(stage).encode("utf-8")).hexdigest()
+            if sha != meta["doc_sha256"]:
+                raise RuntimeError(
+                    f"doc gate: slot {i} was built from another version of stage {stage}'s document"
+                )
+            if self._excerpt(stage) in prompt:
+                out[i] = 0.0
+        return tuple(out)
+
+    def enable_multi_slot(self, *, reverse: bool = False, drop_later_sinks: bool = False) -> None:
+        """Let a row read several slots, concatenated in slot order (or
+        reversed: the first stage's slot nearest the prompt)."""
+        self._multi_slot = {"reverse": bool(reverse), "drop_later_sinks": bool(drop_later_sinks)}
+        self._concat_cache = {}
+        self.supports_multi_slot_rows = True
+
+    def disable_multi_slot(self) -> None:
+        self._multi_slot = None
+        self._concat_cache = {}
+        self.supports_multi_slot_rows = False
+
+    def _concat_row(self, on: list[int]) -> CartridgeSlot:
+        parts = [self.slots[i] for i in on]
+        key = tuple(id(s) for s in parts)
+        got = self._concat_cache.get(key)
+        if got is None:
+            if not all(isinstance(s, CartridgeSlot) for s in parts):
+                raise RuntimeError("a slot being trained cannot be concatenated")
+            rot = _find_rotary(self.model)
+            if float(getattr(rot, "attention_scaling", 1.0)) != 1.0:
+                raise RuntimeError("concat_slots supports the default rotary embedding only")
+            order = parts[::-1] if self._multi_slot["reverse"] else parts
+            slot = concat_slots(
+                order, rot.inv_freq, drop_later_sinks=self._multi_slot["drop_later_sinks"]
+            )
+            # The parts are kept with the entry, so their ids stay theirs.
+            got = self._concat_cache[key] = (parts, slot)
+        return got[1]
 
     @contextmanager
     def routed(self, prompts):
@@ -904,6 +1015,9 @@ class KvCartridgeBackbone(HybridLlmBackbone):
             return None
         out = []
         for on in per_row:
+            if len(on) > 1 and self._multi_slot is not None:
+                out.append(self._concat_row(on))
+                continue
             if len(on) > 1:
                 raise RuntimeError(
                     f"a batch row has {len(on)} active cartridge slots {on}; "

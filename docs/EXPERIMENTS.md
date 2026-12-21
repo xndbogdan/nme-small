@@ -13,6 +13,8 @@ new experiments are added here.
   bake-off: the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
   cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs), a renamed API as
   stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
+- [Part 5](#part-5-v05-cartridges-next-to-their-document-and-next-to-each-other): v0.5, a gate for prompts that already
+  show the document, and two cartridges in one prompt without a router.
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -2045,3 +2047,42 @@ Defaults behave as before.
 - `--isolation-lr-reference {pregrow,block}` (default `pregrow`): what a new block's learning rate is matched to. `block` makes every block step like a fresh one of `--isolation-rank`, however many blocks precede it.
 - `scripts/compose_adapters_eval.py`: splits `c0_gate`, `c0_locked`, `c100_gate` and `c100_locked` (the stage-C tasks without and with the document), and `--member-margins`.
 - `scripts/stage_c_report.py`: section 15's checks, reading rules and verdicts. It runs on the CPU. `--phase0` withholds locked stage-C numbers until a decision record that lets the step go on is committed; `--router-check` lists which stage-C training pairs route cleanly.
+
+---
+
+# Part 5: v0.5, cartridges next to their document and next to each other
+
+### 16. A duplicate-document gate, and two cartridges in one prompt
+
+Two items only, both scored on cartridges saved by section 13. Nothing is trained or rebuilt. This plan and its criteria were committed before the first run; results go below it.
+
+**The gate** (`KvCartridgeBackbone.doc_gate`, off by default). In a routed prompt that contains a cartridge's own API excerpt verbatim, that cartridge is switched off. Cartridges of other documents stay on. Only the whole excerpt counts: a prompt with part of the document, or an edited version of it, is not gated.
+
+With one cartridge per prompt, a gated prompt goes to the frozen model, so its result is the frozen model's by construction. This run only checks that the code does that. It says nothing new about cartridges, and it does not repair the conflict between a cartridge and its document: it avoids it. It also makes the doc guard blind to a gated cartridge, since every guard prompt shows the whole document. The driver therefore does not use the gate, and its guard still scores ungated cartridges.
+
+**Two cartridges in one prompt** (`enable_multi_slot`). The two are concatenated into one prefix. The second one's keys are rotated past the first one's document length, so the cartridges sit as two consecutive documents would. Biases and values are unchanged. Attention Matching fitted each cartridge alone, so nothing guarantees that the pair keeps either one's behaviour.
+
+**Material.** Section 13's `am` seeds 0 and 2, the two runs that kept both stages. They share one stage-B cartridge, so these are two pairs but not two independent ones. The `kv_full` pair of seed 0 (whole documents, no compaction) runs as a control: if it fails too, compaction is not the cause.
+
+**Arms** (`scripts/cartridge_compose_eval.py`)
+
+| Arm | Cartridges on | Gate |
+|---|---|---|
+| `routed` | the task's own stage | no |
+| `routed_gate` | the task's own stage | yes |
+| `both` | A then B, on every prompt | no |
+| `both_gate` | A then B, on every prompt | yes |
+| `both_nosink` | as `both_gate`, without B's first (attention sink) entry | yes |
+| `both_rev` | as `both_gate`, B then A | yes |
+
+Tasks: the 10 doc-guard tasks (40 checks, which are dev and probation) and the 6 locked tasks (24 checks), each without and with the API source, and the 40 HumanEval audit problems with both cartridges on.
+
+**Checks and criteria**
+- **Reload:** `routed` must give the saved answers of section 13, character for character, or the run stops.
+- **Gate works:** `routed_gate` gives the frozen model's saved answers on every prompt with the API source.
+- **Stages coexist without a router:** in both `am` pairs, all of these hold. `both` / `both_gate` are the arms that decide; the last two arms are descriptive and cannot replace them.
+  - Without the API: `both` is at most 2 checks below `routed` on the 40 dev and probation checks, and at most 2 below on the 24 locked checks.
+  - With the API: `both_gate` keeps at least 35/40 on the doc guard and 19/24 locked (section 13's reading criterion).
+  - HumanEval audit: `both` is at most 2 problems below the frozen 33/40.
+
+**Not covered:** updated documents (an old cartridge with a new document or a new cartridge), more than two cartridges, and partial documents.
