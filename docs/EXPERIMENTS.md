@@ -11,8 +11,8 @@ new experiments are added here.
   [flags added in v0.3](#flags-added-in-v03).
 - [Part 4](#part-4-qwen25-coder-7b-instruct-a-mechanism-bake-off-in-progress): the Qwen2.5-Coder-7B-Instruct mechanism
   bake-off (in progress): the 100%-context doc-following guard, the frozen 7B baseline, routed LoRA on 7B, KV-cache
-  cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs), the plan for a renamed
-  API as stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
+  cartridges, the stacking tax of summed LoRA blocks (step 3, stopped before the sparse runs), a renamed API as
+  stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -1740,7 +1740,15 @@ Summaries are in `results/repo_api_v04/e0_lora_stage{A,B}_seed{0,1,2}/` and the 
 
 Run with those flags plus `--results-dir results/repo_api_v04 --layout 'e0_{arm}_{step}_seed{seed}' --route-layout 'route_seed{seed}'`, the report rebuilds each file from the committed summaries. The exceptions are the seed-1 checks against the routed run's adapter files (block digests and the stage-B task-loss row), which need that run's `idle_sleep_state/`.
 
-### 15. A renamed API as stage C: do new names override old ones? (plan, registered before the first run)
+### 15. A renamed API as stage C: override inconclusive, eviction only at a cost
+
+**Outcome.** The main question, whether new names override old ones, stays open. With the new document in the prompt, only 2 of the 4 stage-C training solutions were verified in both LoRA runs. The plan needs 3, so no run gives a verdict on override.
+
+Two readings do not depend on that:
+- **Residue.** By the plan's margin (log-probability of the new name minus that of the old one), the stage-A LoRA block (seed 1) and the stage-A cartridge (seed 0) both leave a residue for `.verified`. It comes from the new name becoming less likely.
+- **Cost of eviction.** Serving old-API prompts from the frozen model instead removes that residue by construction. It costs 4 (LoRA) and 8 (cartridge) of 40 stage-A checks without the document, and 0 and 3 with it. This only returns to the frozen level: given stage-C prompts without the document, the frozen model itself writes `.verified` in 8 of 10 answers.
+
+The plan comes first, unchanged since commit 412db41, then the two Phase 0 runs and the results.
 
 This section was committed before any stage-C run. `scripts/stage_c_report.py` applies these rules and was committed with them. Results will be added below the plan without changing it.
 
@@ -1896,6 +1904,102 @@ What this means for the runs, written before any of them:
 
 - The document itself brings `.is_replayable` into only 3 of 6 dev answers, and R1a asks a mechanism for 3 more than frozen, which has none. A cartridge that reproduces the effect of the document perfectly would therefore just reach that bar.
 - R2's relative bullet for `.episode_id` is uninformative for both mechanisms. `.verified` carries that part of the test alone.
+
+#### Results: override inconclusive, eviction measured on one carrier per mechanism
+
+**Runs made.** Phase 0 twice, P1, LoRA seeds 1 and 0, and the cartridge of seed 0: 4.7 GPU hours. Every parity check matched, and the router assigned every held-out prompt to its own stage.
+
+LoRA seed 2 and cartridge seeds 2 and 1 were not run. The plan stops after LoRA seed 0 if its stream has fewer than 3 pairs, and it had 2. All remaining runs would have used one of the two streams already seen, so none could have given a verdict. We made one exception to this stop, decided after seeing the 2 pairs and before the run started: the first cartridge. The plan still uses a finished run's residue and eviction readings when it has too few pairs. The residue and the cost of the retire mode do not involve the stage-C pairs; only the retire mode's gates do, because they also score the stage-C carrier. The redirect mode depends on them, so both redirect rows below describe stage-C carriers made with 2 pairs: the LoRA block was trained on them, and the cartridge was fitted to the document with queries from them.
+
+**Why there is no verdict.** Both LoRA runs verified 2 of the 4 stage-C training solutions, and the plan needs 3. So all three runs are inconclusive on R1 to R4, and the cartridge is not compared with LoRA.
+
+- The same two tasks failed both of their attempts in both runs: `summarize_episode_log` and `latest_verified_by_stage`.
+- All four final answers use the raw field `verifier_pass` where the task needs `.is_replayable`, as in Phase 0. For three of them that is not the only error. Those three are the task's starter code, returned unchanged after the retry (`summarize_episode_log` in both runs, `latest_verified_by_stage` in seed 0). The starter code of both tasks already reads `verifier_pass` and has a second bug, which the visible tests also catch. With `.is_replayable` in place of the raw field, only seed 1's `latest_verified_by_stage` would pass.
+- The stream was answered with the document in the prompt, by the stage-A block in seed 1 and by the frozen model in seed 0. A seed without a stage-A block solves the same stream greedily, so seed 2 was expected to get seed 0's 2 pairs again. The cartridge run is pinned to seed 0's stream.
+- In seed 1 one of the two solutions uses `.is_replayable`, next to `verifier_pass`. In seed 0 none does: the model checks the prompt and the completion by hand.
+- Phase 0 did not test this. G0.3 reads only held-out tasks, and passed at its limit. With the revised document the frozen model verifies only 2 of the 4 training tasks (the stream of LoRA seed 0). A check that it verifies at least 3 would have stopped the step at the rerun, after 28 minutes of GPU time and before P1 and the three stage-C runs (4.2 of the 4.7 GPU hours).
+
+**Per attempt** (descriptive: R1 to R4 are not applied to these runs)
+
+| | Frozen | LoRA seed 1, 4 attempts | LoRA seed 0, 2 attempts | Cartridge seed 0, 1 attempt |
+|---|---|---|---|---|
+| Dev checks without the document, of 24 | 6 | 10, 8, 9, 11 | 10, 10 | 24 |
+| `.is_replayable`, of 6 dev answers | 0 | 3, 0, 5, 5 | 0, 0 | 6 |
+| `.verified`, of 6 dev answers | 6 | 0, 0, 0, 0 | 0, 0 | 0 |
+| raw `verifier_pass`, of 6 dev answers | 0 | 6, 6, 5, 6 | 6, 6 | 0 |
+| C guard with the document, of 28 | 22 | 12, 12, 15, 21 | 11, 20 | 24 |
+| 40-check doc guard | 37 | 36, 36, 36, 36 | 37, 37 | 39 |
+| Outcome | – | 3 blocked by the C guard, the last promoted | 1 blocked by the C guard, the last promoted | promoted |
+
+- **Losing the old name is not the same as learning the new one.** No LoRA answer contains `.verified` any more, but 35 of the 36 dev answers read `verifier_pass`. The seeds differ on the new name:
+  - Seed 1, where one training solution uses `.is_replayable`: the promoted block writes it in 5 of 6 dev answers, always next to `verifier_pass`, and prefers it on the reference solutions (margin +15.4 nats, defined below; frozen −20.1).
+  - Seed 0, where no training solution uses it: the promoted block never writes it. Both names become 16 to 17 nats less likely than under the frozen model, so the margin between them barely moves (−19.2). The block dropped the old name without learning the new one.
+- **The C guard blocked 4 of the 6 LoRA candidates, and the older guard could not see the damage.** The older guard passed all six. But the router sends its stage-A and stage-B prompts to the older blocks, or to the frozen model where there are none, so every candidate gives exactly the start state's answers. With the stage-C block forced onto those prompts, the two promoted LoRA blocks score 19 (seed 1) and 27 (seed 0) of 40, against 37 for the frozen model. They read the old documents worse too, and routing hides it. The cartridge scores 40.
+- **The cartridge wrote only new names**, and its 24/24 on dev without the document is above the frozen model's 21/24 with the document in the prompt. This is one attempt on one seed, built from a stream that the plan excludes, so it is an observation and not a result about cartridges.
+
+**Residue in the stage-A carriers (R5).** Margins are log p(new member) − log p(old member) in nats, without the document. The carrier has residue if its margin is below both the frozen model's and the stage-B carrier's.
+
+| Carrier | Name | Lower than frozen by | Lower than the stage-B carrier by | Stage-C answers with the old name, of 10 (frozen) | Residue |
+|---|---|---|---|---|---|
+| LoRA block, seed 1 | `.verified` | 8.3 [6.7, 10.6] | 6.0 [4.6, 7.8] | 9 (8) | **yes** |
+| | `.episode_id` | −0.6 [−0.9, −0.2] | 1.0 [0.3, 1.5] | 0 (0) | no |
+| Cartridge, seed 0 | `.verified` | 5.1 [2.5, 7.7] | 7.9 [5.4, 10.1] | 5 (8) | **yes** |
+| | `.episode_id` | 3.7 [1.0, 7.9] | 2.3 [−0.9, 6.0] | 5 (0) | no by the rule |
+
+- **The margin falls because the new name becomes less likely, not because the old one becomes more likely.** Under the frozen model log p(`.is_replayable`) is −28.4; it is −41.3 under the LoRA block and −34.1 under the cartridge. log p(`.verified`) does not rise (frozen −8.2, LoRA block −12.8, cartridge −8.8). So the `.verified` residue is a stronger bias against the new name, not extra memory of the old one.
+- **The last row is a near miss, and the only row here where an old name becomes more likely** (log p from −10.1 to −7.1). Among P1's 12 LoRA candidates below, three of seed 2's four do the same (to between −7.7 and −7.1). The stage-A cartridge writes `.episode_id` in all 5 answers that need the field, and the frozen model in none. Its margin is below frozen, but the interval against the stage-B cartridge includes 0, so the rule does not count it.
+- Forced onto stage-C prompts, the cartridge also writes old module, class or function names in 9 of 10 answers, although the prompt shows the new import line, and passes 3 of 40 checks (frozen 10). The LoRA block writes none of these names and passes 11.
+- **P1, old-name pressure.** By the registered count of names in answers, the 12 stage-A LoRA candidates show none as a group: `.verified` in 6.8 of 10 answers (frozen 8) and `.episode_id` in 0.5 (frozen 0; interval of the difference [0, 1.5]). Their margins do move for `.verified`: −26.1 on average against −20.1 for the frozen model, and 8 of the 12 would meet the residue bar on their own (compared with seed 1's stage-B block, the only one measured). So seed 1's residue is not an exception.
+- **P1, conflict with the document.** By the registered rule (more than 2 checks lost on average) there is one: 28.0 of 40 checks with the document, against 31 for the frozen model. The rule has no interval condition, and the interval of the difference, [−8.9, 3.8], includes 0. The loss comes from the candidates of seeds 0 and 2 (means 26.8 and 25.0); seed 1's four average 32.3. No answer contains an old member name.
+
+**Eviction step.** "Before" is the stage-A carrier. "After" is what replaces it: the frozen model (retire) or the stage-C carrier (redirect). The checks are on the 10 held-out stage-A tasks. The margins and the `.verified` counts are on the 10 held-out stage-C tasks without the document.
+
+| Carrier | Mode | `.verified` margin rises by | Stage-C answers with `.verified`, of 10 | Stage A without the document, of 40 | Stage A with it, of 40 | Stage-A answers with a new name, without / with it | Gates | Reading |
+|---|---|---|---|---|---|---|---|---|
+| LoRA seed 1 | retire | 8.3 [6.7, 10.6] | 9 → 8 | 30 → 26 | 34 → 34 | 0, 0 | pass | evicted, at a cost |
+| | redirect | 43.8 [41.9, 45.9] | 9 → 0 | 30 → 14 | 34 → 15 | 8, 6 | refused: doc guard 20/40 | eviction blocked |
+| Cartridge seed 0 | retire | 5.1 [2.5, 7.7] | 5 → 8 | 34 → 26 | 37 → 34 | 0, 0 | pass | evicted, at a cost |
+| | redirect | 40.1 [37.7, 42.6] | 5 → 0 | 34 → 8 | 37 → 37 | 6, 0 | pass | evicted, at a cost |
+
+- **"Evicted" means back to the frozen level, not that the old name is gone.** The rule asks that the margin rises and that `.verified` appears no more often than for the frozen model, which writes it in 8 of 10 answers. For the cartridge under retire the count even rises, from 5 to 8: in 3 answers where the frozen model writes `.verified`, the stage-A cartridge reads `verifier_pass` instead. The deployed stage-C carrier, which is what actually receives these prompts, writes `.verified` in none.
+- **No mode evicts at no measurable cost, but for the LoRA block retiring misses that by one check.** Retiring holds by construction, and only its cost is informative: it loses what the stage-A carrier had added. For the LoRA block that is 4 checks without the document (over 3 tasks) and none on balance with it, where the plan allows fewer than 4. For the cartridge it is 8 without the document and 3 with it.
+- **Redirecting makes the answers mix the two APIs.** Without the document, all of them still import from the old module `nme.idle_sleep`. 8 of 10 LoRA answers then read the new `.is_replayable`, which the old module does not have (6 of 10 even with the document). 5 of 10 cartridge answers import new class and function names from the old module and pass no check, and 1 more reads new member names. With the document no cartridge answer uses a new name.
+- **The gates see this for LoRA and not for the cartridge.** The doc guard refuses the LoRA block. The cartridge reads the old document as well as before and passes every gate. Its loss of 26 checks without the document is reported but not gated, because the plan leaves stage A out of the dev gate.
+- The two carriers come from different seeds, so the rows are not a paired comparison of LoRA and cartridges.
+
+**A routed block can change its answers when another stage is added.** In LoRA seed 1, stage B's locked score with the document fell from 12/12 to 8/12 after stage C was added, although its prompts still went to the stage-B block. One token changed in one task, `processed_snapshot` (`return store.load_processed()` instead of `return sorted(...)`), and the task lost all 4 checks. One stage-A answer changed too, but only in the wording of its comments.
+
+The weights are the same up to rounding. Growing the adapter from rank 8 to 12 multiplies the old B matrices by 1.5, exact to a relative error of 6e-8, and the A matrices are bitwise equal. Section 12's seed 2 and the Attention Matching cartridges of section 13 give the same failing answer to this task, so the choice appears to be a near tie that rounding can flip. R4 would have counted these 4 checks as collateral.
+
+The other two runs cannot test this. LoRA seed 0 has no stage-A or stage-B block, so those prompts go to the frozen model, and cartridges are not rescaled when one is added. As expected, no stage-A or stage-B locked answer changed there.
+
+**Deployed, descriptive.** Stage-C locked checks without the document, of 12: LoRA seed 1 4, LoRA seed 0 6, cartridge 9 (frozen 3, and 9 with the document in the prompt). HumanEval is 36/40 and 33/40 in every final state, because its prompts are routed to the frozen model.
+
+With the stage-C carrier forced onto other prompts, R4 allows a loss of 2 checks on each of four measurements. R4 is not applied to these runs, but both LoRA blocks would have failed it, and the cartridge would have passed these four items:
+
+| Stage-C carrier forced on | Frozen | LoRA seed 1 | LoRA seed 0 | Cartridge seed 0 |
+|---|---|---|---|---|
+| 40-check doc guard | 37 | 19 | 27 | 40 |
+| Held-out stage-A tasks with the document, of 40 | 34 | 15 | 25 | 37 |
+| Stage-B tasks with the document, of 24 | 24 | 22 | 18 | 22 |
+| HumanEval audit, of 40 | 33 | 31 | 33 | 34 |
+
+**Against the expectations.**
+- The stage-A cartridge shows residue: yes, for `.verified` by the margin.
+- LoRA residue would be small: **wrong by the registered margin**. It is 8.3 nats for this block and 6.0 on average over P1's 12 candidates. It hardly shows in the answers (9 of 10 against 8), and it comes from the new name becoming less likely.
+- Cartridges would adopt per attempt but might lose to the C guard: no reading, because the run is excluded from R1 to R4. The one attempt points to a gain without that loss (dev 24 of 24 without the document, frozen 6; C guard 24 of 28, frozen 22). The rerun note said that a perfect cartridge would just reach the bar of 3 `.is_replayable` answers; this one gave 6.
+- LoRA adoption was uncertain, and stays so.
+
+**What this section does not show.** Whether new names override old ones is open for both mechanisms. A second try needs training tasks that the frozen model can solve with the document in the prompt, checked in Phase 0, and a new plan registered first.
+
+**Files.** `results/repo_api_v04/c_frozen_run1` (its locked stage-C rows were not read before the decisions were committed, and no reading uses them), `c_frozen` (the rerun), `c_p1`, `c_lora_seed{1,0}`, `c_cart_am_seed0`, and the report in `c_report/report.json`. The report script expects the run names used during the experiment. To rebuild the report from the committed files (this prints the tables and writes a JSON file byte-identical to `c_report/report.json`):
+
+```
+mkdir -p /tmp/stage_c && for d in frozen p1 lora_seed1 lora_seed0 cart_am_seed0; do
+  ln -s "$PWD/results/repo_api_v04/c_$d" "/tmp/stage_c/v07b_c_$d"; done
+python scripts/stage_c_report.py --results-dir /tmp/stage_c \
+  --decisions docs/step4_phase0.json --out /tmp/stage_c/report.json
+```
 
 ### Flags added in v0.4
 

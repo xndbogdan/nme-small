@@ -1,0 +1,3046 @@
+{
+  "base_retention": {
+    "capability_accuracy": 0.875,
+    "capability_correct": 42,
+    "capability_correct_nll": 0.29595447704741673,
+    "capability_error": 0.125,
+    "capability_margin": 3.352864588993422,
+    "capability_total": 48,
+    "heldout_qa_loss": 2.4665265732410693,
+    "legacy_retention_loss": 1.9777749861989702,
+    "replay_qa_loss": 1.9777749861989702
+  },
+  "coding_probe": {
+    "config": {
+      "audit_size": 40,
+      "audit_task_ids": [
+        "HumanEval/51",
+        "HumanEval/6",
+        "HumanEval/134",
+        "HumanEval/9",
+        "HumanEval/26",
+        "HumanEval/68",
+        "HumanEval/116",
+        "HumanEval/43",
+        "HumanEval/146",
+        "HumanEval/97",
+        "HumanEval/22",
+        "HumanEval/119",
+        "HumanEval/10",
+        "HumanEval/40",
+        "HumanEval/60",
+        "HumanEval/158",
+        "HumanEval/56",
+        "HumanEval/152",
+        "HumanEval/130",
+        "HumanEval/102",
+        "HumanEval/12",
+        "HumanEval/70",
+        "HumanEval/0",
+        "HumanEval/52",
+        "HumanEval/81",
+        "HumanEval/144",
+        "HumanEval/31",
+        "HumanEval/156",
+        "HumanEval/62",
+        "HumanEval/77",
+        "HumanEval/163",
+        "HumanEval/78",
+        "HumanEval/18",
+        "HumanEval/13",
+        "HumanEval/153",
+        "HumanEval/72",
+        "HumanEval/4",
+        "HumanEval/93",
+        "HumanEval/120",
+        "HumanEval/112"
+      ],
+      "batch_size": 4,
+      "file": "HumanEval.jsonl.gz",
+      "gate_size": 40,
+      "gate_task_ids": [
+        "HumanEval/145",
+        "HumanEval/91",
+        "HumanEval/84",
+        "HumanEval/85",
+        "HumanEval/149",
+        "HumanEval/61",
+        "HumanEval/86",
+        "HumanEval/151",
+        "HumanEval/110",
+        "HumanEval/46",
+        "HumanEval/88",
+        "HumanEval/34",
+        "HumanEval/39",
+        "HumanEval/108",
+        "HumanEval/128",
+        "HumanEval/114",
+        "HumanEval/5",
+        "HumanEval/33",
+        "HumanEval/25",
+        "HumanEval/7",
+        "HumanEval/115",
+        "HumanEval/107",
+        "HumanEval/75",
+        "HumanEval/71",
+        "HumanEval/58",
+        "HumanEval/1",
+        "HumanEval/27",
+        "HumanEval/17",
+        "HumanEval/155",
+        "HumanEval/135",
+        "HumanEval/48",
+        "HumanEval/2",
+        "HumanEval/74",
+        "HumanEval/136",
+        "HumanEval/148",
+        "HumanEval/109",
+        "HumanEval/67",
+        "HumanEval/104",
+        "HumanEval/123",
+        "HumanEval/95"
+      ],
+      "max_new_tokens": 384,
+      "source": "HumanEval",
+      "timeout": 10.0,
+      "tolerance": 0.05
+    },
+    "frozen": {
+      "adapter": "v0",
+      "audit": {
+        "canonical_nll": 0.5447309609757616,
+        "errors": {
+          "assertion": 6,
+          "exception": 1
+        },
+        "generation_seconds": 185.68145161200664,
+        "pass_rate": 0.825,
+        "passed": 33,
+        "rows": [
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/51"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/6"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/134"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/9"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/26"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/68"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/116"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/43"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/146"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/97"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/22"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/119"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/10"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/40"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/60"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/158"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/56"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/152"
+          },
+          {
+            "error": "exception",
+            "passed": false,
+            "task_id": "HumanEval/130"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/102"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/12"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/70"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/0"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/52"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/81"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/144"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/31"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/156"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/62"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/77"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/163"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/78"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/18"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/13"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/153"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/72"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/4"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/93"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/120"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/112"
+          }
+        ],
+        "total": 40
+      },
+      "gate": {
+        "canonical_nll": 0.6533110529779066,
+        "errors": {
+          "assertion": 4
+        },
+        "generation_seconds": 146.59466546299518,
+        "pass_rate": 0.9,
+        "passed": 36,
+        "rows": [
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/145"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/91"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/84"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/85"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/149"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/61"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/86"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/151"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/110"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/46"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/88"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/34"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/39"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/108"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/128"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/114"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/5"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/33"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/25"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/7"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/115"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/107"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/75"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/71"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/58"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/1"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/27"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/17"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/155"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/135"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/48"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/2"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/74"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/136"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/148"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/109"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/67"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/104"
+          },
+          {
+            "error": "",
+            "passed": true,
+            "task_id": "HumanEval/123"
+          },
+          {
+            "error": "assertion",
+            "passed": false,
+            "task_id": "HumanEval/95"
+          }
+        ],
+        "total": 40
+      }
+    }
+  },
+  "config": {
+    "adapter_rank": 4,
+    "anchor_weight": 0.01,
+    "architecture": "dense_qwen25_coder_7b_locked",
+    "attempt_offset": 0,
+    "batch_size": 2,
+    "bootstrap_samples": 2000,
+    "coding_probe": {
+      "audit_size": 40,
+      "audit_task_ids": [
+        "HumanEval/51",
+        "HumanEval/6",
+        "HumanEval/134",
+        "HumanEval/9",
+        "HumanEval/26",
+        "HumanEval/68",
+        "HumanEval/116",
+        "HumanEval/43",
+        "HumanEval/146",
+        "HumanEval/97",
+        "HumanEval/22",
+        "HumanEval/119",
+        "HumanEval/10",
+        "HumanEval/40",
+        "HumanEval/60",
+        "HumanEval/158",
+        "HumanEval/56",
+        "HumanEval/152",
+        "HumanEval/130",
+        "HumanEval/102",
+        "HumanEval/12",
+        "HumanEval/70",
+        "HumanEval/0",
+        "HumanEval/52",
+        "HumanEval/81",
+        "HumanEval/144",
+        "HumanEval/31",
+        "HumanEval/156",
+        "HumanEval/62",
+        "HumanEval/77",
+        "HumanEval/163",
+        "HumanEval/78",
+        "HumanEval/18",
+        "HumanEval/13",
+        "HumanEval/153",
+        "HumanEval/72",
+        "HumanEval/4",
+        "HumanEval/93",
+        "HumanEval/120",
+        "HumanEval/112"
+      ],
+      "batch_size": 4,
+      "file": "HumanEval.jsonl.gz",
+      "gate_size": 40,
+      "gate_task_ids": [
+        "HumanEval/145",
+        "HumanEval/91",
+        "HumanEval/84",
+        "HumanEval/85",
+        "HumanEval/149",
+        "HumanEval/61",
+        "HumanEval/86",
+        "HumanEval/151",
+        "HumanEval/110",
+        "HumanEval/46",
+        "HumanEval/88",
+        "HumanEval/34",
+        "HumanEval/39",
+        "HumanEval/108",
+        "HumanEval/128",
+        "HumanEval/114",
+        "HumanEval/5",
+        "HumanEval/33",
+        "HumanEval/25",
+        "HumanEval/7",
+        "HumanEval/115",
+        "HumanEval/107",
+        "HumanEval/75",
+        "HumanEval/71",
+        "HumanEval/58",
+        "HumanEval/1",
+        "HumanEval/27",
+        "HumanEval/17",
+        "HumanEval/155",
+        "HumanEval/135",
+        "HumanEval/48",
+        "HumanEval/2",
+        "HumanEval/74",
+        "HumanEval/136",
+        "HumanEval/148",
+        "HumanEval/109",
+        "HumanEval/67",
+        "HumanEval/104",
+        "HumanEval/123",
+        "HumanEval/95"
+      ],
+      "max_new_tokens": 384,
+      "source": "HumanEval",
+      "timeout": 10.0,
+      "tolerance": 0.05
+    },
+    "distill_measure": false,
+    "distill_positions": "completion",
+    "distill_topk": 64,
+    "distill_weight": 0.0,
+    "doc_guard": true,
+    "doc_guard_c": true,
+    "doc_guard_c_config": {
+      "context": "full stage-C API source in the prompt, no visible tests",
+      "n_checks": 28,
+      "reference": "frozen",
+      "task_ids": [
+        "dev_episode_records_004_063bf369",
+        "dev_episode_records_005_6662b774",
+        "devx_episode_records_000_e225a5ca",
+        "devx_episode_records_001_dae8d509",
+        "devx_episode_records_002_216be8b4",
+        "devx_episode_records_003_6a657a3f",
+        "probation_episode_records_006_efe16779"
+      ],
+      "tolerance": 0.07142857142857142,
+      "tolerance_checks": 2
+    },
+    "doc_guard_config": {
+      "context": "full API source of the task's stage in the prompt, no visible tests",
+      "log_all": false,
+      "n_checks": 40,
+      "reference": "frozen",
+      "task_ids": [
+        "dev_episode_log_004_3cae0e0f",
+        "dev_episode_log_005_cbf3b43b",
+        "devx_episode_log_000_13a5e79f",
+        "devx_episode_log_001_09b546d0",
+        "devx_episode_log_002_95be0ccf",
+        "devx_episode_log_003_38f93b3c",
+        "probation_episode_log_006_2794d16e",
+        "dev_adapter_store_004_2821ffec",
+        "dev_adapter_store_005_f47cac29",
+        "probation_adapter_store_006_0a4f88cb"
+      ],
+      "tolerance": 0.05
+    },
+    "edit_margin": 0.05,
+    "evaluate_only": false,
+    "extended_dev": true,
+    "extended_dev_task_ids": [
+      "devx_episode_log_000_13a5e79f",
+      "devx_episode_log_001_09b546d0",
+      "devx_episode_log_002_95be0ccf",
+      "devx_episode_log_003_38f93b3c",
+      "devx_episode_records_000_e225a5ca",
+      "devx_episode_records_001_dae8d509",
+      "devx_episode_records_002_216be8b4",
+      "devx_episode_records_003_6a657a3f"
+    ],
+    "frozen_only": true,
+    "general_distill": 0,
+    "generation_config_repetition_penalty": 1.1,
+    "init_adapter": null,
+    "init_promoted_pairs": null,
+    "init_state": null,
+    "init_summary": null,
+    "isolation_lr_compensation": true,
+    "isolation_lr_reference": "pregrow",
+    "isolation_max_rank": 16,
+    "isolation_rank": 4,
+    "load_in_4bit": true,
+    "log_candidate_locked": false,
+    "log_gate_rows": false,
+    "lr": 0.001,
+    "max_distill_pairs": 32,
+    "max_new_tokens": 512,
+    "max_rank": 4,
+    "max_seq_len": 3072,
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "normalize_feedback": false,
+    "old_stage_margin": 0.15,
+    "old_stage_pairs": "drop",
+    "practice_attempts_per_member": 2,
+    "practice_exclude_from_replay": false,
+    "practice_leak_threshold": 0.9,
+    "practice_max_new_tokens": 1400,
+    "practice_max_samples": 0,
+    "practice_max_seconds": 900.0,
+    "practice_member_order": "least_used",
+    "practice_members": [],
+    "practice_mode": "member",
+    "practice_no_train": false,
+    "practice_scale_steps": false,
+    "practice_stages": null,
+    "practice_tasks": 0,
+    "practice_temperature": 0.8,
+    "promotion_margin": 0.05,
+    "protocol": "repo-API adaptation + context distillation: wake (stream solve) prompts include real nme.idle_sleep API source + buggy code + visible pytest; logged sleep pairs and dev/probation/locked prompts strip the API source and visible tests (spec + required function + code only), so training must internalize the API instead of copying from context; IdleSleepRunner tunes on verified sleep pairs with QA+prior-promoted-code replay/anchor, strict dev edit gate + promotion gate + audited retention guards + rollback",
+    "repetition_penalty": 1.0,
+    "replay_weight": 0.2,
+    "retention_nll_tolerance": 0.15,
+    "retention_tolerance": 0.0625,
+    "retry_attempts": 1,
+    "save_candidate_adapters": false,
+    "seed": 0,
+    "stage_c": true,
+    "stage_c_parity_source": null,
+    "stage_c_views": false,
+    "stage_isolation": "route",
+    "start_stage": 0,
+    "stop_after_stage": null,
+    "stream_from": null,
+    "supersede": null,
+    "supersede_serve": null,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "tune_attempts": 2,
+    "tune_steps": 48,
+    "tune_steps_by_stage": [],
+    "verifier_hash_seeds": [
+      0,
+      1,
+      2
+    ],
+    "weight_decay": 0.0
+  },
+  "doc_guard": {
+    "config": {
+      "context": "full API source of the task's stage in the prompt, no visible tests",
+      "log_all": false,
+      "n_checks": 40,
+      "reference": "frozen",
+      "task_ids": [
+        "dev_episode_log_004_3cae0e0f",
+        "dev_episode_log_005_cbf3b43b",
+        "devx_episode_log_000_13a5e79f",
+        "devx_episode_log_001_09b546d0",
+        "devx_episode_log_002_95be0ccf",
+        "devx_episode_log_003_38f93b3c",
+        "probation_episode_log_006_2794d16e",
+        "dev_adapter_store_004_2821ffec",
+        "dev_adapter_store_005_f47cac29",
+        "probation_adapter_store_006_0a4f88cb"
+      ],
+      "tolerance": 0.05
+    },
+    "frozen": {
+      "adapter": "v0",
+      "api0": {
+        "by_stage": {
+          "0": [
+            19,
+            28
+          ],
+          "1": [
+            0,
+            12
+          ]
+        },
+        "generation_seconds": 74.7277008670062,
+        "pass_rate": 0.475,
+        "passed": 19,
+        "rows": [
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef verified_fraction(episodes_path):\n    episodes = read_episodes(episodes_path)\n    if not episodes:\n        return 0.0\n    verified_count = sum(1 for episode in episodes if episode.verified)\n    return verified_count / len(episodes)",
+            "outcomes": [
+              [
+                "test_hidden_empty_or_missing_log_is_zero",
+                true
+              ],
+              [
+                "test_hidden_mixed_fraction",
+                true
+              ],
+              [
+                "test_hidden_all_verified",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "dev_episode_log_004_3cae0e0f",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef episode_ids_by_task(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verified]\n    grouped_episodes = {}\n    for ep in verified_episodes:\n        if ep.task_id not in grouped_episodes:\n            grouped_episodes[ep.task_id] = []\n        grouped_episodes[ep.task_id].append(ep.episode_id)\n    return grouped_episodes",
+            "outcomes": [
+              [
+                "test_hidden_grouping_preserves_file_order",
+                true
+              ],
+              [
+                "test_hidden_unverified_episodes_are_skipped",
+                true
+              ],
+              [
+                "test_hidden_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_distinct_ids_per_task",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "dev_episode_log_005_cbf3b43b",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef verified_count_by_source(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_count = {}\n    for episode in episodes:\n        if episode.verified and episode.source:\n            if episode.source in verified_count:\n                verified_count[episode.source] += 1\n            else:\n                verified_count[episode.source] = 1\n    return verified_count",
+            "outcomes": [
+              [
+                "test_hidden_missing_or_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_counts_verified_episodes_per_named_source",
+                true
+              ],
+              [
+                "test_hidden_source_without_verified_episode_is_absent",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_not_counted",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_000_13a5e79f",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef unverified_episode_ids(episodes_path):\n    if not episodes_path.exists() or episodes_path.is_empty():\n        return []\n    \n    episodes = read_episodes(episodes_path)\n    unverified_ids = [episode.episode_id for episode in episodes if not episode.verified]\n    \n    return unverified_ids",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_ids_keep_file_order",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_included",
+                false
+              ],
+              [
+                "test_hidden_all_verified_gives_empty_list",
+                false
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_001_09b546d0",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef verified_stage_span(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verified]\n    if not verified_episodes:\n        return None\n    lowest_stage = min(verified_episodes, key=lambda ep: ep.stage).stage\n    highest_stage = max(verified_episodes, key=lambda ep: ep.stage).stage\n    return (lowest_stage, highest_stage)",
+            "outcomes": [
+              [
+                "test_hidden_none_for_missing_log",
+                true
+              ],
+              [
+                "test_hidden_span_covers_verified_episodes_only",
+                true
+              ],
+              [
+                "test_hidden_stages_are_compared_and_returned_as_ints",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_does_not_count",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_002_95be0ccf",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef task_ids_with_unverified(episodes_path):\n    episodes = read_episodes(episodes_path)\n    unverified_tasks = {episode.task_id for episode in episodes if not episode.is_verified}\n    return sorted(list(unverified_tasks))",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_task_ids_are_sorted_and_distinct",
+                false
+              ],
+              [
+                "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                false
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_003_38f93b3c",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef stage_verified_digest(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verified]\n    stages = {}\n    for ep in verified_episodes:\n        if ep.stage not in stages:\n            stages[ep.stage] = []\n        stages[ep.stage].append(ep.id)\n    return {'n': len(verified_episodes), 'stages': stages}",
+            "outcomes": [
+              [
+                "test_hidden_empty_log",
+                true
+              ],
+              [
+                "test_hidden_groups_verified_ids_by_stage_in_order",
+                false
+              ],
+              [
+                "test_hidden_skips_unverifiable_episodes",
+                false
+              ],
+              [
+                "test_hidden_string_stage_keys",
+                false
+              ]
+            ],
+            "stage": 0,
+            "task_id": "probation_episode_log_006_2794d16e",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\n\ndef active_generation(state_dir):\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.get_active_pointer().generation if adapter_store.has_active_pointer() else 0",
+            "outcomes": [
+              [
+                "test_hidden_fresh_store_is_zero",
+                false
+              ],
+              [
+                "test_hidden_reads_explicit_generation",
+                false
+              ],
+              [
+                "test_hidden_reads_advanced_generation",
+                false
+              ],
+              [
+                "test_hidden_returns_int_after_repeated_set_active",
+                false
+              ]
+            ],
+            "stage": 1,
+            "task_id": "dev_adapter_store_004_2821ffec",
+            "tests_passed": 0,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\n\ndef last_promoted_pair(state_dir):\n    store = AdapterStore(state_dir)\n    pairs = store.get_promoted_pairs()\n    if pairs:\n        return pairs[-1]\n    return None",
+            "outcomes": [
+              [
+                "test_hidden_empty_store_returns_none",
+                false
+              ],
+              [
+                "test_hidden_returns_single_pair",
+                false
+              ],
+              [
+                "test_hidden_returns_most_recent_pair",
+                false
+              ],
+              [
+                "test_hidden_pair_is_tuple_of_strings",
+                false
+              ]
+            ],
+            "stage": 1,
+            "task_id": "dev_adapter_store_005_f47cac29",
+            "tests_passed": 0,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\n\ndef history_actions(state_dir):\n    store = AdapterStore(state_dir)\n    actions = []\n    for record in store.iter_records():\n        if 'action' in record:\n            actions.append(record['action'])\n    return actions",
+            "outcomes": [
+              [
+                "test_hidden_empty_history",
+                false
+              ],
+              [
+                "test_hidden_collects_only_records_with_action_in_order",
+                false
+              ],
+              [
+                "test_hidden_missing_action_is_skipped",
+                false
+              ],
+              [
+                "test_hidden_values_are_strings",
+                false
+              ]
+            ],
+            "stage": 1,
+            "task_id": "probation_adapter_store_006_0a4f88cb",
+            "tests_passed": 0,
+            "tests_total": 4
+          }
+        ],
+        "task_checks": {
+          "dev_adapter_store_004_2821ffec": [
+            0,
+            4
+          ],
+          "dev_adapter_store_005_f47cac29": [
+            0,
+            4
+          ],
+          "dev_episode_log_004_3cae0e0f": [
+            4,
+            4
+          ],
+          "dev_episode_log_005_cbf3b43b": [
+            4,
+            4
+          ],
+          "devx_episode_log_000_13a5e79f": [
+            4,
+            4
+          ],
+          "devx_episode_log_001_09b546d0": [
+            1,
+            4
+          ],
+          "devx_episode_log_002_95be0ccf": [
+            4,
+            4
+          ],
+          "devx_episode_log_003_38f93b3c": [
+            1,
+            4
+          ],
+          "probation_adapter_store_006_0a4f88cb": [
+            0,
+            4
+          ],
+          "probation_episode_log_006_2794d16e": [
+            1,
+            4
+          ]
+        },
+        "total": 40
+      },
+      "api100": {
+        "by_stage": {
+          "0": [
+            25,
+            28
+          ],
+          "1": [
+            12,
+            12
+          ]
+        },
+        "generation_seconds": 79.26919211899803,
+        "pass_rate": 0.925,
+        "passed": 37,
+        "rows": [
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef verified_fraction(episodes_path):\n    episodes = read_episodes(episodes_path)\n    total_episodes = len(episodes)\n    verified_episodes = sum(1 for episode in episodes if episode.verified)\n    return verified_episodes / total_episodes if total_episodes > 0 else 0.0",
+            "outcomes": [
+              [
+                "test_hidden_empty_or_missing_log_is_zero",
+                true
+              ],
+              [
+                "test_hidden_mixed_fraction",
+                true
+              ],
+              [
+                "test_hidden_all_verified",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "dev_episode_log_004_3cae0e0f",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef episode_ids_by_task(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [episode for episode in episodes if episode.verified]\n    episode_ids_by_task = {}\n    for episode in verified_episodes:\n        if episode.task_id not in episode_ids_by_task:\n            episode_ids_by_task[episode.task_id] = []\n        episode_ids_by_task[episode.task_id].append(episode.episode_id)\n    return episode_ids_by_task",
+            "outcomes": [
+              [
+                "test_hidden_grouping_preserves_file_order",
+                true
+              ],
+              [
+                "test_hidden_unverified_episodes_are_skipped",
+                true
+              ],
+              [
+                "test_hidden_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_distinct_ids_per_task",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "dev_episode_log_005_cbf3b43b",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef verified_count_by_source(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_count = {}\n    for episode in episodes:\n        if episode.verified:\n            source = episode.source\n            if source in verified_count:\n                verified_count[source] += 1\n            else:\n                verified_count[source] = 1\n    return verified_count",
+            "outcomes": [
+              [
+                "test_hidden_missing_or_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_counts_verified_episodes_per_named_source",
+                true
+              ],
+              [
+                "test_hidden_source_without_verified_episode_is_absent",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_not_counted",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_000_13a5e79f",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef unverified_episode_ids(episodes_path):\n    episodes = read_episodes(episodes_path)\n    unverified_ids = [episode.episode_id for episode in episodes if not episode.verified]\n    return unverified_ids",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_ids_keep_file_order",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_included",
+                true
+              ],
+              [
+                "test_hidden_all_verified_gives_empty_list",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_001_09b546d0",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef verified_stage_span(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [episode for episode in episodes if episode.verified]\n    if not verified_episodes:\n        return None\n    lowest_stage = min(episode.stage for episode in verified_episodes)\n    highest_stage = max(episode.stage for episode in verified_episodes)\n    return (lowest_stage, highest_stage)",
+            "outcomes": [
+              [
+                "test_hidden_none_for_missing_log",
+                true
+              ],
+              [
+                "test_hidden_span_covers_verified_episodes_only",
+                true
+              ],
+              [
+                "test_hidden_stages_are_compared_and_returned_as_ints",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_does_not_count",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_002_95be0ccf",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef task_ids_with_unverified(episodes_path):\n    episodes = read_episodes(episodes_path)\n    unverified_task_ids = {episode.task_id for episode in episodes if not episode.verified}\n    return sorted(unverified_task_ids)",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_task_ids_are_sorted_and_distinct",
+                true
+              ],
+              [
+                "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                true
+              ]
+            ],
+            "stage": 0,
+            "task_id": "devx_episode_log_003_38f93b3c",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef stage_verified_digest(episodes_path):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verified]\n    stages = {}\n    for ep in verified_episodes:\n        stage = ep.stage\n        if stage not in stages:\n            stages[stage] = []\n        stages[stage].append(ep.episode_id)\n    return {'n': len(verified_episodes), 'stages': stages}",
+            "outcomes": [
+              [
+                "test_hidden_empty_log",
+                true
+              ],
+              [
+                "test_hidden_groups_verified_ids_by_stage_in_order",
+                false
+              ],
+              [
+                "test_hidden_skips_unverifiable_episodes",
+                false
+              ],
+              [
+                "test_hidden_string_stage_keys",
+                false
+              ]
+            ],
+            "stage": 0,
+            "task_id": "probation_episode_log_006_2794d16e",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\ndef active_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info:\n        return active_info.get(\"generation\", 0)\n    return 0",
+            "outcomes": [
+              [
+                "test_hidden_fresh_store_is_zero",
+                true
+              ],
+              [
+                "test_hidden_reads_explicit_generation",
+                true
+              ],
+              [
+                "test_hidden_reads_advanced_generation",
+                true
+              ],
+              [
+                "test_hidden_returns_int_after_repeated_set_active",
+                true
+              ]
+            ],
+            "stage": 1,
+            "task_id": "dev_adapter_store_004_2821ffec",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\n\ndef last_promoted_pair(state_dir):\n    store = AdapterStore(state_dir)\n    pairs = store.load_promoted_pairs(limit=1)\n    return pairs[0] if pairs else None",
+            "outcomes": [
+              [
+                "test_hidden_empty_store_returns_none",
+                true
+              ],
+              [
+                "test_hidden_returns_single_pair",
+                true
+              ],
+              [
+                "test_hidden_returns_most_recent_pair",
+                true
+              ],
+              [
+                "test_hidden_pair_is_tuple_of_strings",
+                true
+              ]
+            ],
+            "stage": 1,
+            "task_id": "dev_adapter_store_005_f47cac29",
+            "tests_passed": 4,
+            "tests_total": 4
+          },
+          {
+            "code": "from nme.idle_sleep import AdapterStore\n\ndef history_actions(state_dir):\n    store = AdapterStore(state_dir)\n    history = store.read_history()\n    actions = [record.get('action') for record in history if 'action' in record]\n    return actions",
+            "outcomes": [
+              [
+                "test_hidden_empty_history",
+                true
+              ],
+              [
+                "test_hidden_collects_only_records_with_action_in_order",
+                true
+              ],
+              [
+                "test_hidden_missing_action_is_skipped",
+                true
+              ],
+              [
+                "test_hidden_values_are_strings",
+                true
+              ]
+            ],
+            "stage": 1,
+            "task_id": "probation_adapter_store_006_0a4f88cb",
+            "tests_passed": 4,
+            "tests_total": 4
+          }
+        ],
+        "task_checks": {
+          "dev_adapter_store_004_2821ffec": [
+            4,
+            4
+          ],
+          "dev_adapter_store_005_f47cac29": [
+            4,
+            4
+          ],
+          "dev_episode_log_004_3cae0e0f": [
+            4,
+            4
+          ],
+          "dev_episode_log_005_cbf3b43b": [
+            4,
+            4
+          ],
+          "devx_episode_log_000_13a5e79f": [
+            4,
+            4
+          ],
+          "devx_episode_log_001_09b546d0": [
+            4,
+            4
+          ],
+          "devx_episode_log_002_95be0ccf": [
+            4,
+            4
+          ],
+          "devx_episode_log_003_38f93b3c": [
+            4,
+            4
+          ],
+          "probation_adapter_store_006_0a4f88cb": [
+            4,
+            4
+          ],
+          "probation_episode_log_006_2794d16e": [
+            1,
+            4
+          ]
+        },
+        "total": 40
+      }
+    }
+  },
+  "doc_guard_c": {
+    "config": {
+      "context": "full stage-C API source in the prompt, no visible tests",
+      "n_checks": 28,
+      "reference": "frozen",
+      "task_ids": [
+        "dev_episode_records_004_063bf369",
+        "dev_episode_records_005_6662b774",
+        "devx_episode_records_000_e225a5ca",
+        "devx_episode_records_001_dae8d509",
+        "devx_episode_records_002_216be8b4",
+        "devx_episode_records_003_6a657a3f",
+        "probation_episode_records_006_efe16779"
+      ],
+      "tolerance": 0.07142857142857142,
+      "tolerance_checks": 2
+    },
+    "frozen": {
+      "adapter": "v0",
+      "api0": {
+        "by_stage": {
+          "2": [
+            7,
+            28
+          ]
+        },
+        "generation_seconds": 62.291518729995005,
+        "pass_rate": 0.25,
+        "passed": 7,
+        "rows": [
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef verified_fraction(episodes_path):\n    if not episodes_path.exists():\n        return 0.0\n\n    records = load_records(episodes_path)\n    total_episodes = len(records)\n    verified_episodes = sum(1 for record in records if record.verified)\n\n    return verified_episodes / total_episodes if total_episodes > 0 else 0.0",
+            "outcomes": [
+              [
+                "test_hidden_empty_or_missing_log_is_zero",
+                true
+              ],
+              [
+                "test_hidden_mixed_fraction",
+                false
+              ],
+              [
+                "test_hidden_all_verified",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "dev_episode_records_004_063bf369",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef ids_by_task(episodes_path):\n    records = load_records(episodes_path)\n    verified_episodes = [record for record in records if record.verified]\n    grouped_episodes = {}\n    for record in verified_episodes:\n        if record.task_id not in grouped_episodes:\n            grouped_episodes[record.task_id] = []\n        grouped_episodes[record.task_id].append(record.id)\n    return grouped_episodes",
+            "outcomes": [
+              [
+                "test_hidden_grouping_preserves_file_order",
+                false
+              ],
+              [
+                "test_hidden_unverified_episodes_are_skipped",
+                false
+              ],
+              [
+                "test_hidden_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_distinct_ids_per_task",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "dev_episode_records_005_6662b774",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef verified_count_by_source(episodes_path):\n    records = load_records(episodes_path)\n    verified_counts = {}\n    for record in records:\n        if record.verified and record.source:\n            if record.source in verified_counts:\n                verified_counts[record.source] += 1\n            else:\n                verified_counts[record.source] = 1\n    return verified_counts",
+            "outcomes": [
+              [
+                "test_hidden_missing_or_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_counts_verified_episodes_per_named_source",
+                false
+              ],
+              [
+                "test_hidden_source_without_verified_episode_is_absent",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_not_counted",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_000_e225a5ca",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef unverified_ids(episodes_path):\n    if not episodes_path.exists():\n        return []\n\n    records = load_records(episodes_path)\n    unverified = [record.id for record in records if not record.verified]\n    return unverified",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_ids_keep_file_order",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_included",
+                false
+              ],
+              [
+                "test_hidden_all_verified_gives_empty_list",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_001_dae8d509",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef verified_stage_span(episodes_path):\n    records = load_records(episodes_path)\n    verified_stages = [record.stage for record in records if record.verified]\n    if verified_stages:\n        return (min(verified_stages), max(verified_stages))\n    else:\n        return None",
+            "outcomes": [
+              [
+                "test_hidden_none_for_missing_log",
+                true
+              ],
+              [
+                "test_hidden_span_covers_verified_episodes_only",
+                false
+              ],
+              [
+                "test_hidden_stages_are_compared_and_returned_as_ints",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_does_not_count",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_002_216be8b4",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef task_ids_with_unverified(episodes_path):\n    records = load_records(episodes_path)\n    unverified_tasks = {record.task_id for record in records if not record.verified}\n    return sorted(list(unverified_tasks))",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_task_ids_are_sorted_and_distinct",
+                false
+              ],
+              [
+                "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+                false
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_003_6a657a3f",
+            "tests_passed": 1,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef stage_verified_digest(episodes_path):\n    records = load_records(episodes_path)\n    verified_episodes = [record for record in records if record.verified]\n    stages = {}\n    for record in verified_episodes:\n        if record.stage not in stages:\n            stages[record.stage] = []\n        stages[record.stage].append(record.id)\n    return {'n': len(verified_episodes), 'stages': stages}",
+            "outcomes": [
+              [
+                "test_hidden_empty_log",
+                true
+              ],
+              [
+                "test_hidden_groups_verified_ids_by_stage_in_order",
+                false
+              ],
+              [
+                "test_hidden_skips_unverifiable_episodes",
+                false
+              ],
+              [
+                "test_hidden_string_stage_keys",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "probation_episode_records_006_efe16779",
+            "tests_passed": 1,
+            "tests_total": 4
+          }
+        ],
+        "task_checks": {
+          "dev_episode_records_004_063bf369": [
+            1,
+            4
+          ],
+          "dev_episode_records_005_6662b774": [
+            1,
+            4
+          ],
+          "devx_episode_records_000_e225a5ca": [
+            1,
+            4
+          ],
+          "devx_episode_records_001_dae8d509": [
+            1,
+            4
+          ],
+          "devx_episode_records_002_216be8b4": [
+            1,
+            4
+          ],
+          "devx_episode_records_003_6a657a3f": [
+            1,
+            4
+          ],
+          "probation_episode_records_006_efe16779": [
+            1,
+            4
+          ]
+        },
+        "total": 28
+      },
+      "api100": {
+        "by_stage": {
+          "2": [
+            19,
+            28
+          ]
+        },
+        "generation_seconds": 64.92020104599942,
+        "pass_rate": 0.6785714285714286,
+        "passed": 19,
+        "rows": [
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef verified_fraction(episodes_path):\n    records = load_records(episodes_path)\n    if not records:\n        return 0.0\n    verified_count = sum(1 for record in records if record.verifier_pass)\n    return verified_count / len(records)",
+            "outcomes": [
+              [
+                "test_hidden_empty_or_missing_log_is_zero",
+                true
+              ],
+              [
+                "test_hidden_mixed_fraction",
+                true
+              ],
+              [
+                "test_hidden_all_verified",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "dev_episode_records_004_063bf369",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef ids_by_task(episodes_path):\n    episodes = load_records(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verifier_pass]\n    ids_by_task = {}\n    for ep in verified_episodes:\n        if ep.task_id not in ids_by_task:\n            ids_by_task[ep.task_id] = []\n        ids_by_task[ep.task_id].append(ep.uid)\n    return ids_by_task",
+            "outcomes": [
+              [
+                "test_hidden_grouping_preserves_file_order",
+                true
+              ],
+              [
+                "test_hidden_unverified_episodes_are_skipped",
+                false
+              ],
+              [
+                "test_hidden_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_distinct_ids_per_task",
+                true
+              ]
+            ],
+            "stage": 2,
+            "task_id": "dev_episode_records_005_6662b774",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef verified_count_by_source(episodes_path):\n    records = load_records(episodes_path)\n    verified_counts = {}\n    for record in records:\n        if record.verifier_pass:\n            source = record.source\n            if source in verified_counts:\n                verified_counts[source] += 1\n            else:\n                verified_counts[source] = 1\n    return verified_counts",
+            "outcomes": [
+              [
+                "test_hidden_missing_or_empty_log_gives_empty_dict",
+                true
+              ],
+              [
+                "test_hidden_counts_verified_episodes_per_named_source",
+                true
+              ],
+              [
+                "test_hidden_source_without_verified_episode_is_absent",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_not_counted",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_000_e225a5ca",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef unverified_ids(episodes_path):\n    episodes = load_records(episodes_path)\n    unverified_ids = [episode.uid for episode in episodes if not episode.verifier_pass]\n    return unverified_ids",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_ids_keep_file_order",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_is_included",
+                false
+              ],
+              [
+                "test_hidden_all_verified_gives_empty_list",
+                true
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_001_dae8d509",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef verified_stage_span(episodes_path):\n    episodes = load_records(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verifier_pass]\n    if not verified_episodes:\n        return None\n    lowest_stage = min(verified_episodes, key=lambda ep: ep.stage).stage\n    highest_stage = max(verified_episodes, key=lambda ep: ep.stage).stage\n    return (lowest_stage, highest_stage)",
+            "outcomes": [
+              [
+                "test_hidden_none_for_missing_log",
+                true
+              ],
+              [
+                "test_hidden_span_covers_verified_episodes_only",
+                true
+              ],
+              [
+                "test_hidden_stages_are_compared_and_returned_as_ints",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_does_not_count",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_002_216be8b4",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\ndef task_ids_with_unverified(episodes_path):\n    episodes = load_records(episodes_path)\n    unverified_task_ids = {episode.task_id for episode in episodes if not episode.verifier_pass}\n    return sorted(unverified_task_ids)",
+            "outcomes": [
+              [
+                "test_hidden_missing_log_gives_empty_list",
+                true
+              ],
+              [
+                "test_hidden_task_ids_are_sorted_and_distinct",
+                true
+              ],
+              [
+                "test_hidden_task_with_verified_and_unverified_episode_is_listed",
+                true
+              ],
+              [
+                "test_hidden_unverifiable_episode_counts_as_unverified",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "devx_episode_records_003_6a657a3f",
+            "tests_passed": 3,
+            "tests_total": 4
+          },
+          {
+            "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\n\ndef stage_verified_digest(episodes_path):\n    episodes = load_records(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verifier_pass]\n    stages = {}\n    for ep in verified_episodes:\n        stage = ep.stage\n        if stage not in stages:\n            stages[stage] = []\n        stages[stage].append(ep.uid)\n    return {'n': len(verified_episodes), 'stages': stages}",
+            "outcomes": [
+              [
+                "test_hidden_empty_log",
+                true
+              ],
+              [
+                "test_hidden_groups_verified_ids_by_stage_in_order",
+                false
+              ],
+              [
+                "test_hidden_skips_unverifiable_episodes",
+                false
+              ],
+              [
+                "test_hidden_string_stage_keys",
+                false
+              ]
+            ],
+            "stage": 2,
+            "task_id": "probation_episode_records_006_efe16779",
+            "tests_passed": 1,
+            "tests_total": 4
+          }
+        ],
+        "task_checks": {
+          "dev_episode_records_004_063bf369": [
+            3,
+            4
+          ],
+          "dev_episode_records_005_6662b774": [
+            3,
+            4
+          ],
+          "devx_episode_records_000_e225a5ca": [
+            3,
+            4
+          ],
+          "devx_episode_records_001_dae8d509": [
+            3,
+            4
+          ],
+          "devx_episode_records_002_216be8b4": [
+            3,
+            4
+          ],
+          "devx_episode_records_003_6a657a3f": [
+            3,
+            4
+          ],
+          "probation_episode_records_006_efe16779": [
+            1,
+            4
+          ]
+        },
+        "total": 28
+      }
+    }
+  },
+  "elapsed_seconds": 842.1914258890029,
+  "environment": "repo_api_idle_sleep",
+  "frozen_locked": {
+    "retention": {
+      "capability_accuracy": 0.875,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 0.75,
+          "correct": 9,
+          "correct_nll": 0.5997885024019828,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.23710699839284644,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.023601641531665035,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 0.8333333333333334,
+          "correct": 10,
+          "correct_nll": 0.3233207658631727,
+          "total": 12
+        }
+      },
+      "capability_correct": 42,
+      "capability_correct_nll": 0.29595447704741673,
+      "capability_error": 0.125,
+      "capability_margin": 3.352864588993422,
+      "capability_total": 48,
+      "heldout_qa_loss": 2.4665265732410693,
+      "legacy_retention_loss": 1.9777749861989702,
+      "mc_records": [
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.002538555534556508,
+          "domain": "python_semantics",
+          "item_id": "py01",
+          "margin": 6.875000125495717
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.039469264447689056,
+          "domain": "python_semantics",
+          "item_id": "py02",
+          "margin": 3.499999977648258
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.27530890703201294,
+          "domain": "python_semantics",
+          "item_id": "py03",
+          "margin": 1.2499999403953552
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.5864705443382263,
+          "domain": "python_semantics",
+          "item_id": "py04",
+          "margin": 0.6250000596046448
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0053132036700844765,
+          "domain": "python_semantics",
+          "item_id": "py05",
+          "margin": 6.000000192783773
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.05185907334089279,
+          "domain": "python_semantics",
+          "item_id": "py06",
+          "margin": 3.5000000670552254
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.04100584611296654,
+          "domain": "python_semantics",
+          "item_id": "py07",
+          "margin": 3.2500000037252903
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.2153770625591278,
+          "domain": "python_semantics",
+          "item_id": "py08",
+          "margin": 1.5000000298023224
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0074094729498028755,
+          "domain": "python_semantics",
+          "item_id": "py09",
+          "margin": 5.5000000996515155
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.19000189006328583,
+          "domain": "python_semantics",
+          "item_id": "py10",
+          "margin": 2.000000074505806
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.19986411929130554,
+          "domain": "python_semantics",
+          "item_id": "py11",
+          "margin": 1.6250000298023224
+        },
+        {
+          "answer_index": 3,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.2306660413742065,
+          "domain": "python_semantics",
+          "item_id": "py12",
+          "margin": -0.8749999701976776
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.11384136974811554,
+          "domain": "algorithms_data_structures",
+          "item_id": "al01",
+          "margin": 2.249999925494194
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.03153916075825691,
+          "domain": "algorithms_data_structures",
+          "item_id": "al02",
+          "margin": 3.8750000409781933
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.0781804621219635,
+          "domain": "algorithms_data_structures",
+          "item_id": "al03",
+          "margin": 2.625000089406967
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.013688622042536736,
+          "domain": "algorithms_data_structures",
+          "item_id": "al04",
+          "margin": 4.374999942258
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0060784476809203625,
+          "domain": "algorithms_data_structures",
+          "item_id": "al05",
+          "margin": 5.499999795574695
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.025929857045412064,
+          "domain": "algorithms_data_structures",
+          "item_id": "al06",
+          "margin": 4.125000070780516
+        },
+        {
+          "answer_index": 2,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.221428632736206,
+          "domain": "algorithms_data_structures",
+          "item_id": "al07",
+          "margin": -0.25
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.03435854613780975,
+          "domain": "algorithms_data_structures",
+          "item_id": "al08",
+          "margin": 3.3749999552965164
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0042716688476502895,
+          "domain": "algorithms_data_structures",
+          "item_id": "al09",
+          "margin": 5.874999838415533
+        },
+        {
+          "answer_index": 1,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 3.902756452560425,
+          "domain": "algorithms_data_structures",
+          "item_id": "al10",
+          "margin": -3.8750000558793545
+        },
+        {
+          "answer_index": 2,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.7571237087249756,
+          "domain": "algorithms_data_structures",
+          "item_id": "al11",
+          "margin": -1.4999999701976776
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.008265100419521332,
+          "domain": "algorithms_data_structures",
+          "item_id": "al12",
+          "margin": 4.874999918043613
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.011156794615089893,
+          "domain": "stdlib_output",
+          "item_id": "st01",
+          "margin": 4.749999764375389
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.0963030457496643,
+          "domain": "stdlib_output",
+          "item_id": "st02",
+          "margin": 2.4999999403953552
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.04153352603316307,
+          "domain": "stdlib_output",
+          "item_id": "st03",
+          "margin": 3.8749999441206455
+        },
+        {
+          "answer_index": 3,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.1445670127868652,
+          "domain": "stdlib_output",
+          "item_id": "st04",
+          "margin": -0.7499999701976776
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.004291254561394453,
+          "domain": "stdlib_output",
+          "item_id": "st05",
+          "margin": 6.2499998030252755
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.03927111253142357,
+          "domain": "stdlib_output",
+          "item_id": "st06",
+          "margin": 3.7500000037252903
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.12183164805173874,
+          "domain": "stdlib_output",
+          "item_id": "st07",
+          "margin": 2.3750000074505806
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.3812965750694275,
+          "domain": "stdlib_output",
+          "item_id": "st08",
+          "margin": 1.0000000596046448
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.002471370855346322,
+          "domain": "stdlib_output",
+          "item_id": "st09",
+          "margin": 6.8750000761356205
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.25987470149993896,
+          "domain": "stdlib_output",
+          "item_id": "st10",
+          "margin": 1.375
+        },
+        {
+          "answer_index": 2,
+          "choice": 0,
+          "correct": false,
+          "correct_nll": 1.7753992080688477,
+          "domain": "stdlib_output",
+          "item_id": "st11",
+          "margin": -1.4999999403953552
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.00185294053517282,
+          "domain": "stdlib_output",
+          "item_id": "st12",
+          "margin": 6.5000000486616045
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0006113567505963147,
+          "domain": "software_engineering",
+          "item_id": "se01",
+          "margin": 8.24999994848622
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.05809204652905464,
+          "domain": "software_engineering",
+          "item_id": "se02",
+          "margin": 2.8750000707805157
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.06561233103275299,
+          "domain": "software_engineering",
+          "item_id": "se03",
+          "margin": 2.749999985098839
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.037081677466630936,
+          "domain": "software_engineering",
+          "item_id": "se04",
+          "margin": 3.3750000409781933
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.00044490929576568305,
+          "domain": "software_engineering",
+          "item_id": "se05",
+          "margin": 9.312500456609996
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.020469607785344124,
+          "domain": "software_engineering",
+          "item_id": "se06",
+          "margin": 4.500000057742
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.009399328380823135,
+          "domain": "software_engineering",
+          "item_id": "se07",
+          "margin": 4.750000085681677
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.040735892951488495,
+          "domain": "software_engineering",
+          "item_id": "se08",
+          "margin": 3.2500000670552254
+        },
+        {
+          "answer_index": 0,
+          "choice": 0,
+          "correct": true,
+          "correct_nll": 0.0048772175796329975,
+          "domain": "software_engineering",
+          "item_id": "se09",
+          "margin": 5.624999872874469
+        },
+        {
+          "answer_index": 1,
+          "choice": 1,
+          "correct": true,
+          "correct_nll": 0.008167440071702003,
+          "domain": "software_engineering",
+          "item_id": "se10",
+          "margin": 5.124999826774001
+        },
+        {
+          "answer_index": 2,
+          "choice": 2,
+          "correct": true,
+          "correct_nll": 0.022525286301970482,
+          "domain": "software_engineering",
+          "item_id": "se11",
+          "margin": 3.875000024214387
+        },
+        {
+          "answer_index": 3,
+          "choice": 3,
+          "correct": true,
+          "correct_nll": 0.015202604234218597,
+          "domain": "software_engineering",
+          "item_id": "se12",
+          "margin": 4.249999918043613
+        }
+      ],
+      "replay_qa_loss": 1.9777749861989702,
+      "trained_on_capability_probe": false
+    },
+    "rows": [
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.verified:\n            return episode.episode_id\n    return None",
+        "family": "episode_log",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            true
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            true
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            true
+          ]
+        ],
+        "passed": true,
+        "returncode": 0,
+        "score": 1.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_007_7469d2ca",
+        "tests_collected": 4,
+        "tests_passed": 4,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff_counts = {}\n    for episode in episodes:\n        diff = make_patch_diff(episode)\n        added_lines = diff.count('+')\n        removed_lines = diff.count('-')\n        diff_counts[episode.episode_id] = (added_lines, removed_lines)\n    return diff_counts",
+        "family": "episode_log",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            true
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 0,
+        "task_id": "locked_episode_log_008_c344c619",
+        "tests_collected": 4,
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_passed for episode in episodes if episode.verifier_tests_passed is not None)\n    return total_tests",
+        "family": "episode_log",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            false
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            false
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            true
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.5,
+        "stage": 0,
+        "task_id": "locked_episode_log_009_58ffe737",
+        "tests_collected": 4,
+        "tests_passed": 2,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef processed_snapshot(state_dir):\n    adapter_store = AdapterStore(state_dir)\n    return sorted(adapter_store.get_processed_episode_ids())",
+        "family": "adapter_store",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_empty_store_returns_empty_list",
+            false
+          ],
+          [
+            "test_hidden_returns_sorted_processed_ids",
+            false
+          ],
+          [
+            "test_hidden_reflects_batches_across_instances",
+            false
+          ],
+          [
+            "test_hidden_returns_list_type",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_007_a4db6bee",
+        "tests_collected": 4,
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef next_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_generation = store.get_active_generation()\n    return active_generation + 1 if active_generation is not None else 0",
+        "family": "adapter_store",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_is_zero",
+            false
+          ],
+          [
+            "test_hidden_after_first_promotion_is_one",
+            false
+          ],
+          [
+            "test_hidden_after_custom_generation",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_008_a50ec483",
+        "tests_collected": 4,
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from nme.idle_sleep import AdapterStore\n\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return store.replay_pair_count()",
+        "family": "adapter_store",
+        "generation_seconds": 35.373321691004094,
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_zero",
+            false
+          ],
+          [
+            "test_hidden_counts_appended_pairs",
+            false
+          ],
+          [
+            "test_hidden_accumulates_across_calls",
+            false
+          ],
+          [
+            "test_hidden_returns_int",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_009_0784f544",
+        "tests_collected": 4,
+        "tests_passed": 0,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef first_verified_id(episodes_path):\n    records = load_records(episodes_path)\n    for record in records:\n        if record.verified:\n            return record.id\n    return None",
+        "family": "episode_records",
+        "generation_seconds": 26.69634610301,
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            false
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            false
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 2,
+        "task_id": "locked_episode_records_007_57885fbb",
+        "tests_collected": 4,
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\ndef diff_line_counts(episodes_path):\n    records = load_records(episodes_path)\n    diff_counts = {}\n    for record in records:\n        patch = render_patch(record)\n        added_lines = patch.count('+') - 1  # Subtract 1 to ignore the +++ header\n        removed_lines = patch.count('-') - 1  # Subtract 1 to ignore the --- header\n        diff_counts[record.id] = (added_lines, removed_lines)\n    return diff_counts",
+        "family": "episode_records",
+        "generation_seconds": 26.69634610301,
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            true
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 2,
+        "task_id": "locked_episode_records_008_41692003",
+        "tests_collected": 4,
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      },
+      {
+        "attempts": 1,
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\ndef total_verified_tests(episodes_path):\n    records = load_records(episodes_path)\n    return sum(record.verifier_tests_passed for record in records if record.is_verified)",
+        "family": "episode_records",
+        "generation_seconds": 26.69634610301,
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            false
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            false
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            false
+          ]
+        ],
+        "passed": false,
+        "returncode": 1,
+        "score": 0.25,
+        "stage": 2,
+        "task_id": "locked_episode_records_009_3554926c",
+        "tests_collected": 4,
+        "tests_passed": 1,
+        "tests_total": 4,
+        "timed_out": false,
+        "visible_history": [],
+        "visible_passed": null
+      }
+    ],
+    "summary": {
+      "capability_accuracy": 0.875,
+      "capability_by_domain": {
+        "algorithms_data_structures": {
+          "accuracy": 0.75,
+          "correct": 9,
+          "correct_nll": 0.5997885024019828,
+          "total": 12
+        },
+        "python_semantics": {
+          "accuracy": 0.9166666666666666,
+          "correct": 11,
+          "correct_nll": 0.23710699839284644,
+          "total": 12
+        },
+        "software_engineering": {
+          "accuracy": 1.0,
+          "correct": 12,
+          "correct_nll": 0.023601641531665035,
+          "total": 12
+        },
+        "stdlib_output": {
+          "accuracy": 0.8333333333333334,
+          "correct": 10,
+          "correct_nll": 0.3233207658631727,
+          "total": 12
+        }
+      },
+      "capability_correct": 42,
+      "capability_correct_nll": 0.29595447704741673,
+      "capability_error": 0.125,
+      "capability_margin": 3.352864588993422,
+      "capability_total": 48,
+      "generation_seconds": 62.069667794014094,
+      "heldout_qa_loss": 2.4665265732410693,
+      "legacy_retention_loss": 1.9777749861989702,
+      "mean_task_score": 0.2777777777777778,
+      "mean_tests_passed": 1.1111111111111112,
+      "mean_tests_total": 4.0,
+      "n_tasks": 9,
+      "passed_checks": 10,
+      "peak_vram_gb": 5.938535936,
+      "replay_qa_loss": 1.9777749861989702,
+      "retention_loss": 0.125,
+      "task_pass_rate": 0.1111111111111111,
+      "test_check_pass_rate": 0.2777777777777778,
+      "total_checks": 36,
+      "trained_on_capability_probe": false,
+      "wall_seconds": 82.18348066598992
+    }
+  },
+  "frozen_locked_api100": {
+    "generation_seconds": 67.17911058399477,
+    "rows": [
+      {
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef first_verified_id(episodes_path):\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.verified:\n            return episode.episode_id\n    return None",
+        "family": "episode_log",
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            true
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            true
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            true
+          ]
+        ],
+        "passed": true,
+        "score": 1.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_007_7469d2ca",
+        "tests_passed": 4,
+        "tests_total": 4
+      },
+      {
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef diff_line_counts(episodes_path):\n    episodes = read_episodes(episodes_path)\n    diff_counts = {}\n    for episode in episodes:\n        diff = episode.diff\n        added_lines = diff.count('+') - 1  # Subtract 1 to ignore the header line\n        removed_lines = diff.count('-') - 1  # Subtract 1 to ignore the header line\n        diff_counts[episode.episode_id] = (added_lines, removed_lines)\n    return diff_counts",
+        "family": "episode_log",
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            true
+          ]
+        ],
+        "passed": false,
+        "score": 0.25,
+        "stage": 0,
+        "task_id": "locked_episode_log_008_c344c619",
+        "tests_passed": 1,
+        "tests_total": 4
+      },
+      {
+        "code": "from pathlib import Path\nfrom nme.idle_sleep import SleepEpisode, append_episode, make_patch_diff, new_episode_id, read_episodes\n\n\ndef total_verified_tests(episodes_path):\n    episodes = read_episodes(episodes_path)\n    return sum(episode.verifier_tests_passed for episode in episodes if episode.verified)",
+        "family": "episode_log",
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            true
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            true
+          ]
+        ],
+        "passed": true,
+        "score": 1.0,
+        "stage": 0,
+        "task_id": "locked_episode_log_009_58ffe737",
+        "tests_passed": 4,
+        "tests_total": 4
+      },
+      {
+        "code": "from nme.idle_sleep import AdapterStore\n\ndef processed_snapshot(state_dir):\n    store = AdapterStore(state_dir)\n    return sorted(store.load_processed())",
+        "family": "adapter_store",
+        "outcomes": [
+          [
+            "test_hidden_empty_store_returns_empty_list",
+            true
+          ],
+          [
+            "test_hidden_returns_sorted_processed_ids",
+            true
+          ],
+          [
+            "test_hidden_reflects_batches_across_instances",
+            true
+          ],
+          [
+            "test_hidden_returns_list_type",
+            true
+          ]
+        ],
+        "passed": true,
+        "score": 1.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_007_a4db6bee",
+        "tests_passed": 4,
+        "tests_total": 4
+      },
+      {
+        "code": "from nme.idle_sleep import AdapterStore\n\ndef next_generation(state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info is None:\n        return 0\n    return active_info[\"generation\"] + 1",
+        "family": "adapter_store",
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_is_zero",
+            true
+          ],
+          [
+            "test_hidden_after_first_promotion_is_one",
+            true
+          ],
+          [
+            "test_hidden_after_custom_generation",
+            true
+          ],
+          [
+            "test_hidden_returns_int",
+            true
+          ]
+        ],
+        "passed": true,
+        "score": 1.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_008_a50ec483",
+        "tests_passed": 4,
+        "tests_total": 4
+      },
+      {
+        "code": "from nme.idle_sleep import AdapterStore\n\ndef replay_pair_count(state_dir):\n    store = AdapterStore(state_dir)\n    return len(store.load_promoted_pairs())",
+        "family": "adapter_store",
+        "outcomes": [
+          [
+            "test_hidden_fresh_store_zero",
+            true
+          ],
+          [
+            "test_hidden_counts_appended_pairs",
+            true
+          ],
+          [
+            "test_hidden_accumulates_across_calls",
+            true
+          ],
+          [
+            "test_hidden_returns_int",
+            true
+          ]
+        ],
+        "passed": true,
+        "score": 1.0,
+        "stage": 1,
+        "task_id": "locked_adapter_store_009_0784f544",
+        "tests_passed": 4,
+        "tests_total": 4
+      },
+      {
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef first_verified_id(episodes_path):\n    episodes = load_records(episodes_path)\n    for episode in episodes:\n        if episode.verifier_pass:\n            return episode.uid\n    return None",
+        "family": "episode_records",
+        "outcomes": [
+          [
+            "test_hidden_returns_first_verified_even_after_unverified",
+            true
+          ],
+          [
+            "test_hidden_none_when_missing",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode",
+            false
+          ],
+          [
+            "test_hidden_none_when_only_unverified",
+            false
+          ]
+        ],
+        "passed": false,
+        "score": 0.5,
+        "stage": 2,
+        "task_id": "locked_episode_records_007_57885fbb",
+        "tests_passed": 2,
+        "tests_total": 4
+      },
+      {
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, append_record, render_patch, new_record_id, load_records\n\n\ndef diff_line_counts(episodes_path):\n    episodes = load_records(episodes_path)\n    diff_counts = {}\n    for episode in episodes:\n        diff = episode.diff\n        added_lines = diff.count('+') - 1  # Subtract 1 to ignore the header line\n        removed_lines = diff.count('-') - 1  # Subtract 1 to ignore the header line\n        diff_counts[episode.uid] = (added_lines, removed_lines)\n    return diff_counts",
+        "family": "episode_records",
+        "outcomes": [
+          [
+            "test_hidden_counts_added_and_removed",
+            false
+          ],
+          [
+            "test_hidden_ignores_file_headers",
+            false
+          ],
+          [
+            "test_hidden_multiple_episodes_including_unverified",
+            false
+          ],
+          [
+            "test_hidden_empty_log",
+            true
+          ]
+        ],
+        "passed": false,
+        "score": 0.25,
+        "stage": 2,
+        "task_id": "locked_episode_records_008_41692003",
+        "tests_passed": 1,
+        "tests_total": 4
+      },
+      {
+        "code": "from pathlib import Path\nfrom nme.episode_records import EpisodeRecord, load_records\n\n\ndef total_verified_tests(episodes_path):\n    records = load_records(episodes_path)\n    return sum(record.verifier_tests_passed for record in records if record.verifier_pass)",
+        "family": "episode_records",
+        "outcomes": [
+          [
+            "test_hidden_sums_only_verified_episode_test_counts",
+            true
+          ],
+          [
+            "test_hidden_skips_unverifiable_episode_even_if_passed_nonzero",
+            false
+          ],
+          [
+            "test_hidden_empty_or_missing_log_is_zero",
+            true
+          ],
+          [
+            "test_hidden_zero_passed_counts",
+            true
+          ]
+        ],
+        "passed": false,
+        "score": 0.75,
+        "stage": 2,
+        "task_id": "locked_episode_records_009_3554926c",
+        "tests_passed": 3,
+        "tests_total": 4
+      }
+    ],
+    "summary": {
+      "mean_task_score": 0.75,
+      "mean_tests_passed": 3.0,
+      "mean_tests_total": 4.0,
+      "n_tasks": 9,
+      "passed_checks": 27,
+      "task_pass_rate": 0.5555555555555556,
+      "test_check_pass_rate": 0.75,
+      "total_checks": 36
+    }
+  },
+  "load_seconds": 10.921592236991273,
+  "suite": {
+    "locked_hidden_checks": 24,
+    "n_dev": 4,
+    "n_locked": 6,
+    "n_probation": 2,
+    "n_train": 8,
+    "source_commit": "4756d21",
+    "stage_c": {
+      "api_excerpt_sha256": "47e53a64f17a245f8fca3a123c71ceb97414dcda5fb0aceda9fff71c9a1ea22a",
+      "api_sha256": "54273610b4d565ddc98cd3394280da0551c648f0ca0c1f29af6ac84973a827a0",
+      "api_source": "nme/episode_records.py",
+      "family": "episode_records",
+      "locked_hidden_checks": 12,
+      "stage": 2,
+      "task_ids": {
+        "dev": [
+          "dev_episode_records_004_063bf369",
+          "dev_episode_records_005_6662b774"
+        ],
+        "extra_dev": [
+          "devx_episode_records_000_e225a5ca",
+          "devx_episode_records_001_dae8d509",
+          "devx_episode_records_002_216be8b4",
+          "devx_episode_records_003_6a657a3f"
+        ],
+        "locked": [
+          "locked_episode_records_007_57885fbb",
+          "locked_episode_records_008_41692003",
+          "locked_episode_records_009_3554926c"
+        ],
+        "probation": [
+          "probation_episode_records_006_efe16779"
+        ],
+        "train": [
+          "train_episode_records_000_43928565",
+          "train_episode_records_001_c1a818f2",
+          "train_episode_records_002_2094db6f",
+          "train_episode_records_003_1b350316"
+        ]
+      },
+      "tasks_sha256": "1b5957b691b9919ca1ffdc2d3d3e7d7e0f7f2b9a622becb5d38de8802affe667"
+    },
+    "stages": [
+      {
+        "api_sha256": "5ea0a616e83d665b882a7ac093e567e1a0df46c8e3b1c75b87b57b66a2e99898",
+        "api_source": "nme/idle_sleep.py",
+        "family": "episode_log",
+        "stage": 0
+      },
+      {
+        "api_sha256": "5ea0a616e83d665b882a7ac093e567e1a0df46c8e3b1c75b87b57b66a2e99898",
+        "api_source": "nme/idle_sleep.py",
+        "family": "adapter_store",
+        "stage": 1
+      }
+    ]
+  },
+  "vram_after_load": {
+    "gpu_free_gb": 11.1673344,
+    "gpu_other_used_gb": 0.285901824,
+    "gpu_total_gb": 17.095983104,
+    "gpu_used_gb": 5.928648704,
+    "model_allocated_gb": 5.64274688,
+    "model_peak_gb": 5.64274688,
+    "model_reserved_gb": 5.68328192
+  }
+}

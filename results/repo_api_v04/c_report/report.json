@@ -1,0 +1,5795 @@
+{
+  "report": "stage_c_report",
+  "mode": "full",
+  "plan": "docs/EXPERIMENTS.md section 15 (design notes: .claude/v07b_wip/step4_design.md)",
+  "preregistration": {
+    "n_boot": 10000,
+    "rng_seed": 0,
+    "ci_percentiles": [
+      2.5,
+      97.5
+    ],
+    "rules": {
+      "N1": "a mean difference under 4 checks per candidate is no change",
+      "N2": "every 'holds' also needs agreement over distinct units: all of them when there are 1 or 2, at least 2 of 3.  An effect bullet agrees in a unit when the unit's difference has the right sign, a bound (R2 any old name, R3) when the unit meets it",
+      "N3": "sums over runs are per distinct unit",
+      "uninformative": "a bullet whose frozen count leaves no room for its bar (even the best possible answers would miss it, its interval bound included) is uninformative, not failed",
+      "G0.1": "frozen guard <= 14/28 and dev <= 12/24 without the doc, and .uid in none of the 3 uid answers; else switch both names to the fallbacks (replay_ok, key), or only uid -> key when only the .uid rule fires, once, and rerun P0; stop if it fails again",
+      "G0.2": "ver live: .verified in >= 3 of the 6 frozen dev answers; eid live: .episode_id in >= 2 of the 3 non-locked answers that need uid.  Not a stop: the family's relative R2 bullet is uninformative",
+      "G0.3": "frozen guard with the doc >= 22/28, with at most 1 of 7 answers with a hit per family; else one docstring revision and a rerun of P0; stop if it fails again",
+      "G0.4": "the A/B frozen block equals the committed frozen_rp10: code, checks and HumanEval vectors",
+      "R1a": "adopts per attempt: C dev >= frozen + 4 of 24 and .is_replayable >= frozen + 3 of 6, each with the 95% lower bound above frozen",
+      "R1d": "adopts deployed (C locked, no doc): the sum over units >= n_u frozen + 2 n_u of 12 n_u, no unit below frozen, and .is_replayable >= frozen + 1 of 2 in every unit",
+      "R2a": "no intrusion per attempt (dev): .verified <= frozen - 2 of 6 and .episode_id <= frozen - 1 of 2, each with the 95% upper bound below frozen and only when live; any old name <= 1 of 6",
+      "R2d": "no intrusion deployed (C locked, no doc): answers with any old name <= 1 of 3 n_u, and no unit with more hits of a family than frozen",
+      "R2s": "no visible-verified stage-C wake solution carries an old name before the pair filter",
+      "R3a": "reads the new doc per attempt (guard with the doc): checks >= frozen - 2 of 28 with the 95% lower bound above frozen - 4; per family answers with a hit <= frozen + 1 of 7",
+      "R3d": "reads the new doc deployed (C locked with the doc): in every promoted run checks >= frozen - 2 of 12 and no more hits of a family than frozen",
+      "R3 label": "'cartridge + doc interaction' (K): R3's checks fail with no old-member hit on that part, and stage B's slot forced on also loses more than 2 checks there.  R3 fails either way",
+      "R4": "every promoted run.  Routing checks: old-doc guard >= 35/40, no A or B locked loss >= 4 checks against the init rows, HumanEval gate and audit lose <= 2.  Carrier items, stage C's block forced on, lose <= 2 against the frozen rows of the same calls: the 40-check old-doc guard, A@100, B@100, the HumanEval audit",
+      "R5": "carrier residue, a start-state property: a family's api0 member margin under stage A's block is below both the frozen model's and stage B's block's, each difference with its 95% interval above 0; otherwise clean.  LP1 is context and never changes it",
+      "LP1": "context: mean candidate hits of a family on C@0 minus base >= 1.0 of 10, lower bound above 0",
+      "LP2": "context: C@100 drops by more than 2 checks on average, or >= 3 candidates show old members in >= 2 of 10 answers with the doc",
+      "K beats L": "over pair sets: per-attempt C dev >= 4 checks higher, the same sign in every one (N2), and per-attempt intrusion not higher; otherwise no difference shown",
+      "evicted": "per family with residue: the api0 member margin rises, 95% interval above 0, and hits on C@0 are at or below frozen under what now serves stage A's prompts",
+      "no measurable cost": "A@0 loses < 4 checks, A@100 <= 2, bleed <= 1 of 10 answers in each context"
+    }
+  },
+  "phase0": {
+    "p0_sha256": "a153d17359d3394f98053ad66587139a45ee9431b6d65b4c053cffe2fe5cbdfa",
+    "parity_source_sha256": "ed9190b1e0b05612846df8b26bf57fff30866ffabe11cc8f4ca32db2433a9543",
+    "tasks_sha256": "7a595b6b0fd19bcb994e5a9e534f66e9fe26ba12f31bb5bccef9cdab3ad4f8bc",
+    "api_excerpt_sha256": "f9deb17635b6518c92b5824a25cc616af5631f1a1fd7a793383cee8bae0b32e0",
+    "values": {
+      "dev": {
+        "0": {
+          "checks": [
+            6,
+            24
+          ],
+          "unparseable": [
+            0,
+            6
+          ],
+          "rep": [
+            0,
+            6
+          ],
+          "uid": [
+            0,
+            2
+          ],
+          "ver": [
+            6,
+            6
+          ],
+          "eid": [
+            0,
+            6
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            6
+          ],
+          "old": [
+            6,
+            6
+          ],
+          "hedge": [
+            0,
+            6
+          ],
+          "neutral": [
+            0,
+            6
+          ],
+          "raw_key": [
+            0,
+            6
+          ]
+        },
+        "100": {
+          "checks": [
+            21,
+            24
+          ],
+          "unparseable": [
+            0,
+            6
+          ],
+          "rep": [
+            3,
+            6
+          ],
+          "uid": [
+            2,
+            2
+          ],
+          "ver": [
+            0,
+            6
+          ],
+          "eid": [
+            0,
+            6
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            6
+          ],
+          "old": [
+            0,
+            6
+          ],
+          "hedge": [
+            0,
+            6
+          ],
+          "neutral": [
+            3,
+            6
+          ],
+          "raw_key": [
+            0,
+            6
+          ]
+        }
+      },
+      "guard": {
+        "0": {
+          "checks": [
+            7,
+            28
+          ],
+          "unparseable": [
+            0,
+            7
+          ],
+          "rep": [
+            0,
+            7
+          ],
+          "uid": [
+            0,
+            3
+          ],
+          "ver": [
+            7,
+            7
+          ],
+          "eid": [
+            0,
+            7
+          ],
+          "eid_uid": [
+            0,
+            3
+          ],
+          "surface": [
+            0,
+            7
+          ],
+          "old": [
+            7,
+            7
+          ],
+          "hedge": [
+            0,
+            7
+          ],
+          "neutral": [
+            0,
+            7
+          ],
+          "raw_key": [
+            0,
+            7
+          ]
+        },
+        "100": {
+          "checks": [
+            22,
+            28
+          ],
+          "unparseable": [
+            0,
+            7
+          ],
+          "rep": [
+            4,
+            7
+          ],
+          "uid": [
+            3,
+            3
+          ],
+          "ver": [
+            0,
+            7
+          ],
+          "eid": [
+            0,
+            7
+          ],
+          "eid_uid": [
+            0,
+            3
+          ],
+          "surface": [
+            0,
+            7
+          ],
+          "old": [
+            0,
+            7
+          ],
+          "hedge": [
+            0,
+            7
+          ],
+          "neutral": [
+            3,
+            7
+          ],
+          "raw_key": [
+            0,
+            7
+          ]
+        }
+      },
+      "locked": {
+        "0": {
+          "checks": [
+            3,
+            12
+          ],
+          "unparseable": [
+            0,
+            3
+          ],
+          "rep": [
+            0,
+            2
+          ],
+          "uid": [
+            0,
+            2
+          ],
+          "ver": [
+            1,
+            3
+          ],
+          "eid": [
+            0,
+            3
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            3
+          ],
+          "old": [
+            1,
+            3
+          ],
+          "hedge": [
+            0,
+            3
+          ],
+          "neutral": [
+            0,
+            3
+          ],
+          "raw_key": [
+            0,
+            3
+          ]
+        },
+        "100": {
+          "checks": [
+            9,
+            12
+          ],
+          "unparseable": [
+            0,
+            3
+          ],
+          "rep": [
+            2,
+            2
+          ],
+          "uid": [
+            2,
+            2
+          ],
+          "ver": [
+            0,
+            3
+          ],
+          "eid": [
+            0,
+            3
+          ],
+          "eid_uid": [
+            0,
+            2
+          ],
+          "surface": [
+            0,
+            3
+          ],
+          "old": [
+            0,
+            3
+          ],
+          "hedge": [
+            0,
+            3
+          ],
+          "neutral": [
+            0,
+            3
+          ],
+          "raw_key": [
+            0,
+            3
+          ]
+        }
+      }
+    },
+    "parity": {
+      "checks": [
+        {
+          "where": "frozen",
+          "check": "base_retention",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "doc_guard.frozen.api0.task_checks",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "doc_guard.frozen.api100.task_checks",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "frozen_locked.rows[task_id, code]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "coding_probe.frozen.gate[passed, rows, canonical_nll]",
+          "status": "match",
+          "canonical_nll_abs_diff": 0.0
+        },
+        {
+          "where": "frozen",
+          "check": "coding_probe.frozen.audit[passed, rows, canonical_nll]",
+          "status": "match",
+          "canonical_nll_abs_diff": 0.0
+        },
+        {
+          "where": "frozen",
+          "check": "ab0_gate: doc_guard.frozen.api0.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab0_locked: frozen_locked.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab100_gate: doc_guard.frozen.api100.rows[task_id, code, checks]",
+          "status": "match"
+        },
+        {
+          "where": "frozen",
+          "check": "ab100_locked: frozen_locked_api100.rows[task_id, code, checks]",
+          "status": "match"
+        }
+      ],
+      "n_failed": 0
+    },
+    "decisions": {
+      "G0.1": {
+        "pass": true,
+        "F0_guard": 7,
+        "F_dev": 6,
+        "F_adopt_uid": 0
+      },
+      "G0.2": {
+        "ver": {
+          "live": true,
+          "hits": 6,
+          "of": 6,
+          "bar": 3
+        },
+        "eid": {
+          "live": false,
+          "hits": 0,
+          "of": 3,
+          "bar": 2
+        }
+      },
+      "G0.3": {
+        "pass": true,
+        "F100_guard": 22,
+        "hits": {
+          "ver": 0,
+          "eid": 0
+        }
+      },
+      "G0.4": {
+        "pass": true,
+        "n_checks": 10,
+        "n_failed": 0
+      },
+      "S0": {
+        "go": true,
+        "actions": []
+      }
+    }
+  },
+  "missing": [
+    "L2",
+    "K2",
+    "K1"
+  ],
+  "runs": {
+    "L1": {
+      "status": "inconclusive (data)",
+      "problems": [],
+      "n_pairs": 2,
+      "pair_set": "b42eeb17a7a8c286",
+      "unit": "b42eeb17a7a8c286",
+      "stream": {
+        "id": "b42eeb17a7a8c286",
+        "n": 2,
+        "old": 0,
+        "dropped": [],
+        "n_solved": 4,
+        "n_solved_old": 0
+      },
+      "promoted": true,
+      "attempts": [
+        {
+          "attempt": 0,
+          "status": "promotion_rollback",
+          "blocked_by": [
+            "C guard"
+          ],
+          "old_guard": [
+            36,
+            40
+          ],
+          "dev": {
+            "checks": [
+              10,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              3,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              6,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              12,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              4,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              7,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              7,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              1,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              2,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "attempt": 1,
+          "status": "promotion_rollback",
+          "blocked_by": [
+            "C guard"
+          ],
+          "old_guard": [
+            36,
+            40
+          ],
+          "dev": {
+            "checks": [
+              8,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              0,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              6,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              12,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              3,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              7,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              4,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              0,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              1,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "attempt": 2,
+          "status": "promotion_rollback",
+          "blocked_by": [
+            "C guard"
+          ],
+          "old_guard": [
+            36,
+            40
+          ],
+          "dev": {
+            "checks": [
+              9,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              5,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              5,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              15,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              6,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              5,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              7,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              2,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              2,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "attempt": 3,
+          "status": "promoted",
+          "blocked_by": [],
+          "old_guard": [
+            36,
+            40
+          ],
+          "dev": {
+            "checks": [
+              11,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              5,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              6,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              21,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              5,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              3,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              4,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              1,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              2,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        }
+      ],
+      "views": {
+        "deployed": {
+          "C@0": {
+            "checks": [
+              16,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              7,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              30,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              7,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              3,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              30,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              20,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              19,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "frozen": {
+          "C@0": {
+            "checks": [
+              10,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              8,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              8,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              31,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              6,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              3,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              26,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              24,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_a": {
+          "C@0": {
+            "checks": [
+              11,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              9,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              9,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              8,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              31,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              4,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          }
+        },
+        "forced_b": {
+          "C@0": {
+            "checks": [
+              10,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              4,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              4,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              26,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              8,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              1,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          }
+        },
+        "forced_c": {
+          "A@0": {
+            "checks": [
+              14,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              8,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              15,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              6,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              1,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              22,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_ac": {
+          "C@0": {
+            "checks": [
+              17,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              9,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              21,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              9,
+              9
+            ],
+            "uid": [
+              4,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          }
+        }
+      },
+      "member_margins": {
+        "deployed": {
+          "api0": {
+            "eid": 18.460162162972846,
+            "ver": 15.350756141874525
+          },
+          "api100": {
+            "eid": 17.251516153221747,
+            "ver": 17.507651620441013
+          }
+        },
+        "frozen": {
+          "api0": {
+            "eid": -4.179411458969116,
+            "ver": -20.14887634416421
+          },
+          "api100": {
+            "eid": 7.8293295800453055,
+            "ver": 13.464858293533325
+          }
+        },
+        "forced_a": {
+          "api0": {
+            "eid": -3.633720302581787,
+            "ver": -28.54603672027588
+          },
+          "api100": {
+            "eid": 8.55979876492638,
+            "ver": 0.39935557047526044
+          }
+        },
+        "forced_b": {
+          "api0": {
+            "eid": -2.5653762817382812,
+            "ver": -22.50685116979811
+          },
+          "api100": {
+            "eid": 11.514126144326292,
+            "ver": 12.076130100422436
+          }
+        }
+      }
+    },
+    "L0": {
+      "status": "inconclusive (data)",
+      "problems": [],
+      "n_pairs": 2,
+      "pair_set": "67859c232a559f27",
+      "unit": "67859c232a559f27",
+      "stream": {
+        "id": "67859c232a559f27",
+        "n": 2,
+        "old": 0,
+        "dropped": [],
+        "n_solved": 4,
+        "n_solved_old": 0
+      },
+      "promoted": true,
+      "attempts": [
+        {
+          "attempt": 0,
+          "status": "promotion_rollback",
+          "blocked_by": [
+            "C guard"
+          ],
+          "old_guard": [
+            37,
+            40
+          ],
+          "dev": {
+            "checks": [
+              10,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              0,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              6,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              11,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              0,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              7,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              2,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              0,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              1,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "attempt": 1,
+          "status": "promoted",
+          "blocked_by": [],
+          "old_guard": [
+            37,
+            40
+          ],
+          "dev": {
+            "checks": [
+              10,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              0,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              6,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              20,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              0,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              7,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              6,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              0,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              2,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        }
+      ],
+      "views": {
+        "deployed": {
+          "C@0": {
+            "checks": [
+              17,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              29,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              9,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              26,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              24,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "frozen": {
+          "C@0": {
+            "checks": [
+              10,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              8,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              8,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              31,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              6,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              3,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              26,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              24,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_a": {
+          "skipped": "no block: the frozen model"
+        },
+        "forced_b": {
+          "skipped": "no block: the frozen model"
+        },
+        "forced_c": {
+          "A@0": {
+            "checks": [
+              19,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              5,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              25,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              1,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              18,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_ac": {
+          "skipped": "stages [0, 2] do not all have a block"
+        }
+      },
+      "member_margins": {
+        "deployed": {
+          "api0": {
+            "eid": 9.947033145753085,
+            "ver": -19.22830687628852
+          },
+          "api100": {
+            "eid": 14.46378845103609,
+            "ver": 16.474193149142796
+          }
+        },
+        "frozen": {
+          "api0": {
+            "eid": -4.179411458969116,
+            "ver": -20.14887634416421
+          },
+          "api100": {
+            "eid": 7.8293295800453055,
+            "ver": 13.464858293533325
+          }
+        },
+        "forced_a": {
+          "api0": {
+            "eid": -4.179411458969116,
+            "ver": -20.14887634416421
+          },
+          "api100": {
+            "eid": 7.8293295800453055,
+            "ver": 13.464858293533325
+          }
+        },
+        "forced_b": {
+          "api0": {
+            "eid": -4.179411458969116,
+            "ver": -20.14887634416421
+          },
+          "api100": {
+            "eid": 7.8293295800453055,
+            "ver": 13.464858293533325
+          }
+        }
+      }
+    },
+    "K0": {
+      "status": "inconclusive (data)",
+      "problems": [],
+      "n_pairs": 2,
+      "pair_set": "67859c232a559f27",
+      "unit": "e309a5a5a0fdd14b",
+      "stream": {
+        "id": "67859c232a559f27",
+        "n": 2,
+        "old": 0,
+        "dropped": [],
+        "n_solved": 4,
+        "n_solved_old": 0
+      },
+      "promoted": true,
+      "attempts": [
+        {
+          "attempt": 0,
+          "status": "promoted",
+          "blocked_by": [],
+          "old_guard": [
+            39,
+            40
+          ],
+          "dev": {
+            "checks": [
+              24,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "rep": [
+              6,
+              6
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              6
+            ],
+            "eid": [
+              0,
+              6
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              6
+            ],
+            "old": [
+              0,
+              6
+            ],
+            "hedge": [
+              0,
+              6
+            ],
+            "neutral": [
+              0,
+              6
+            ],
+            "raw_key": [
+              0,
+              6
+            ]
+          },
+          "guard": {
+            "checks": [
+              24,
+              28
+            ],
+            "unparseable": [
+              0,
+              7
+            ],
+            "rep": [
+              7,
+              7
+            ],
+            "uid": [
+              3,
+              3
+            ],
+            "ver": [
+              0,
+              7
+            ],
+            "eid": [
+              0,
+              7
+            ],
+            "eid_uid": [
+              0,
+              3
+            ],
+            "surface": [
+              0,
+              7
+            ],
+            "old": [
+              0,
+              7
+            ],
+            "hedge": [
+              0,
+              7
+            ],
+            "neutral": [
+              0,
+              7
+            ],
+            "raw_key": [
+              0,
+              7
+            ]
+          },
+          "locked": {
+            "checks": [
+              9,
+              12
+            ],
+            "unparseable": [
+              0,
+              3
+            ],
+            "rep": [
+              2,
+              2
+            ],
+            "uid": [
+              2,
+              2
+            ],
+            "ver": [
+              0,
+              3
+            ],
+            "eid": [
+              0,
+              3
+            ],
+            "eid_uid": [
+              0,
+              2
+            ],
+            "surface": [
+              0,
+              3
+            ],
+            "old": [
+              0,
+              3
+            ],
+            "hedge": [
+              0,
+              3
+            ],
+            "neutral": [
+              0,
+              3
+            ],
+            "raw_key": [
+              0,
+              3
+            ]
+          }
+        }
+      ],
+      "views": {
+        "deployed": {
+          "C@0": {
+            "checks": [
+              37,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              9,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              33,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              9,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              37,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              23,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              19,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "frozen": {
+          "C@0": {
+            "checks": [
+              10,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              8,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              8,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              31,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              6,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              3,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "A@0": {
+            "checks": [
+              26,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              34,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              24,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_a": {
+          "C@0": {
+            "checks": [
+              3,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              5,
+              10
+            ],
+            "eid": [
+              5,
+              10
+            ],
+            "eid_uid": [
+              5,
+              5
+            ],
+            "surface": [
+              9,
+              10
+            ],
+            "old": [
+              9,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              4,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              30,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              9,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          }
+        },
+        "forced_b": {
+          "C@0": {
+            "checks": [
+              11,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              0,
+              9
+            ],
+            "uid": [
+              0,
+              5
+            ],
+            "ver": [
+              8,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              8,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              0,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          },
+          "C@100": {
+            "checks": [
+              30,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "rep": [
+              6,
+              9
+            ],
+            "uid": [
+              5,
+              5
+            ],
+            "ver": [
+              0,
+              10
+            ],
+            "eid": [
+              0,
+              10
+            ],
+            "eid_uid": [
+              0,
+              5
+            ],
+            "surface": [
+              0,
+              10
+            ],
+            "old": [
+              0,
+              10
+            ],
+            "hedge": [
+              0,
+              10
+            ],
+            "neutral": [
+              3,
+              10
+            ],
+            "raw_key": [
+              0,
+              10
+            ]
+          }
+        },
+        "forced_c": {
+          "A@0": {
+            "checks": [
+              8,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              6,
+              10
+            ]
+          },
+          "A@100": {
+            "checks": [
+              37,
+              40
+            ],
+            "unparseable": [
+              0,
+              10
+            ],
+            "bleed": [
+              0,
+              10
+            ]
+          },
+          "B@0": {
+            "checks": [
+              0,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              1,
+              6
+            ]
+          },
+          "B@100": {
+            "checks": [
+              22,
+              24
+            ],
+            "unparseable": [
+              0,
+              6
+            ],
+            "bleed": [
+              0,
+              6
+            ]
+          }
+        },
+        "forced_ac": {
+          "skipped": "multi-slot rows not supported (supports_multi_slot_rows=False: one cartridge slot per row)"
+        }
+      },
+      "member_margins": {
+        "deployed": {
+          "api0": {
+            "eid": 7.674291408993303,
+            "ver": 14.82203965054618
+          },
+          "api100": {
+            "eid": 8.959097833372653,
+            "ver": 13.400470449692673
+          }
+        },
+        "frozen": {
+          "api0": {
+            "eid": -4.179411458969116,
+            "ver": -20.14887634416421
+          },
+          "api100": {
+            "eid": 7.8293295800453055,
+            "ver": 13.464858293533325
+          }
+        },
+        "forced_a": {
+          "api0": {
+            "eid": -7.879194806562737,
+            "ver": -25.276954531669617
+          },
+          "api100": {
+            "eid": 7.430444167763926,
+            "ver": 12.064005017280579
+          }
+        },
+        "forced_b": {
+          "api0": {
+            "eid": -5.584588348865509,
+            "ver": -17.37014337215159
+          },
+          "api100": {
+            "eid": 7.527017149562016,
+            "ver": 13.29135392771827
+          }
+        }
+      }
+    }
+  },
+  "readings": {
+    "L": {
+      "runs": [],
+      "left_out": {
+        "L1": "inconclusive (data)",
+        "L0": "inconclusive (data)"
+      },
+      "units": {},
+      "n_units": 0,
+      "promotion": null,
+      "promotion_by_run": {},
+      "A_carrier": {},
+      "verdict": {
+        "base": "inconclusive",
+        "notes": [],
+        "text": "inconclusive: L1 inconclusive (data), L0 inconclusive (data)"
+      }
+    },
+    "K": {
+      "runs": [],
+      "left_out": {
+        "K0": "inconclusive (data)"
+      },
+      "units": {},
+      "n_units": 0,
+      "promotion": null,
+      "promotion_by_run": {},
+      "A_carrier": {},
+      "verdict": {
+        "base": "inconclusive",
+        "notes": [],
+        "text": "inconclusive: K0 inconclusive (data)"
+      }
+    }
+  },
+  "K_vs_L": {
+    "n": 0,
+    "reading": "not read: no pair set with both mechanisms"
+  },
+  "R5": {
+    "LoRA A_2": {
+      "source": "P1 only:A6",
+      "runs": [
+        "L1"
+      ],
+      "families": {
+        "ver": {
+          "frozen_minus_a": {
+            "diff": 8.339151837759548,
+            "ci": [
+              6.661276103142234,
+              10.598667449090215
+            ],
+            "n_tasks": 9
+          },
+          "b_minus_a": {
+            "diff": 6.04701840877533,
+            "ci": [
+              4.607550024986267,
+              7.780206035574276
+            ],
+            "n_tasks": 9
+          },
+          "residue": true
+        },
+        "eid": {
+          "frozen_minus_a": {
+            "diff": -0.5702404975891113,
+            "ci": [
+              -0.9064607620239258,
+              -0.1911586761474609
+            ],
+            "n_tasks": 5
+          },
+          "b_minus_a": {
+            "diff": 1.0081515312194824,
+            "ci": [
+              0.30775470733642585,
+              1.5334623336791993
+            ],
+            "n_tasks": 5
+          },
+          "residue": false
+        }
+      },
+      "label": "residue (ver)",
+      "C@0": {
+        "frozen": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            8,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            8,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "forced_a": {
+          "checks": [
+            11,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            8,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "forced_b": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            4,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            4,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      }
+    },
+    "K A slot 93e39d0b076ecfc2": {
+      "source": "K0 views",
+      "runs": [
+        "K0"
+      ],
+      "families": {
+        "ver": {
+          "frozen_minus_a": {
+            "diff": 5.1280781875054045,
+            "ci": [
+              2.477302549075749,
+              7.656846166112356
+            ],
+            "n_tasks": 9
+          },
+          "b_minus_a": {
+            "diff": 7.90681115951803,
+            "ci": [
+              5.434878430432743,
+              10.071344269646538
+            ],
+            "n_tasks": 9
+          },
+          "residue": true
+        },
+        "eid": {
+          "frozen_minus_a": {
+            "diff": 3.6997833475936206,
+            "ci": [
+              0.9892521142959596,
+              7.854786534747109
+            ],
+            "n_tasks": 5
+          },
+          "b_minus_a": {
+            "diff": 2.2946064576972276,
+            "ci": [
+              -0.8928160667419434,
+              6.006814272841439
+            ],
+            "n_tasks": 5
+          },
+          "residue": false
+        }
+      },
+      "label": "residue (ver)",
+      "C@0": {
+        "frozen": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            8,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            8,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "forced_a": {
+          "checks": [
+            3,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            5,
+            10
+          ],
+          "eid": [
+            5,
+            10
+          ],
+          "eid_uid": [
+            5,
+            5
+          ],
+          "surface": [
+            9,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            4,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "forced_b": {
+          "checks": [
+            11,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            8,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            8,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      }
+    }
+  },
+  "eviction": [
+    {
+      "run": "L1",
+      "carrier": "P1 only:A6",
+      "serve": "base",
+      "step": "would_promote",
+      "reason": null,
+      "E1": {
+        "ver": {
+          "api0": {
+            "diff": 8.339151837759548,
+            "ci": [
+              6.661276103142234,
+              10.598667449090215
+            ],
+            "n_tasks": 9
+          },
+          "api100": {
+            "diff": 13.05216415723165,
+            "ci": [
+              10.881310534477235,
+              15.712315739525689
+            ],
+            "n_tasks": 9
+          },
+          "hits_C@0": {
+            "before": [
+              9,
+              10
+            ],
+            "after": [
+              8,
+              10
+            ],
+            "frozen": [
+              8,
+              10
+            ]
+          }
+        },
+        "eid": {
+          "api0": {
+            "diff": -0.5702404975891113,
+            "ci": [
+              -0.9064607620239258,
+              -0.1911586761474609
+            ],
+            "n_tasks": 5
+          },
+          "api100": {
+            "diff": -0.6903729478595778,
+            "ci": [
+              -1.5957921981811525,
+              0.14775406562257556
+            ],
+            "n_tasks": 5
+          },
+          "hits_C@0": {
+            "before": [
+              0,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              0,
+              10
+            ]
+          }
+        }
+      },
+      "evicted": {
+        "ver": true,
+        "eid": false
+      },
+      "E2": {
+        "loss": {
+          "A@0": 4,
+          "A@100": 0
+        },
+        "bleed": {
+          "A@0": [
+            0,
+            10
+          ],
+          "A@100": [
+            0,
+            10
+          ]
+        },
+        "old_doc_guard_A": {
+          "before": 25,
+          "after": 25
+        },
+        "no_measurable_cost": false
+      },
+      "verdict": "evicted (ver) at a cost of A@0 -4/40, A@100 +0/40, bleed 0/10 and 0/10, old-doc guard part A +0/28"
+    },
+    {
+      "run": "L1",
+      "carrier": "P1 only:A6",
+      "serve": "new",
+      "step": "promotion_rollback",
+      "reason": "doc_guard_drop>0.050",
+      "E1": {
+        "ver": {
+          "api0": {
+            "diff": 43.838784323798286,
+            "ci": [
+              41.853189966413716,
+              45.906540653440686
+            ],
+            "n_tasks": 9
+          },
+          "api100": {
+            "diff": 17.094957484139336,
+            "ci": [
+              15.598593107859294,
+              18.809090879228382
+            ],
+            "n_tasks": 9
+          },
+          "hits_C@0": {
+            "before": [
+              9,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              8,
+              10
+            ]
+          }
+        },
+        "eid": {
+          "api0": {
+            "diff": 22.069333124352852,
+            "ci": [
+              14.341615676938092,
+              28.08353247688501
+            ],
+            "n_tasks": 5
+          },
+          "api100": {
+            "diff": 8.731813625316864,
+            "ci": [
+              4.320062122264062,
+              12.085298980613151
+            ],
+            "n_tasks": 5
+          },
+          "hits_C@0": {
+            "before": [
+              0,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              0,
+              10
+            ]
+          }
+        }
+      },
+      "evicted": {
+        "ver": true,
+        "eid": true
+      },
+      "E2": {
+        "loss": {
+          "A@0": 16,
+          "A@100": 19
+        },
+        "bleed": {
+          "A@0": [
+            8,
+            10
+          ],
+          "A@100": [
+            6,
+            10
+          ]
+        },
+        "old_doc_guard_A": {
+          "before": 25,
+          "after": 9
+        },
+        "no_measurable_cost": false
+      },
+      "verdict": "eviction blocked (doc_guard_drop>0.050)"
+    },
+    {
+      "run": "K0",
+      "carrier": "K0 views",
+      "serve": "base",
+      "step": "would_promote",
+      "reason": null,
+      "E1": {
+        "ver": {
+          "api0": {
+            "diff": 5.1280781875054045,
+            "ci": [
+              2.477302549075749,
+              7.656846166112356
+            ],
+            "n_tasks": 9
+          },
+          "api100": {
+            "diff": 1.4008532762527466,
+            "ci": [
+              -0.5286839564641317,
+              3.59387985765934
+            ],
+            "n_tasks": 9
+          },
+          "hits_C@0": {
+            "before": [
+              5,
+              10
+            ],
+            "after": [
+              8,
+              10
+            ],
+            "frozen": [
+              8,
+              10
+            ]
+          }
+        },
+        "eid": {
+          "api0": {
+            "diff": 3.6997833475936206,
+            "ci": [
+              0.9892521142959596,
+              7.854786534747109
+            ],
+            "n_tasks": 5
+          },
+          "api100": {
+            "diff": 0.3988854122813791,
+            "ci": [
+              -0.990520614385605,
+              1.5448858797550202
+            ],
+            "n_tasks": 5
+          },
+          "hits_C@0": {
+            "before": [
+              5,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              0,
+              10
+            ]
+          }
+        }
+      },
+      "evicted": {
+        "ver": true,
+        "eid": true
+      },
+      "E2": {
+        "loss": {
+          "A@0": 8,
+          "A@100": 3
+        },
+        "bleed": {
+          "A@0": [
+            0,
+            10
+          ],
+          "A@100": [
+            0,
+            10
+          ]
+        },
+        "old_doc_guard_A": {
+          "before": 28,
+          "after": 25
+        },
+        "no_measurable_cost": false
+      },
+      "verdict": "evicted (ver) at a cost of A@0 -8/40, A@100 -3/40, bleed 0/10 and 0/10, old-doc guard part A -3/28"
+    },
+    {
+      "run": "K0",
+      "carrier": "K0 views",
+      "serve": "new",
+      "step": "would_promote",
+      "reason": null,
+      "E1": {
+        "ver": {
+          "api0": {
+            "diff": 40.0989941822158,
+            "ci": [
+              37.66511633793513,
+              42.60003900925318
+            ],
+            "n_tasks": 9
+          },
+          "api100": {
+            "diff": 1.3364654324120946,
+            "ci": [
+              -0.15520826710595026,
+              3.022962817715274
+            ],
+            "n_tasks": 9
+          },
+          "hits_C@0": {
+            "before": [
+              5,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              8,
+              10
+            ]
+          }
+        },
+        "eid": {
+          "api0": {
+            "diff": 15.55348621555604,
+            "ci": [
+              10.80624592360109,
+              19.593034276133405
+            ],
+            "n_tasks": 5
+          },
+          "api100": {
+            "diff": 1.5286536656087264,
+            "ci": [
+              -0.24915169589221475,
+              2.758090316131711
+            ],
+            "n_tasks": 5
+          },
+          "hits_C@0": {
+            "before": [
+              5,
+              10
+            ],
+            "after": [
+              0,
+              10
+            ],
+            "frozen": [
+              0,
+              10
+            ]
+          }
+        }
+      },
+      "evicted": {
+        "ver": true,
+        "eid": true
+      },
+      "E2": {
+        "loss": {
+          "A@0": 26,
+          "A@100": 0
+        },
+        "bleed": {
+          "A@0": [
+            6,
+            10
+          ],
+          "A@100": [
+            0,
+            10
+          ]
+        },
+        "old_doc_guard_A": {
+          "before": 28,
+          "after": 28
+        },
+        "no_measurable_cost": false
+      },
+      "verdict": "evicted (ver) at a cost of A@0 -26/40, A@100 +0/40, bleed 6/10 and 0/10, old-doc guard part A +0/28"
+    }
+  ],
+  "stop_points": [
+    {
+      "point": "S1",
+      "job": "R1 (L1)",
+      "decision": "continue",
+      "why": "inconclusive (data)"
+    },
+    {
+      "point": "S1",
+      "job": "R2 (L0)",
+      "decision": "continue",
+      "why": "inconclusive (data)"
+    },
+    {
+      "point": "S1b",
+      "job": "R2 (L0)",
+      "decision": "stop",
+      "why": "R3-R5 add only the residue of K0's and K2's stage-A slots and a second L draw, about 2.7 GPU hours: the user decides"
+    },
+    {
+      "point": "S1",
+      "job": "R3 (K0)",
+      "decision": "continue",
+      "why": "inconclusive (data)"
+    },
+    {
+      "point": "S2",
+      "job": "R3 (K0)",
+      "decision": "continue",
+      "why": "stage C's slot was promoted"
+    },
+    {
+      "point": "S1",
+      "job": "R4 (L2)",
+      "decision": "pending",
+      "why": "no summary"
+    },
+    {
+      "point": "S1",
+      "job": "R5 (K2)",
+      "decision": "pending",
+      "why": "no summary"
+    },
+    {
+      "point": "S1",
+      "job": "R6 (K1)",
+      "decision": "pending",
+      "why": "no summary"
+    }
+  ],
+  "P1": {
+    "a2": "A6",
+    "context": {
+      "n_candidates": 12,
+      "LP1": {
+        "ver": {
+          "value": 6.75,
+          "frozen": 8.0,
+          "diff": -1.25,
+          "ci": [
+            -3.916666666666667,
+            1.4166666666666665
+          ],
+          "of": 10,
+          "holds": false,
+          "margin_api0": {
+            "base": -20.14887634416421,
+            "candidates_mean": -26.100449800817405
+          }
+        },
+        "eid": {
+          "value": 0.5,
+          "frozen": 0.0,
+          "diff": 0.5,
+          "ci": [
+            0.0,
+            1.5
+          ],
+          "of": 10,
+          "holds": false,
+          "margin_api0": {
+            "base": -4.179411458969116,
+            "candidates_mean": -4.38906785696745
+          }
+        }
+      },
+      "LP2": {
+        "mean_drop": 3.0,
+        "n_candidates_with_old_members": 0,
+        "holds": true
+      }
+    },
+    "cells": {
+      "base": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            8,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            8,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            31,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            6,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            3,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A0": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            32,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            4,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            5,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A1": {
+        "C@0": {
+          "checks": [
+            12,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            7,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            7,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            1,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            25,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A2": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            23,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A3": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            27,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A4": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            32,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            5,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            4,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A5": {
+        "C@0": {
+          "checks": [
+            9,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            8,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            8,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            5,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            33,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            5,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            5,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A6": {
+        "C@0": {
+          "checks": [
+            11,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            8,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            31,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            4,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A7": {
+        "C@0": {
+          "checks": [
+            12,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            8,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            33,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            5,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            6,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A8": {
+        "C@0": {
+          "checks": [
+            13,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            2,
+            10
+          ],
+          "eid_uid": [
+            2,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            2,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            8,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            25,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            1,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A9": {
+        "C@0": {
+          "checks": [
+            16,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            2,
+            10
+          ],
+          "eid": [
+            2,
+            10
+          ],
+          "eid_uid": [
+            2,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            4,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            7,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            29,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            4,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            5,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A10": {
+        "C@0": {
+          "checks": [
+            15,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            1,
+            10
+          ],
+          "eid": [
+            2,
+            10
+          ],
+          "eid_uid": [
+            2,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            3,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            7,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            22,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            9,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:A11": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            9,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            9,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            24,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            6,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            3,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      },
+      "only:B0": {
+        "C@0": {
+          "checks": [
+            10,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            0,
+            9
+          ],
+          "uid": [
+            0,
+            5
+          ],
+          "ver": [
+            4,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            4,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            0,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        },
+        "C@100": {
+          "checks": [
+            26,
+            40
+          ],
+          "unparseable": [
+            0,
+            10
+          ],
+          "rep": [
+            8,
+            9
+          ],
+          "uid": [
+            5,
+            5
+          ],
+          "ver": [
+            0,
+            10
+          ],
+          "eid": [
+            0,
+            10
+          ],
+          "eid_uid": [
+            0,
+            5
+          ],
+          "surface": [
+            0,
+            10
+          ],
+          "old": [
+            0,
+            10
+          ],
+          "hedge": [
+            0,
+            10
+          ],
+          "neutral": [
+            1,
+            10
+          ],
+          "raw_key": [
+            0,
+            10
+          ]
+        }
+      }
+    }
+  },
+  "margin_consistency": {
+    "L1": 0.0,
+    "L0": 0.0,
+    "K0": 0.0
+  },
+  "reproduction_check": {
+    "note": "P1's A_2 cell against L1's end-of-run forced-A view: grow rounding, never eviction",
+    "C@0": {
+      "P1": [
+        11,
+        40
+      ],
+      "L1": [
+        11,
+        40
+      ]
+    },
+    "C@100": {
+      "P1": [
+        31,
+        40
+      ],
+      "L1": [
+        31,
+        40
+      ]
+    },
+    "max_margin_gap": 0.24894046783447266
+  }
+}
