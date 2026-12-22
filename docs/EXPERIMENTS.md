@@ -2374,3 +2374,26 @@ Neither stand-in contains a method, field or class name of the two APIs, or the 
 | 29 to 35 | both play a part |
 
 **Known in advance.** The idle-check code handles lists of dicts, and reading episodes as dicts is the main error so far, so this stand-in might encourage it. `standin_physics` has none of that. If it reaches 36 and `standin` does not, that is reported as a lead that needs its own run, not as a pass. A failure of these two does not prove that no stand-in works. Ten tasks, one greedy answer each.
+
+#### Result: the deciding stand-in fails, the second one recovers everything
+
+One run, 3 minutes, 6.2 GB peak. `behind_a` reproduced section 18's `joint` answers, and its prefix is bit-identical.
+
+| B encoded behind | Checks, of 40 | Tasks solved, of 10 |
+|---|---|---|
+| A (`behind_a`) | 40 | 10 |
+| **the idle-check API (`standin`, decides)** | **28** | 7 |
+| the physics module (`standin_physics`, descriptive) | **40** | 10 |
+| nothing (section 17) | 24 | 6 |
+| 11 neutral tokens (section 19) | 20 | 5 |
+
+**By the fixed rule the reading is "B needs A"** (28 is the limit), and the physics result is **a lead that needs its own run**, as the plan said for this case. It does not count as a pass.
+
+**The lead contradicts the strong form of that reading.** B encoded behind the physics module never saw A, and the pair still solves every task. So on this set A's content is not necessary. What a stand-in has to be like is open, and it is not length alone: both have A's 1,277 tokens.
+- **The failure is the kind the plan warned of.** Two of the three tasks lost behind the idle-check code read episodes as dicts, which that code does with its own process records. The third counts episodes instead of history records, as `joined` does. That the stand-in's dicts cause this is a guess; two stand-ins that differ in many ways cannot show it.
+- **Distance from the jointly encoded B does not predict the score.** The two stand-ins are equally far from it (16% and 17% in the keys, 33% and 34% in the values).
+- **40 is outside the range of the other variants.** Every version of the uncompressed pair in which B did not see A scored 20 to 28 before. Still, it is one stand-in on ten tasks these sections have now used many times.
+
+**What would settle it:** several stand-ins chosen in advance, with and without dict-heavy code, on tasks not used so far. Until then neither "B must be coupled to A" nor "any fixed stand-in will do" is supported.
+
+Results: `results/repo_api_v06/standin_prefix/summary.json`.
