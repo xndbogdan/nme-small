@@ -16,7 +16,7 @@ new experiments are added here.
 - [Part 5](#part-5-v05-cartridges-next-to-their-document-and-next-to-each-other): v0.5, a gate for prompts that already
   show the document, and two cartridges in one prompt without a router.
 - [Part 6](#part-6-v06-tasks-that-need-both-apis): v0.6, tasks that need both APIs in one function, scored with the saved
-  cartridges, and whether joining separately encoded documents is what costs checks.
+  cartridges, and why joining separately encoded documents costs checks.
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -2324,3 +2324,29 @@ Section 18 put the whole loss on joining (24/40 joined, 40/40 encoded in one pas
 The descriptive arms cannot replace `shared`. If one of them reaches 36 and `shared` does not, that is reported as a lead that needs its own run.
 
 **Known in advance.** Section 16 dropped B's first entry from the compacted pairs and gained nothing on dev and probation. That cut one entry after the fact. Here B's other entries are computed anew as well. A low `shared` would be specific to a short neutral turn: a longer or document-like shared prefix could do better. Ten tasks, one greedy answer each.
+
+#### Result: removing B's start of sequence does not help; B has to see A
+
+One run, 3.6 minutes, 6.5 GB peak. `joined` reproduced section 17's answers.
+
+| Arm | Checks, of 40 | Tasks solved, of 10 |
+|---|---|---|
+| `joined`: B encoded alone | 24 | 6 |
+| **`shared`: B encoded behind a neutral turn, which is cut off** | **20** | 5 |
+| `shared_both` (descriptive) | 28 | 7 |
+| `stripped` (descriptive) | 28 | 7 |
+| `joint` (section 18): B encoded behind A | 40 | 10 |
+
+**Reading by the fixed rule: B has to see A.** The three arms with the same tokens at the same positions score 24, 20 and 40, and only the one in which B saw A recovers.
+- **B's entries do not move towards `joint` either.** Measured against B encoded behind A, they are 21% off in the keys and 36% in the values without the neutral turn, and 21% and 36% with it (relative L2, mean over layers).
+- **The errors are the same ones.** All three new arms still write `episode["..."]` for an episode, in 2 to 4 tasks each. Two of them still count episodes instead of history records.
+- **No variant comes near 36.** The descriptive arms gain one task each over `joined`, a different one, and `shared` loses one. Differences of one task are within what small changes to the prefix do here.
+
+So the damage is not repaired by treating the duplicate start alone, and a cheap route to independent cartridges, a shared prefix that is cut off, does not work on this set.
+
+**What this does not show.**
+- That B needs A's *content*. The neutral turn has 11 tokens and A has 1,277, so B may need any long document of this kind in front of it. A cartridge built behind such a stand-in would still be independent of A.
+- That the duplicate start is harmless. `shared_both` and `stripped` are slightly above `joined`, by one task.
+- Anything about compacted cartridges, other orders or other tasks.
+
+Results: `results/repo_api_v06/shared_prefix/summary.json`.
