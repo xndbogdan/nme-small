@@ -2517,3 +2517,46 @@ One run, 10 minutes, 6.2 GB peak. Bars as amended: at least 54 recovers, at most
 - That it holds in the other order, for more than two cartridges, or with other documents.
 
 Results: `results/repo_api_v06/standins/`.
+
+### 22. Compacted cartridges built behind the fixed prose: in both orders, and one alone
+
+Section 21 decided the branch: build cartridges behind a fixed neutral text. It covers whole documents, one order, and an A that still starts the sequence. This run asks whether the same holds once the cartridges are compacted, in the reversed order, and when B is used without A. It is the last run planned on this question. The plan, the new tasks and the rule were committed before it. Frozen 7B, no weight updates.
+
+**The recipe** (`scripts/prefixed_cartridges_eval.py`). Every cartridge is built the same way and knows no other:
+1. Its document is encoded behind the 1,277 tokens of `prose`, the same tokens as in section 21.
+2. It is compacted as in section 13: 352 keys per layer and KV head, the same settings, the same verified sleep pairs. The reference queries are read with the prose and the document in front of the pair. Only the document's entries are candidates.
+3. The prose is left out of the stored cartridge.
+4. In use, one **start entry** goes in front of whatever cartridges are there: the keys and values of the sequence's first token. That token sees only itself, so its entry is the same for every text and belongs to no cartridge. The rest of the prose is gone, but its positions stay empty.
+
+Section 21 had no use for step 4, because A was encoded as the start of its sequence. With both cartridges built behind the prose, neither brings a start.
+
+**Seeds.** The sleep pairs of section 13's seeds 0 and 1, which differ for both stages (seeds 0 and 2 share B). Seed 1's stage-A cartridge was rolled back by the doc guard in section 13. It is rebuilt here for the comparison and is not a cartridge that run would deploy.
+
+**Tasks.** For the pair: task set 3, unchanged (20 tasks, 80 checks), so that section 21's scores are the scale. For B alone: the 6 held-out stage-B tasks of the suite (24 checks, used many times) and 10 new ones that need only the store (`make_store_only_tasks`, 40 checks). They cover the store's five reading methods and `adapter_path`.
+
+**Arms that decide** (each with both seeds)
+
+| Question | Arm | In front of the prompt |
+|---|---|---|
+| Do they compose? | `forward` | start, A, B |
+| In the other order? | `reversed` | start, B, A |
+| Does B work without A? | `b` | start, B |
+
+**Rule, fixed in advance** (`compacted_verdict`). Every level needs both seeds; anything between is **partial**.
+
+| | Works | Fails |
+|---|---|---|
+| `forward`, `reversed` | at least 54 of 80 | at most 36 of 80 |
+| `b`, against section 13's B alone on the same tasks | at most 8 of 64 checks below it | at least 16 below it |
+
+- 54 and 36 are section 21's amended bars. They were set for whole documents and are not lowered for compaction.
+- The third question is **uninformative** if section 13's B is not at least 24 checks above the model without any cartridge.
+- **All three work: a recipe** for building cartridges apart. Anything else is a **boundary**, and the same arm with whole documents (`full:`) says what kind. If the whole documents pass where the compacted ones do not, compaction is to blame. If they do not pass either, it is not compaction alone, but the order or the missing first document.
+
+**Descriptive arms** (no part in the rule): section 13's own pair in both orders (`saved`, `saved_reversed`), which shows what the prose changes; section 13's A followed by the new B, the compacted form of section 21 (`saved_a_first`); section 13's A followed by B compacted behind A itself (`behind_a`), which is what coupling would give; B without the start entry (`b_no_start`); and A alone on the 10 held-out stage-A tasks.
+
+**The script stops** if building without a prefix does not reproduce the four cartridges of section 13 bit for bit, if the prose or the tasks are not section 21's, or if the start entry differs from the one in the saved whole documents.
+
+**Limits known in advance.** One greedy answer per task. Two documents of similar length, one prefix length, two cartridges at most. The two seeds share the documents and part of their sleep pairs, so they are not independent samples. Task set 3 has been scored before, though nothing was tuned on it. Neither cartridge alone was scored on it again in the new form (section 21: at most 4 of 80 for the whole documents).
+
+**Cost:** 22 arms, about 40 minutes of GPU time.

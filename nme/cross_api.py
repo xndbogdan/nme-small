@@ -1108,3 +1108,130 @@ def standins_verdict(
         style = "open"
     return {"branch": "independent" if kinds["neutral"] == "recovers" else "couple_or_recompute",
             "levels": levels, "kinds": kinds, "dict_style_explanation": style}
+
+
+# ---------------------------------------------------------------------------
+# Section 22: compacted cartridges built behind the fixed prose text
+# ---------------------------------------------------------------------------
+# Task set 4 needs only the adapter store, for the stage-B cartridge on its own.
+STORE_ONLY_FAMILY = "store_only"
+_STORE_HEAD = "from nme.idle_sleep import AdapterStore\n"
+_ACT4 = "_store(tmp_path).set_active({}, generation=3, metadata={{'lr': 2, 'tag': 'q'}})"
+_DONE4 = ("[_store(tmp_path).set_active(n, generation=g) if n else _store(tmp_path).mark_consolidation(g) "
+          "for n, g in {}]")
+_TWO4 = ("[_store(tmp_path).mark_processed({0}[0]), "
+         "[_store(tmp_path).append_history({{'n': i}}) for i in range({0}[1])]]")
+
+# (function, extra parameters, description, body after ``store``, setup, (setup value, extra arguments, result) x 4)
+_SPECS4: list[tuple[str, str, str, str, str, list]] = [
+    ("adapter_files", ", names",
+     f"Return the list, in the given order, of the paths (as strings) that {_STORE_AT} uses for the adapter files of "
+     "the adapters called names.",
+     "    return [str(store.adapter_path(name)) for name in names]\n", "None",
+     [(None, f", {names!r}", names) for names in (["a"], ["v2", "v1"], ["x", "y", "z"], ["q", "q"])]),
+    ("replay_completions", "",
+     f"Return the list of the completions of all promoted pairs in {_STORE_AT}, in stored order.",
+     "    return [completion for _prompt, completion in store.load_promoted_pairs()]\n", _PAIRS,
+     [(_pairs("b"), "", ["c-b"]), (_pairs("db"), "", ["c-d", "c-b"]), (_pairs("aa"), "", ["c-a", "c-a"]),
+      (_pairs("cab"), "", ["c-c", "c-a", "c-b"])]),
+    ("latest_pairs", ", n",
+     f"Return the list of the n most recently stored promoted pairs in {_STORE_AT}, oldest first. n is at least 1.",
+     "    return store.load_promoted_pairs(limit=n)\n", _PAIRS,
+     [(_pairs("abc"), ", 2", _pairs("bc")), (_pairs("abc"), ", 1", _pairs("c")), (_pairs("ab"), ", 5", _pairs("ab")),
+      (_pairs("dcba"), ", 3", _pairs("cba"))]),
+    ("not_yet_processed", ", ids",
+     f"Return the list, in the given order, of those of the given ids that are not among the processed ids of {_STORE_AT}.",
+     "    processed = store.load_processed()\n    return [i for i in ids if i not in processed]\n", _PROCESSED,
+     [(["a"], ", ['b', 'a', 'c']", ["b", "c"]), (["b", "c"], ", ['c', 'b', 'a']", ["a"]),
+      (["z"], ", ['z', 'y']", ["y"]), (["k", "m"], ", ['x', 'm', 'w', 'k']", ["x", "w"])]),
+    ("count_events", ", event",
+     f"The sleep-history records in {_STORE_AT} each have an 'event' field. Return how many of them have the given event.",
+     "    return sum(record['event'] == event for record in store.read_history())\n", _EVENT,
+     [(["a", "b", "a"], ", 'a'", 2), (["a", "b"], ", 'b'", 1), (["c"] * 4, ", 'c'", 4), (["c", "a", "c", "c"], ", 'c'", 3)]),
+    ("latest_history_record", "",
+     f"Return the last sleep-history record (a dict) in {_STORE_AT}. There is always at least one.",
+     "    return store.read_history()[-1]\n", _LIMIT,
+     [([1], "", {"limit": 1}), ([4, 2], "", {"limit": 2}), ([3, 5, 9], "", {"limit": 9}), ([7, 7, 6], "", {"limit": 6})]),
+    ("active_name_upper", "",
+     f"Return the name of the active adapter in {_STORE_AT} in upper case.{_HAS_ACTIVE}",
+     "    return store.active_info()['active'].upper()\n", _ACT4,
+     [("'v1'", "", "V1"), ("'night'", "", "NIGHT"), ("'b_2'", "", "B_2"), ("'x'", "", "X")]),
+    ("active_metadata_value", ", key",
+     f"Return the value stored under the given key in the metadata of the active adapter in {_STORE_AT}.{_HAS_ACTIVE} "
+     "The key is always present.",
+     "    return store.active_info()['metadata'][key]\n", _ACT4,
+     [("'v1'", ", 'lr'", 2), ("'v1'", ", 'tag'", "q"), ("'w'", ", 'lr'", 2), ("'w'", ", 'tag'", "q")]),
+    ("consolidated_and_name", "",
+     f"Return the tuple (True or False: whether consolidation is already done for the current generation of {_STORE_AT}, "
+     f"name of its active adapter).{_HAS_ACTIVE}",
+     "    return store.consolidation_done(), store.active_info()['active']\n", _DONE4,
+     [([("v", 1), ("", 1)], "", (True, "v")), ([("w", 2)], "", (False, "w")),
+      ([("v", 1), ("", 1), ("w", 2)], "", (False, "w")), ([("u", 5), ("", 5)], "", (True, "u"))]),
+    ("processed_and_history_counts", "",
+     f"Return the tuple (number of processed ids, number of sleep-history records) of {_STORE_AT}.",
+     "    return len(store.load_processed()), len(store.read_history())\n", _TWO4,
+     [((["a"], 2), "", (1, 2)), ((["a", "b", "a"], 1), "", (2, 1)), ((["c", "d", "e"], 4), "", (3, 4)),
+      ((["x", "y"], 3), "", (2, 3))]),
+]
+
+
+def make_store_only_tasks() -> list[RepoApiTask]:
+    """Set 4.  ``stage`` is the store's own, as in the suite's stage-B tasks."""
+    tasks = []
+    for i, (fn, extra, description, body, setup, cases) in enumerate(_SPECS4):
+        head = f"{_STORE_HEAD}\n\ndef {fn}(state_dir{extra}):\n"
+        hidden = ["def _store(tmp_path):\n    return AdapterStore(tmp_path / 's')\n"]
+        for name, (value, args, want) in zip(("first", "second", "third", "fourth"), cases, strict=True):
+            result = repr(want)
+            if fn == "adapter_files":
+                result = f"[str(tmp_path / 's' / 'adapters' / f'{{n}}.pt') for n in {want!r}]"
+            hidden.append(f"def test_hidden_{name}(tmp_path):\n    {setup.format(value)}\n"
+                          f"    assert fn(tmp_path / 's'{args}) == {result}\n")
+        tasks.append(RepoApiTask(
+            task_id=f"store_only_{i:03d}_{fn}", family=STORE_ONLY_FAMILY, stage=1, split="cross",
+            variant=i, function_name=fn, api_excerpt="", visible_tests="",
+            description=description + _HINT2.replace("the two imported names", "the imported name"),
+            buggy_code=head + "    raise NotImplementedError\n",
+            reference_code=head + "    store = AdapterStore(state_dir)\n" + body,
+            hidden_tests=f"{_STORE_HEAD}from solution import {fn}\n\nfn = {fn}\n\n\n" + "\n\n".join(hidden),
+        ))
+    return tasks
+
+
+# The pair keeps section 21's amended bars (80 checks); the stage-B cartridge
+# alone is measured against the saved one, built without a prefix (64 checks).
+PAIR_WORKS, PAIR_FAILS = 54, 36
+ALONE_WORKS_LOSS, ALONE_FAILS_LOSS, ALONE_NEEDS_GAIN = 8, 16, 24
+SEEDS22 = ("s0", "s1")
+
+
+def _both(works, fails) -> str:
+    return "works" if all(works) else "fails" if all(fails) else "partial"
+
+
+def compacted_verdict(pair: Mapping[str, Mapping[str, Any]], alone: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Section 22.  ``pair``: task set 3, ``alone``: the stage-B tasks.  Every
+    level needs both seeds.  Where compaction does not work, the uncompressed
+    arm of the same shape says whether compaction is to blame."""
+    p = {n: int(a["passed"]) for n, a in pair.items()}
+    b = {n: int(a["passed"]) for n, a in alone.items()}
+    levels, blame = {}, {}
+    for shape in ("forward", "reversed"):
+        got = [p[f"{s}:{shape}"] for s in SEEDS22]
+        levels[shape] = _both([x >= PAIR_WORKS for x in got], [x <= PAIR_FAILS for x in got])
+        if levels[shape] != "works":
+            blame[shape] = "compaction" if p[f"full:{shape}"] >= PAIR_WORKS else "not_compaction_alone"
+    refs = [b[f"{s}:saved_b"] for s in SEEDS22]
+    loss = [r - b[f"{s}:b"] for r, s in zip(refs, SEEDS22)]
+    if min(refs) - b["frozen"] < ALONE_NEEDS_GAIN:
+        levels["alone"] = "uninformative"
+    else:
+        levels["alone"] = _both([x <= ALONE_WORKS_LOSS for x in loss], [x >= ALONE_FAILS_LOSS for x in loss])
+        if levels["alone"] != "works":
+            blame["alone"] = ("compaction" if max(refs) - b["full:b"] <= ALONE_WORKS_LOSS else "not_compaction_alone")
+    return {
+        "verdict": "recipe" if set(levels.values()) == {"works"} else "boundary",
+        "levels": levels, "blame": blame,
+        "gain_over_saved_pair": {s: p[f"{s}:forward"] - p[f"{s}:saved"] for s in SEEDS22},
+        "alone_loss": dict(zip(SEEDS22, loss)),
+    }
