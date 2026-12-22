@@ -1,0 +1,580 @@
+"""Tasks that need both repo APIs in one function (v0.6), with the decision rules.
+
+Each task needs the episode log (stage A) and the adapter store (stage B), and
+so does each of its hidden checks: with either API unknown, every check fails.
+Unlike the suite's held-out stubs, these show no import line.  The frozen 7B
+guesses much of the episode-log API from ``read_episodes`` and its neighbours
+there, which would let a stage-B cartridge pass on guesses.
+
+Evaluation only: nothing here is a training task, and the suite and its
+fingerprint are untouched.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+from dataclasses import replace
+from typing import Any, Mapping
+
+from nme.hybrid_repo_api import _EP_HELPER, RepoApiTask, api_excerpt
+
+FAMILY = "cross_api"
+# Not a suite stage: no router or cartridge may match it.
+CROSS_STAGE = -1
+
+EPISODE_API = frozenset({
+    "SleepEpisode", "read_episodes", "append_episode", "make_patch_diff", "new_episode_id",
+    "episode_id", "task_id", "stage", "prompt", "completion", "diff", "verified", "verifier_pass",
+    "verifier_score", "verifier_tests_passed", "verifier_tests_total", "source",
+})
+STORE_API = frozenset({
+    "AdapterStore", "adapter_path", "active_info", "set_active", "mark_consolidation",
+    "consolidation_done", "load_processed", "mark_processed", "append_history", "read_history",
+    "append_promoted_pairs", "load_promoted_pairs",
+})
+
+_HINT = " Import what you need from nme.idle_sleep."
+_HEAD = _EP_HELPER + "\n\nfrom nme.idle_sleep import AdapterStore\nfrom solution import {fn}\n\n\n"
+
+# (function, arguments, description, reference body, hidden tests)
+_SPECS: list[tuple[str, str, str, str, str]] = [
+    (
+        "unprocessed_verified_ids", "episodes_path, state_dir",
+        "Return the sorted ids of the verified episodes in the episode log at episodes_path "
+        "that the adapter store at state_dir has not recorded as processed yet.",
+        '''    done = AdapterStore(state_dir).load_processed()
+    return sorted(e.episode_id for e in read_episodes(episodes_path) if e.verified and e.episode_id not in done)
+''',
+        '''def test_hidden_processed_ids_are_left_out(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid in ("c", "a", "b"):
+        _ep(log, eid)
+    AdapterStore(tmp_path / "s").mark_processed(["a"])
+    assert fn(log, tmp_path / "s") == ["b", "c"]
+
+
+def test_hidden_fresh_store(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "y")
+    _ep(log, "x")
+    assert fn(log, tmp_path / "s") == ["x", "y"]
+
+
+def test_hidden_failed_episodes_are_left_out(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", verifier_pass=False)
+    _ep(log, "b")
+    _ep(log, "d")
+    AdapterStore(tmp_path / "s").mark_processed(["d", "zz"])
+    assert fn(log, tmp_path / "s") == ["b"]
+
+
+def test_hidden_unverifiable_episode_is_left_out(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _raw_ep(log, "blank", completion=" ")
+    _ep(log, "ok")
+    _ep(log, "done")
+    AdapterStore(tmp_path / "s").mark_processed(["done"])
+    assert fn(log, tmp_path / "s") == ["ok"]
+''',
+    ),
+    (
+        "process_verified", "episodes_path, state_dir",
+        "Record the ids of all verified episodes in the episode log at episodes_path as processed "
+        "in the adapter store at state_dir, keeping the ids already recorded there. Return how many "
+        "processed ids the store holds afterwards.",
+        '''    store = AdapterStore(state_dir)
+    store.mark_processed([e.episode_id for e in read_episodes(episodes_path) if e.verified])
+    return len(store.load_processed())
+''',
+        '''def test_hidden_marks_verified_ids(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a")
+    _ep(log, "b")
+    assert fn(log, tmp_path / "s") == 2
+    assert AdapterStore(tmp_path / "s").load_processed() == {"a", "b"}
+
+
+def test_hidden_keeps_existing_ids(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a")
+    AdapterStore(tmp_path / "s").mark_processed(["old1", "old2"])
+    assert fn(log, tmp_path / "s") == 3
+    assert AdapterStore(tmp_path / "s").load_processed() == {"a", "old1", "old2"}
+
+
+def test_hidden_failed_episodes_are_not_marked(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "bad", verifier_pass=False)
+    _ep(log, "good")
+    assert fn(log, tmp_path / "s") == 1
+    assert AdapterStore(tmp_path / "s").load_processed() == {"good"}
+
+
+def test_hidden_overlap_is_counted_once(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a")
+    _ep(log, "b")
+    AdapterStore(tmp_path / "s").mark_processed(["b", "c"])
+    assert fn(log, tmp_path / "s") == 3
+    assert AdapterStore(tmp_path / "s").load_processed() == {"a", "b", "c"}
+''',
+    ),
+    (
+        "store_replay_pairs", "episodes_path, state_dir",
+        "For every verified episode in the episode log at episodes_path, in file order, add its "
+        "(prompt, completion) pair to the promoted replay pairs of the adapter store at state_dir. "
+        "Return how many promoted pairs the store holds afterwards.",
+        '''    store = AdapterStore(state_dir)
+    store.append_promoted_pairs([(e.prompt, e.completion) for e in read_episodes(episodes_path) if e.verified])
+    return len(store.load_promoted_pairs())
+''',
+        '''def test_hidden_pairs_in_file_order(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "b", prompt="p1", completion="c1")
+    _ep(log, "a", prompt="p2", completion="c2")
+    assert fn(log, tmp_path / "s") == 2
+    assert AdapterStore(tmp_path / "s").load_promoted_pairs() == [("p1", "c1"), ("p2", "c2")]
+
+
+def test_hidden_adds_to_existing_pairs(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", prompt="p", completion="c")
+    AdapterStore(tmp_path / "s").append_promoted_pairs([("old", "pair")])
+    assert fn(log, tmp_path / "s") == 2
+    assert AdapterStore(tmp_path / "s").load_promoted_pairs() == [("old", "pair"), ("p", "c")]
+
+
+def test_hidden_failed_episodes_are_not_stored(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "bad", prompt="x", verifier_pass=False)
+    _ep(log, "ok", prompt="p", completion="c")
+    assert fn(log, tmp_path / "s") == 1
+    assert AdapterStore(tmp_path / "s").load_promoted_pairs() == [("p", "c")]
+
+
+def test_hidden_repeated_pairs_are_kept(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", prompt="p", completion="c")
+    _ep(log, "b", prompt="p", completion="c")
+    assert fn(log, tmp_path / "s") == 2
+    assert AdapterStore(tmp_path / "s").load_promoted_pairs() == [("p", "c")] * 2
+''',
+    ),
+    (
+        "record_test_total", "episodes_path, state_dir",
+        "Add up the number of verifier tests passed over the verified episodes in the episode log at "
+        "episodes_path. Append the record {'event': 'tests', 'passed': <that sum>} to the sleep "
+        "history of the adapter store at state_dir and return the sum.",
+        '''    total = sum(e.verifier_tests_passed for e in read_episodes(episodes_path) if e.verified)
+    AdapterStore(state_dir).append_history({"event": "tests", "passed": total})
+    return total
+''',
+        '''def test_hidden_sum_is_returned_and_recorded(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", passed=3, total=3)
+    _ep(log, "b", passed=5, total=6)
+    assert fn(log, tmp_path / "s") == 8
+    assert AdapterStore(tmp_path / "s").read_history() == [{"event": "tests", "passed": 8}]
+
+
+def test_hidden_failed_episodes_do_not_count(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", passed=2, verifier_pass=False)
+    _ep(log, "b", passed=4, total=4)
+    assert fn(log, tmp_path / "s") == 4
+    assert AdapterStore(tmp_path / "s").read_history() == [{"event": "tests", "passed": 4}]
+
+
+def test_hidden_history_is_appended_to(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", passed=1, total=1)
+    AdapterStore(tmp_path / "s").append_history({"event": "old"})
+    assert fn(log, tmp_path / "s") == 1
+    assert AdapterStore(tmp_path / "s").read_history() == [{"event": "old"}, {"event": "tests", "passed": 1}]
+
+
+def test_hidden_unverifiable_episode_does_not_count(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _raw_ep(log, "blank", prompt="", passed=9, total=9)
+    _ep(log, "b", passed=2, total=2)
+    assert fn(log, tmp_path / "s") == 2
+    assert AdapterStore(tmp_path / "s").read_history() == [{"event": "tests", "passed": 2}]
+''',
+    ),
+    (
+        "ids_at_active_generation", "episodes_path, state_dir",
+        "Return the ids, in file order, of all episodes in the episode log at episodes_path whose stage "
+        "number equals the generation of the active adapter in the adapter store at state_dir. "
+        "Use generation 0 when the store has no active adapter yet.",
+        '''    info = AdapterStore(state_dir).active_info() or {}
+    generation = int(info.get("generation", 0))
+    return [e.episode_id for e in read_episodes(episodes_path) if e.stage == generation]
+''',
+        '''def _log(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid, stage in (("d", 2), ("a", 0), ("c", 1), ("b", 2)):
+        _ep(log, eid, stage=stage)
+    return log
+
+
+def test_hidden_active_generation_two(tmp_path):
+    AdapterStore(tmp_path / "s").set_active("v2", generation=2)
+    assert fn(_log(tmp_path), tmp_path / "s") == ["d", "b"]
+
+
+def test_hidden_active_generation_one(tmp_path):
+    AdapterStore(tmp_path / "s").set_active("x", generation=1)
+    assert fn(_log(tmp_path), tmp_path / "s") == ["c"]
+
+
+def test_hidden_no_active_adapter(tmp_path):
+    assert fn(_log(tmp_path), tmp_path / "s") == ["a"]
+
+
+def test_hidden_failed_episodes_are_included(tmp_path):
+    log = _log(tmp_path)
+    _ep(log, "e", stage=2, verifier_pass=False)
+    AdapterStore(tmp_path / "s").set_active("v2", generation=2)
+    assert fn(log, tmp_path / "s") == ["d", "b", "e"]
+''',
+    ),
+    (
+        "activate_with_count", "episodes_path, state_dir, name",
+        "Make name the active adapter in the adapter store at state_dir. Its generation is the current "
+        "active generation plus 1, or 0 when there is no active adapter yet, and its metadata is "
+        "{'verified': <number of verified episodes in the episode log at episodes_path>}. "
+        "Return the store's new active info.",
+        '''    store = AdapterStore(state_dir)
+    info = store.active_info()
+    generation = int(info["generation"]) + 1 if info else 0
+    count = sum(1 for e in read_episodes(episodes_path) if e.verified)
+    return store.set_active(name, generation=generation, metadata={"verified": count})
+''',
+        '''def test_hidden_first_activation(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a")
+    _ep(log, "b")
+    info = fn(log, tmp_path / "s", "v1")
+    assert (info["active"], info["generation"], info["metadata"]) == ("v1", 0, {"verified": 2})
+
+
+def test_hidden_generation_increments(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a")
+    AdapterStore(tmp_path / "s").set_active("v4", generation=4)
+    info = fn(log, tmp_path / "s", "v5")
+    assert (info["active"], info["generation"], info["metadata"]) == ("v5", 5, {"verified": 1})
+
+
+def test_hidden_failed_episodes_do_not_count(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", verifier_pass=False)
+    _ep(log, "b")
+    assert fn(log, tmp_path / "s", "n")["metadata"] == {"verified": 1}
+
+
+def test_hidden_is_stored(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid in "abc":
+        _ep(log, eid)
+    AdapterStore(tmp_path / "s").set_active("v0", generation=0)
+    fn(log, tmp_path / "s", "v1")
+    info = AdapterStore(tmp_path / "s").active_info()
+    assert (info["active"], info["generation"], info["metadata"]) == ("v1", 1, {"verified": 3})
+''',
+    ),
+    (
+        "promoted_episode_ids", "episodes_path, state_dir",
+        "Return the ids, in file order, of all episodes in the episode log at episodes_path whose "
+        "(prompt, completion) pair is one of the promoted replay pairs in the adapter store at state_dir.",
+        '''    pairs = set(AdapterStore(state_dir).load_promoted_pairs())
+    return [e.episode_id for e in read_episodes(episodes_path) if (e.prompt, e.completion) in pairs]
+''',
+        '''def test_hidden_matching_pairs(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "b", prompt="p1", completion="c1")
+    _ep(log, "x", prompt="p2", completion="c2")
+    _ep(log, "a", prompt="p3", completion="c3")
+    AdapterStore(tmp_path / "s").append_promoted_pairs([("p3", "c3"), ("p1", "c1")])
+    assert fn(log, tmp_path / "s") == ["b", "a"]
+
+
+def test_hidden_both_halves_must_match(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", prompt="p1", completion="c2")
+    _ep(log, "b", prompt="p1", completion="c1")
+    AdapterStore(tmp_path / "s").append_promoted_pairs([("p1", "c1"), ("p2", "c2")])
+    assert fn(log, tmp_path / "s") == ["b"]
+
+
+def test_hidden_two_episodes_share_a_pair(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid in ("z", "y"):
+        _ep(log, eid, prompt="p", completion="c")
+    _ep(log, "w", prompt="q", completion="c")
+    AdapterStore(tmp_path / "s").append_promoted_pairs([("p", "c")])
+    assert fn(log, tmp_path / "s") == ["z", "y"]
+
+
+def test_hidden_failed_episodes_are_included(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", prompt="p", completion="c", verifier_pass=False)
+    _ep(log, "b", prompt="q", completion="c")
+    AdapterStore(tmp_path / "s").append_promoted_pairs([("p", "c")])
+    assert fn(log, tmp_path / "s") == ["a"]
+''',
+    ),
+    (
+        "processed_test_counts", "episodes_path, state_dir",
+        "Look at the episodes in the episode log at episodes_path whose ids the adapter store at "
+        "state_dir has recorded as processed. Return the tuple (sum of their verifier tests passed, "
+        "sum of their verifier tests in total).",
+        '''    done = AdapterStore(state_dir).load_processed()
+    episodes = [e for e in read_episodes(episodes_path) if e.episode_id in done]
+    return sum(e.verifier_tests_passed for e in episodes), sum(e.verifier_tests_total for e in episodes)
+''',
+        '''def _log(tmp_path):
+    log = tmp_path / "e.jsonl"
+    _ep(log, "a", passed=2, total=5)
+    _ep(log, "b", passed=3, total=4)
+    _ep(log, "c", passed=7, total=9, verifier_pass=False)
+    return log
+
+
+def test_hidden_two_processed(tmp_path):
+    AdapterStore(tmp_path / "s").mark_processed(["a", "b"])
+    assert tuple(fn(_log(tmp_path), tmp_path / "s")) == (5, 9)
+
+
+def test_hidden_one_processed(tmp_path):
+    AdapterStore(tmp_path / "s").mark_processed(["b"])
+    assert tuple(fn(_log(tmp_path), tmp_path / "s")) == (3, 4)
+
+
+def test_hidden_failed_episodes_are_included(tmp_path):
+    AdapterStore(tmp_path / "s").mark_processed(["a", "c"])
+    assert tuple(fn(_log(tmp_path), tmp_path / "s")) == (9, 14)
+
+
+def test_hidden_ids_missing_from_the_log(tmp_path):
+    AdapterStore(tmp_path / "s").mark_processed(["gone", "a"])
+    assert tuple(fn(_log(tmp_path), tmp_path / "s")) == (2, 5)
+''',
+    ),
+    (
+        "log_repair", "episodes_path, state_dir, task_id, prompt, completion, before_code, after_code",
+        "Append one episode for a repair that passed the verifier to the episode log at episodes_path: "
+        "with a newly generated episode id for task_id, the unified diff from before_code to after_code, "
+        "and as its stage the generation of the active adapter in the adapter store at state_dir "
+        "(0 when there is no active adapter). Then record the new episode's id as processed in that store "
+        "and return the stored episode.",
+        '''    store = AdapterStore(state_dir)
+    info = store.active_info() or {}
+    episode = append_episode(episodes_path, SleepEpisode(
+        episode_id=new_episode_id(task_id), task_id=task_id, stage=int(info.get("generation", 0)),
+        prompt=prompt, completion=completion, diff=make_patch_diff(before_code, after_code), verifier_pass=True,
+    ))
+    store.mark_processed([episode.episode_id])
+    return episode
+''',
+        '''def _call(tmp_path, task="t1"):
+    return fn(tmp_path / "e.jsonl", tmp_path / "s", task, "P", "C", "x = 0\\n", "x = 1\\n")
+
+
+def test_hidden_episode_is_logged_and_processed(tmp_path):
+    AdapterStore(tmp_path / "s").set_active("v3", generation=3)
+    ep = _call(tmp_path)
+    logged = read_episodes(tmp_path / "e.jsonl")
+    assert [e.episode_id for e in logged] == [ep.episode_id]
+    assert (logged[0].task_id, logged[0].stage, logged[0].prompt, logged[0].completion) == ("t1", 3, "P", "C")
+    assert AdapterStore(tmp_path / "s").load_processed() == {ep.episode_id}
+
+
+def test_hidden_no_active_adapter(tmp_path):
+    ep = _call(tmp_path)
+    assert ep.stage == 0 and ep.verified is True
+    assert AdapterStore(tmp_path / "s").load_processed() == {ep.episode_id}
+
+
+def test_hidden_diff_and_id(tmp_path):
+    AdapterStore(tmp_path / "s").set_active("v1", generation=1)
+    ep = _call(tmp_path, "abc")
+    lines = read_episodes(tmp_path / "e.jsonl")[0].diff.splitlines()
+    assert "-x = 0" in lines and "+x = 1" in lines
+    assert ep.episode_id.startswith("abc-") and ep.stage == 1
+    assert AdapterStore(tmp_path / "s").load_processed() == {ep.episode_id}
+
+
+def test_hidden_second_call_adds_to_both(tmp_path):
+    AdapterStore(tmp_path / "s").mark_processed(["old"])
+    first, second = _call(tmp_path), _call(tmp_path)
+    assert first.episode_id != second.episode_id
+    assert len(read_episodes(tmp_path / "e.jsonl")) == 2
+    assert AdapterStore(tmp_path / "s").load_processed() == {"old", first.episode_id, second.episode_id}
+''',
+    ),
+    (
+        "diffs_in_history", "episodes_path, state_dir",
+        "Some sleep-history records of the adapter store at state_dir have an 'episode_id' field. "
+        "Return the diffs, in log file order, of the episodes in the episode log at episodes_path "
+        "whose id appears in that field of any history record.",
+        '''    ids = {r["episode_id"] for r in AdapterStore(state_dir).read_history() if "episode_id" in r}
+    return [e.diff for e in read_episodes(episodes_path) if e.episode_id in ids]
+''',
+        '''def _log(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid in ("c", "a", "b"):
+        _ep(log, eid, before="x = 0\\n", after=f"{eid} = 1\\n")
+    return log
+
+
+def _diff(eid):
+    return make_patch_diff("x = 0\\n", f"{eid} = 1\\n")
+
+
+def test_hidden_file_order(tmp_path):
+    store = AdapterStore(tmp_path / "s")
+    for eid in ("b", "c"):
+        store.append_history({"episode_id": eid})
+    assert fn(_log(tmp_path), tmp_path / "s") == [_diff("c"), _diff("b")]
+
+
+def test_hidden_records_without_the_field(tmp_path):
+    store = AdapterStore(tmp_path / "s")
+    store.append_history({"event": "cycle"})
+    store.append_history({"episode_id": "a", "event": "x"})
+    assert fn(_log(tmp_path), tmp_path / "s") == [_diff("a")]
+
+
+def test_hidden_repeated_id_gives_one_diff(tmp_path):
+    store = AdapterStore(tmp_path / "s")
+    for _ in range(2):
+        store.append_history({"episode_id": "b"})
+    assert fn(_log(tmp_path), tmp_path / "s") == [_diff("b")]
+
+
+def test_hidden_unknown_id_is_ignored(tmp_path):
+    store = AdapterStore(tmp_path / "s")
+    for eid in ("gone", "a"):
+        store.append_history({"episode_id": eid})
+    assert fn(_log(tmp_path), tmp_path / "s") == [_diff("a")]
+''',
+    ),
+]
+
+
+def make_cross_api_tasks() -> list[RepoApiTask]:
+    tasks = []
+    for i, (fn, params, description, body, hidden) in enumerate(_SPECS):
+        used = sorted(_identifiers(body) & {"AdapterStore", "read_episodes", "append_episode",
+                                            "SleepEpisode", "make_patch_diff", "new_episode_id"})
+        tasks.append(RepoApiTask(
+            task_id=f"cross_api_{i:03d}_{fn}", family=FAMILY, stage=CROSS_STAGE, split="cross",
+            variant=i, function_name=fn, description=description + _HINT, api_excerpt="",
+            buggy_code=f"def {fn}({params}):\n"
+                       '    raise NotImplementedError("implement using the APIs in nme.idle_sleep")\n',
+            reference_code=f"from nme.idle_sleep import {', '.join(used)}\n\n\ndef {fn}({params}):\n{body}",
+            visible_tests="",
+            hidden_tests=_HEAD.format(fn=fn) + f"fn = {fn}\n\n\n" + hidden,
+        ))
+    return tasks
+
+
+def with_both_docs(task: RepoApiTask) -> RepoApiTask:
+    """The task with both API excerpts, unchanged and in stage order, in its prompt."""
+    return replace(task, api_excerpt=api_excerpt(0) + "\n\n\n" + api_excerpt(1))
+
+
+def tasks_sha256(tasks) -> str:
+    payload = [[t.task_id, t.user_message(), t.hidden_tests, with_both_docs(t).user_message()] for t in tasks]
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
+
+
+def _identifiers(code: str) -> set[str]:
+    """Names, attributes, imported names and call keywords in ``code``."""
+    try:
+        tree = ast.parse(code if not code.startswith(" ") else "def _():\n" + code)
+    except SyntaxError:
+        return set()
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            out.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            out.add(node.attr)
+        elif isinstance(node, ast.alias):
+            out.add(node.name)
+        elif isinstance(node, ast.keyword) and node.arg:
+            out.add(node.arg)
+    return out
+
+
+def required_members(task: RepoApiTask) -> tuple[set[str], set[str]]:
+    """The episode-log and store members the reference uses.  Its own argument
+    names do not count: writing them recalls nothing."""
+    args = {a.arg for a in ast.walk(ast.parse(task.buggy_code)) if isinstance(a, ast.arg)}
+    used = _identifiers(task.reference_code) - args
+    return used & EPISODE_API, used & STORE_API
+
+
+def member_recall(rows, tasks) -> dict[str, Any]:
+    """How many of the reference's API members the answers use, per API.
+
+    Descriptive: another correct answer may use other members, and using a
+    name says nothing about using it correctly.
+    """
+    code = {str(r["task_id"]): str(r["code"]) for r in rows}
+    out: dict[str, Any] = {"episode_log": [0, 0], "adapter_store": [0, 0], "missing": {}}
+    for task in tasks:
+        got = _identifiers(code.get(task.task_id, ""))
+        for key, want in zip(("episode_log", "adapter_store"), required_members(task)):
+            out[key][0] += len(want & got)
+            out[key][1] += len(want)
+            if want - got:
+                out["missing"].setdefault(task.task_id, []).extend(sorted(want - got))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Decision rules, registered in docs/EXPERIMENTS.md section 17
+# ---------------------------------------------------------------------------
+CEILING_CHECKS, CEILING_TASKS = 32, 7  # both documents: at least, of 40 and 10
+BLIND_CHECKS, BLIND_TASKS = 8, 1       # nothing, or one cartridge: at most
+GAIN_CHECKS = 12                       # both cartridges above every blind arm
+KEEP_OF_CEILING = 0.75                 # share of the both-documents checks
+
+PHASE0_BLIND = ("frozen", "am_seed0:A", "am_seed0:B", "am_seed2:A", "am_seed2:B")
+DECIDING = ("am_seed0:both", "am_seed2:both")
+
+
+def solved(arm: Mapping[str, Any]) -> int:
+    return sum(1 for passed, total in arm["task_checks"].values() if passed == total)
+
+
+def phase0_decision(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    docs = arms["docs"]
+    checks = {"docs": docs["passed"] >= CEILING_CHECKS and solved(docs) >= CEILING_TASKS}
+    for name in PHASE0_BLIND:
+        checks[name] = arms[name]["passed"] <= BLIND_CHECKS and solved(arms[name]) <= BLIND_TASKS
+    return {
+        "go": all(checks.values()), "checks": checks,
+        "scores": {n: {"checks": [arms[n]["passed"], arms[n]["total"]], "tasks_solved": solved(arms[n])}
+                   for n in ("docs", *PHASE0_BLIND)},
+    }
+
+
+def verdict(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """``pass``, ``partial`` (composes, but well below the documents) or
+    ``fail``; each needs both ``am`` pairs."""
+    blind = max(arms[n]["passed"] for n in PHASE0_BLIND)
+    gain = {n: arms[n]["passed"] - blind >= GAIN_CHECKS for n in DECIDING}
+    keep = {n: arms[n]["passed"] >= KEEP_OF_CEILING * arms["docs"]["passed"] for n in DECIDING}
+    composes, keeps = all(gain.values()), all(keep.values())
+    return {
+        "verdict": "pass" if composes and keeps else "partial" if composes else "fail",
+        "best_blind": blind, "gain": gain, "keep": keep,
+        "needed": {"gain": blind + GAIN_CHECKS, "keep": KEEP_OF_CEILING * arms["docs"]["passed"]},
+    }

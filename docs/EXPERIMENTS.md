@@ -15,6 +15,8 @@ new experiments are added here.
   stage C (step 4) and the [flags added in v0.4](#flags-added-in-v04).
 - [Part 5](#part-5-v05-cartridges-next-to-their-document-and-next-to-each-other): v0.5, a gate for prompts that already
   show the document, and two cartridges in one prompt without a router.
+- [Part 6](#part-6-v06-tasks-that-need-both-apis): v0.6, tasks that need both APIs in one function, scored with the saved
+  cartridges.
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -2116,3 +2118,46 @@ One run, 52 minutes, 6.6 GB peak VRAM. `routed` reproduced every saved answer in
 **What this does not show.** There are two pairs with one shared stage-B cartridge, and the deciding miss is a single task whose answer turns on a coding slip. This neither shows that concatenated cartridges are free nor that they interfere the way summed LoRA blocks do. All other things equal, the router remains the better-supported choice for these two stages. Concatenation is a working building block for prompts that need both documents, a case no task here tests.
 
 Results are in `results/repo_api_v05/cart_compose/summary.json`. To reproduce, give the script the three run directories of section 13, which need their adapter files (not committed).
+
+---
+
+# Part 6: v0.6, tasks that need both APIs
+
+### 17. Can two cartridges in one prompt solve a task that neither can solve alone?
+
+Section 16 put both cartridges on every prompt, but each of its tasks needed only one API. Here every task needs both the episode log (stage A) and the adapter store (stage B) in one function. Evaluation only: nothing is trained or rebuilt, and the cartridges are section 13's saved ones. This plan, the tasks, the rules and their CPU tests were committed before the first run; results go below the plan.
+
+**Tasks** (`nme/cross_api.py`): 10 functions with 4 hidden checks each, 40 checks. Examples: list verified episodes the store has not marked as processed; activate an adapter with the verified-episode count in its metadata; log a repair at the active generation and mark it processed.
+- **Every check needs both APIs.** With either API's entry points replaced by functions that raise, the reference solution fails all 4 checks of every task. Constant answers (`None`, `0`, `[]`, ...) fail them all too.
+- **The stub shows no import line**, only "Import what you need from nme.idle_sleep". This differs from every earlier held-out task. The saved frozen answers of section 16 show why: once `read_episodes` and its neighbours are in the stub, the frozen 7B guesses `.verified`, `.episode_id` and `.task_id`, so a stage-B cartridge could pass on guesses. The cartridges have therefore never been scored on this kind of stub, and they too now have to recall the function names.
+- The descriptions use plain words such as "verified", "stage" and "generation", some of which are also member names. No function or method name appears. One task names the history field `episode_id`, which is also an episode attribute.
+
+**Settings** are section 13's: 4-bit, greedy, 512 new tokens, batch 2, repetition penalty 1.0, verifier hash seeds 0, 1 and 2. With both documents the longest prompt has 2,726 tokens, under the 3,072 limit; the script stops if a prompt would be cut.
+
+**Phase 0** (`scripts/cross_api_eval.py --phase 0`). It must pass before anything with both cartridges is run, and its decision record (`docs/v06_phase0.json`) is committed first. If any condition fails, the experiment stops there and is reported. The tasks are not edited and rerun.
+
+| Arm | Needed |
+|---|---|
+| Frozen, both documents in the prompt | at least 32/40 checks **and** at least 7/10 tasks fully solved |
+| Frozen, nothing | at most 8/40 checks **and** at most 1/10 tasks solved |
+| Cartridge A alone, seeds 0 and 2 | the same, each |
+| Cartridge B alone, seeds 0 and 2 (one shared cartridge, so one result) | the same |
+
+**Phase 1** (`--phase 1`). The script refuses to run without a passing record of the same tasks. Phase 0's arms are not run again; their scores count here too.
+
+| Arm | Role |
+|---|---|
+| Both cartridges, A then B, seeds 0 and 2 | decides |
+| Both, B then A, seed 0 | descriptive |
+| Both whole documents as uncompressed KV (`kv_full`, seed 0) | attribution |
+
+**Verdict.** Both pairs must meet a condition for it to hold.
+- **Composes:** at least 12 checks above the best of phase 0's arms without documents.
+- **Close to the documents:** at least 75% of the checks solved with both documents in the prompt.
+- **Pass** = both conditions. **Partial** = composes only. **Fail** = does not compose.
+
+**Reading the control.** `kv_full` differs from the `am` pairs only in compaction, so if it reaches the 75% and the `am` pairs do not, compaction is the likely loss. If both miss it, the loss lies in what they share. `kv_full` cannot separate those parts: the RoPE shift, the two documents having been encoded without seeing each other, and the documents sitting in a prefix instead of the task message.
+
+**Also reported, deciding nothing:** the share of the reference's API members that appear in the answers, per API. It shows whether an arm lost one API or knew both and combined them wrongly. If phase 1 runs, the 14B with both documents in the prompt (`--phase reference`) is a capability reference.
+
+**Limits known in advance.** Ten tasks and greedy decoding give one sample per task. The two pairs share their stage-B cartridge, so they are not independent. The tasks were written by the same author as the rules, knowing what the frozen 7B can guess.
