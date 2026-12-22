@@ -47,13 +47,14 @@ STANDIN = "prose"
 TEACHER_MAX_LEN = 4096  # prose, document and one sleep pair
 
 
-def sleep_pairs(run: Path) -> dict[int, tuple[list[tuple[str, str]], str]]:
+def sleep_pairs(run: Path, eos: str) -> dict[int, tuple[list[tuple[str, str]], str]]:
     """stage -> (its verified pairs in the order they were tuned on, digest of
-    the cartridge the run built from them)."""
+    the cartridge the run built from them).  As in ``IdleSleepRunner``, a
+    completion ends with the end-of-text token."""
     episodes = {}
     for line in (run / "sleep_episodes.jsonl").read_text().splitlines():
         r = json.loads(line)
-        episodes[r["episode_id"]] = (r["prompt"], r["completion"])
+        episodes[r["episode_id"]] = (r["prompt"], r["completion"].removesuffix(eos) + eos)
     out = {}
     for line in (run / "idle_sleep_state" / "sleep_history.jsonl").read_text().splitlines():
         r = json.loads(line)
@@ -155,15 +156,16 @@ def main() -> None:
 
     # Every cartridge is built before one is active.
     slots: dict[str, CartridgeSlot] = {}
+    eos = backbone.tokenizer.eos_token
     for seed, run in zip(ca.SEEDS22, opts.run):
         for stage, side in ((0, "a"), (1, "b")):
-            pairs, digest = sleep_pairs(run)[stage]
+            pairs, digest = sleep_pairs(run, eos)[stage]
             slots[f"{seed}:saved_{side}"], _ = build(backbone, stage, [], pairs)
             if slots[f"{seed}:saved_{side}"].digest() != digest:
                 raise SystemExit(f"{seed}, stage {stage}: the build does not reproduce the saved cartridge")
             slots[f"{seed}:{side}"], payload["compaction"][f"{seed}:{side}"] = build(backbone, stage, prose, pairs)
     slots["s0:b_behind_a"], payload["compaction"]["s0:b_behind_a"] = build(
-        backbone, 1, ids_a, sleep_pairs(opts.run[0])[1][0])
+        backbone, 1, ids_a, sleep_pairs(opts.run[0], eos)[1][0])
     slots["full:a"], _ = build(backbone, 0, prose)
     slots["full:b"], _ = build(backbone, 1, prose)
     start = start_entry(backbone, prose)

@@ -53,6 +53,18 @@ def test_every_check_needs_the_store(task):
         assert score(head + f"    return {value}\n").tests_passed <= 1
 
 
+def test_sleep_pairs_end_like_the_tuned_ones(tmp_path):
+    import json
+
+    (tmp_path / "idle_sleep_state").mkdir()
+    episodes = [{"episode_id": i, "prompt": "p" + i, "completion": "c" + i} for i in "xyz"]
+    (tmp_path / "sleep_episodes.jsonl").write_text("\n".join(map(json.dumps, episodes)))
+    cycles = [{"stage": 0, "episode_ids": ["z", "x"], "tune_attempts": [{"train": {"slot": {"digest": "d"}}}]},
+              {"stage": 0, "episode_ids": [], "tune_attempts": []}]
+    (tmp_path / "idle_sleep_state" / "sleep_history.jsonl").write_text("\n".join(map(json.dumps, cycles)))
+    assert pe.sleep_pairs(tmp_path, "<E>") == {0: ([("pz", "cz<E>"), ("px", "cx<E>")], "d")}
+
+
 @needs_model
 def test_without_a_prefix_the_build_is_the_tuned_one(env):
     bb = env.fresh(init="am", p=32, am_nnls_iters=60)
