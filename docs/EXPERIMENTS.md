@@ -2445,3 +2445,27 @@ If the neutral ones do not both recover but both plain-code ones do, the branch 
 - Recovery without compaction does not promise recovery with it.
 
 **Cost:** 12 arms of 20 tasks, about 15 to 20 minutes of GPU time over both phases.
+
+#### Phase 0: failed on one condition, so no stand-in was scored
+
+One run, 10 minutes, 6.2 GB peak.
+
+| Arm | Checks, of 80 | Tasks solved, of 20 | Needed | |
+|---|---|---|---|---|
+| Both documents in the task message | 66 | 16 | at least 64 and 14 | met |
+| Nothing | 0 | 0 | at most 16 and 2 | met |
+| A alone | 4 | 1 | the same | met |
+| B alone | 0 | 0 | the same | met |
+| `joined`: B encoded alone | 28 | 7 | at most 56 | met |
+| **`behind_a`: B encoded behind A** | **62** | 15 | **at least 72** | **failed** |
+
+By the stop rule the experiment ends here. **Whether a neutral stand-in works is still untested,** and the branch for the compacted experiment is not decided.
+
+**The condition was badly set.** Section 18's bounds of 36 and 28 of 40 were three quarters and one quarter of the *gap* between the joined pair (24) and the documents (40). This plan carried them over as 90% and 70% of *all* checks. That is the same only where the reference solves everything, as it did on task set 2. Here the 7B with the documents in its task message gets 66 of 80. A bar of 72 for `behind_a` asked it to beat the model's own reading, although the plan allowed that reading to score as low as 64. The two conditions did not fit together, and this should have been seen before the run.
+
+**What the run does show.** On 20 functions not used before, section 18's result holds with a larger gap: 28 checks when B is encoded alone, 62 when it is encoded behind A, 66 from the task message. `behind_a` makes good 34 of the 38 checks that joining loses against the task message.
+- **Reading episodes as dicts is again the main error of the joined pair,** in 12 of its 20 answers. It is in 2 answers of `behind_a`, 2 with the documents in the task message and 0 with A alone. So the 7B sometimes does it with nothing joined at all, and joining makes it common.
+- **What `behind_a` loses is mostly the sleep history.** Four of its five lost tasks need `read_history`. Three of the four do not call it and use something else instead.
+- **One task leaks.** A alone solves `scores_or_totals`: it guesses `consolidation_done` from the wording.
+
+Results: `results/repo_api_v06/standins/phase0.json` and the record `docs/v06_standins_phase0.json`.

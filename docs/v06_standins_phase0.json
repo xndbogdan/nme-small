@@ -1,0 +1,50 @@
+{
+  "checks": {
+    "a_alone": true,
+    "b_alone": true,
+    "behind_a_recovers": false,
+    "docs": true,
+    "frozen": true,
+    "joined_loses": true
+  },
+  "go": false,
+  "phase0_summary_sha256": "4cb5ed725af631aa00a7d5e0b9490c0ec5d08ad4239d5e49afa22339e7de86e3",
+  "scores": {
+    "a_alone": [
+      4,
+      80,
+      1
+    ],
+    "b_alone": [
+      0,
+      80,
+      0
+    ],
+    "behind_a": [
+      62,
+      80,
+      15
+    ],
+    "docs": [
+      66,
+      80,
+      16
+    ],
+    "frozen": [
+      0,
+      80,
+      0
+    ],
+    "joined": [
+      28,
+      80,
+      7
+    ]
+  },
+  "slots": [
+    "4c7fae7ca1e4dfbd",
+    "4ed0a88d9a6c935e"
+  ],
+  "standins_sha256": "410ac263bd0cee344649b24b35d10428f75b364e668269533e6208c556370d70",
+  "tasks_sha256": "389eb6f2f0696b2f7986394e66829a78617c6b1cf7a10c93271255bd64fa7cb3"
+}
