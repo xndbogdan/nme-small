@@ -2,6 +2,7 @@
 
 Each task needs the episode log (stage A) and the adapter store (stage B), and
 so does each of its hidden checks: with either API unknown, every check fails.
+There are two task sets; the text below is about set 1 (set 2 has its own note).
 Unlike the suite's held-out stubs, these show no import line.  The frozen 7B
 guesses much of the episode-log API from ``read_episodes`` and its neighbours
 there, which would let a stage-B cartridge pass on guesses.
@@ -481,6 +482,214 @@ def make_cross_api_tasks() -> list[RepoApiTask]:
             hidden_tests=_HEAD.format(fn=fn) + f"fn = {fn}\n\n\n" + hidden,
         ))
     return tasks
+
+
+# ---------------------------------------------------------------------------
+# Task set 2: one read of each API and one short combining step
+# ---------------------------------------------------------------------------
+# Set 1 failed phase 0: the 7B could not do it from the documents.  Set 2 shows
+# the import line, so each check rests on an episode field that the frozen 7B
+# does not guess; the description names it in plain words only.
+SET2_FIELDS = frozenset({"verifier_tests_passed", "verifier_tests_total", "verifier_score"})
+_STUB2_IMPORT = "from nme.idle_sleep import AdapterStore, read_episodes"
+_HINT2 = (
+    " Complete only the body of this function with the two imported names. Answer with the import "
+    "line and the completed function, nothing else; do not copy or redefine repository code."
+)
+_LOG2 = """def _log(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid, stage, passed, total, score in (
+        ("d", 2, 4, 9, 0.5), ("a", 1, 7, 8, 0.25), ("c", 2, 1, 6, 0.75), ("b", 3, 2, 5, 0.125),
+    ):
+        append_episode(log, SleepEpisode(
+            episode_id=eid, task_id="t", stage=stage, prompt="p-" + eid, completion="c-" + eid, diff="",
+            verifier_pass=True, verifier_score=score, verifier_tests_passed=passed, verifier_tests_total=total,
+        ))
+    return log
+
+
+def _store(tmp_path):
+    return AdapterStore(tmp_path / "s")
+
+
+"""
+
+
+def _cases(setup: str, cases, wrap: str = "") -> str:
+    """Hidden tests of one shape: ``setup`` with each case's input, then the result."""
+    return _LOG2 + "\n\n".join(
+        f"def test_hidden_{name}(tmp_path):\n    {setup.format(value)}\n"
+        f"    assert {wrap}(fn(_log(tmp_path), tmp_path / \"s\")) == {want}\n"
+        for name, value, want in cases
+    )
+
+
+_PROCESSED = "_store(tmp_path).mark_processed({})"
+_ACTIVE = '_store(tmp_path).set_active("v", generation={})'
+_PAIRS = "_store(tmp_path).append_promoted_pairs({})"
+_HISTORY = "[_store(tmp_path).append_history({{'n': i}}) for i in range({})]"
+
+# (function, description, reference body, hidden tests); arguments are always
+# episodes_path, state_dir
+_SPECS2: list[tuple[str, str, str, str]] = [
+    (
+        "processed_tests_passed",
+        "Add up how many tests each episode passed, over the episodes in the log at episodes_path whose "
+        "id is among the processed ids of the adapter store at state_dir. Return the sum.",
+        """    processed = AdapterStore(state_dir).load_processed()
+    return sum(e.verifier_tests_passed for e in read_episodes(episodes_path) if e.episode_id in processed)
+""",
+        _cases(_PROCESSED, [("two", ["d", "a"], 11), ("one", ["d"], 4), ("unknown_id", ["zz", "b"], 2),
+                            ("all", ["a", "b", "c", "d"], 14)]),
+    ),
+    (
+        "unprocessed_tests_total",
+        "Add up how many tests each episode was run against in total (passed or not), over the episodes in "
+        "the log at episodes_path whose id is not among the processed ids of the adapter store at "
+        "state_dir. Return the sum.",
+        """    processed = AdapterStore(state_dir).load_processed()
+    return sum(e.verifier_tests_total for e in read_episodes(episodes_path) if e.episode_id not in processed)
+""",
+        _cases(_PROCESSED, [("two_left", ["d", "a"], 11), ("three_left", ["c"], 22), ("unknown_id", ["zz", "b"], 23),
+                            ("one_left", ["a", "b", "c"], 9)]),
+    ),
+    (
+        "processed_scores",
+        "Return the list of scores, in file order, of the episodes in the log at episodes_path whose id is "
+        "among the processed ids of the adapter store at state_dir.",
+        """    processed = AdapterStore(state_dir).load_processed()
+    return [e.verifier_score for e in read_episodes(episodes_path) if e.episode_id in processed]
+""",
+        _cases(_PROCESSED, [("two", ["a", "d"], [0.5, 0.25]), ("one", ["c"], [0.75]),
+                            ("unknown_id", ["zz", "b"], [0.125]), ("three", ["a", "b", "c"], [0.25, 0.75, 0.125])]),
+    ),
+    (
+        "active_tests_passed",
+        "Add up how many tests each episode passed, over the episodes in the log at episodes_path whose "
+        "stage equals the generation of the active adapter in the adapter store at state_dir. The store "
+        "always has an active adapter. Return the sum.",
+        """    generation = AdapterStore(state_dir).active_info()["generation"]
+    return sum(e.verifier_tests_passed for e in read_episodes(episodes_path) if e.stage == generation)
+""",
+        _cases(_ACTIVE, [("two", 2, 5), ("one", 1, 7), ("three", 3, 2)])
+        + """
+
+def test_hidden_replaced_active_adapter(tmp_path):
+    _store(tmp_path).set_active("old", generation=1)
+    _store(tmp_path).set_active("new", generation=2)
+    assert fn(_log(tmp_path), tmp_path / "s") == 5
+""",
+    ),
+    (
+        "active_scores",
+        "Return the list of scores, in file order, of the episodes in the log at episodes_path whose stage "
+        "equals the generation of the active adapter in the adapter store at state_dir. The store always "
+        "has an active adapter.",
+        """    generation = AdapterStore(state_dir).active_info()["generation"]
+    return [e.verifier_score for e in read_episodes(episodes_path) if e.stage == generation]
+""",
+        _cases(_ACTIVE, [("two", 2, [0.5, 0.75]), ("one", 1, [0.25]), ("three", 3, [0.125])])
+        + """
+
+def test_hidden_replaced_active_adapter(tmp_path):
+    _store(tmp_path).set_active("old", generation=1)
+    _store(tmp_path).set_active("new", generation=3)
+    assert fn(_log(tmp_path), tmp_path / "s") == [0.125]
+""",
+    ),
+    (
+        "replayed_tests_passed",
+        "Return the list, in file order, of how many tests each episode passed, for the episodes in the log "
+        "at episodes_path whose (prompt, completion) tuple is among the promoted pairs of the adapter "
+        "store at state_dir.",
+        """    pairs = AdapterStore(state_dir).load_promoted_pairs()
+    return [e.verifier_tests_passed for e in read_episodes(episodes_path) if (e.prompt, e.completion) in pairs]
+""",
+        _cases(_PAIRS, [("two", [("p-c", "c-c"), ("p-d", "c-d")], [4, 1]), ("one", [("p-a", "c-a")], [7]),
+                        ("unknown_pair", [("x", "y"), ("p-b", "c-b")], [2]),
+                        ("both_halves_must_match", [("p-a", "c-b"), ("p-c", "c-c")], [1])]),
+    ),
+    (
+        "history_and_tests",
+        "Return the tuple (number of sleep-history records in the adapter store at state_dir, sum over all "
+        "episodes in the log at episodes_path of how many tests each was run against in total).",
+        """    records = AdapterStore(state_dir).read_history()
+    return len(records), sum(e.verifier_tests_total for e in read_episodes(episodes_path))
+""",
+        _cases(_HISTORY, [("one", 1, (1, 28)), ("three", 3, (3, 28)), ("five", 5, (5, 28))], "tuple")
+        + """
+
+def test_hidden_longer_log(tmp_path):
+    _store(tmp_path).append_history({"event": "x"})
+    _log(tmp_path)
+    assert tuple(fn(_log(tmp_path), tmp_path / "s")) == (1, 56)
+""",
+    ),
+    (
+        "pairs_and_best_score",
+        "Return the tuple (number of promoted pairs in the adapter store at state_dir, highest score of any "
+        "episode in the log at episodes_path).",
+        """    pairs = AdapterStore(state_dir).load_promoted_pairs()
+    return len(pairs), max(e.verifier_score for e in read_episodes(episodes_path))
+""",
+        _cases(_PAIRS, [("one", [("p", "c")], (1, 0.75)), ("two", [("p", "c"), ("q", "d")], (2, 0.75)),
+                        ("repeated_pair", [("p", "c")] * 3, (3, 0.75))], "tuple")
+        + """
+
+def test_hidden_other_best(tmp_path):
+    _store(tmp_path).append_promoted_pairs([("p", "c")])
+    log = _log(tmp_path)
+    append_episode(log, SleepEpisode("z", "t", 0, "p", "c", "", True, verifier_score=0.875))
+    assert tuple(fn(log, tmp_path / "s")) == (1, 0.875)
+""",
+    ),
+    (
+        "generation_report",
+        "Return the dict {'generation': the generation of the active adapter in the adapter store at "
+        "state_dir, 'scores': the list of scores of all episodes in the log at episodes_path, in file "
+        "order}. The store always has an active adapter.",
+        """    info = AdapterStore(state_dir).active_info()
+    return {"generation": info["generation"], "scores": [e.verifier_score for e in read_episodes(episodes_path)]}
+""",
+        _cases(_ACTIVE, [(name, g, {"generation": g, "scores": [0.5, 0.25, 0.75, 0.125]})
+                         for name, g in (("zero", 0), ("one", 1), ("six", 6))])
+        + """
+
+def test_hidden_other_log(tmp_path):
+    _store(tmp_path).set_active("v", generation=4)
+    log = tmp_path / "other.jsonl"
+    append_episode(log, SleepEpisode("z", "t", 0, "p", "c", "", False, verifier_score=0.375))
+    assert fn(log, tmp_path / "s") == {"generation": 4, "scores": [0.375]}
+""",
+    ),
+    (
+        "history_test_ratio",
+        "Add up how many tests each episode passed, over all episodes in the log at episodes_path, and "
+        "divide the sum by the number of sleep-history records in the adapter store at state_dir. The "
+        "store always has at least one record. Return the quotient.",
+        """    records = AdapterStore(state_dir).read_history()
+    return sum(e.verifier_tests_passed for e in read_episodes(episodes_path)) / len(records)
+""",
+        _cases(_HISTORY, [("one", 1, 14), ("two", 2, 7), ("four", 4, 3.5), ("seven", 7, 2)]),
+    ),
+]
+
+
+def make_cross_api_tasks_2() -> list[RepoApiTask]:
+    tasks = []
+    for i, (fn, description, body, hidden) in enumerate(_SPECS2):
+        head = f"{_STUB2_IMPORT}\n\n\ndef {fn}(episodes_path, state_dir):\n"
+        tasks.append(RepoApiTask(
+            task_id=f"cross_api2_{i:03d}_{fn}", family=FAMILY, stage=CROSS_STAGE, split="cross",
+            variant=i, function_name=fn, description=description + _HINT2, api_excerpt="",
+            buggy_code=head + "    raise NotImplementedError\n", reference_code=head + body, visible_tests="",
+            hidden_tests="from nme.idle_sleep import AdapterStore, SleepEpisode, append_episode\n"
+                         f"from solution import {fn}\n\nfn = {fn}\n\n\n" + hidden,
+        ))
+    return tasks
+
+
+TASK_SETS = {1: make_cross_api_tasks, 2: make_cross_api_tasks_2}
 
 
 def with_both_docs(task: RepoApiTask) -> RepoApiTask:

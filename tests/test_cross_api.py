@@ -5,7 +5,7 @@ import pytest
 
 from nme.cross_api import (
     DECIDING, EPISODE_API, PHASE0_BLIND, STORE_API, make_cross_api_tasks, member_recall,
-    phase0_decision, required_members, verdict, with_both_docs,
+    SET2_FIELDS, make_cross_api_tasks_2, phase0_decision, required_members, tasks_sha256, verdict, with_both_docs,
 )
 from nme.hybrid_bugfix import RealPytestVerifier
 from nme.hybrid_repo_api import (
@@ -15,6 +15,8 @@ from nme.hybrid_repo_api import (
 
 TASKS = make_cross_api_tasks()
 IDS = [t.function_name for t in TASKS]
+TASKS2 = make_cross_api_tasks_2()
+IDS2 = [t.function_name for t in TASKS2]
 VERIFIER = RealPytestVerifier(timeout=60.0, hash_seeds=(0,))
 
 
@@ -88,10 +90,52 @@ def test_prompt_names_no_api_member(task):
 
 
 def test_both_documents_are_shown_unchanged():
-    for task in TASKS:
+    for task in TASKS + TASKS2:
         prompt = with_both_docs(task).user_message()
         assert api_excerpt(0).strip() in prompt and api_excerpt(1).strip() in prompt
         assert task.description in prompt
+
+
+def test_set_1_is_the_one_phase_0_scored():
+    assert tasks_sha256(TASKS) == "ee6c66d73524b9baa15de37a3ad4e1e65183be22b219bec81fcf9a617ada901d"
+
+
+def test_set_2_shape():
+    assert len(TASKS2) == 10 and not set(IDS2) & set(IDS)
+    assert all(len(hidden_test_names(t.hidden_tests)) == 4 for t in TASKS2)
+    for t in TASKS2:
+        fields, store = required_members(t)
+        assert len(fields & SET2_FIELDS) == 1 and len(store) == 2
+        assert t.reference_code.count("read_episodes(") == t.reference_code.count("AdapterStore(") == 1
+        prompt = t.user_message()
+        for name in (EPISODE_API | STORE_API) - {"read_episodes", "AdapterStore"}:
+            assert "_" not in name or name not in prompt, name
+        assert "verifier" not in prompt
+
+
+@pytest.mark.parametrize("task", TASKS2, ids=IDS2)
+def test_set_2_reference_passes(task):
+    verifier = RealPytestVerifier(timeout=60.0, hash_seeds=(0, 1, 2))
+    res = verify_repo_api_solution(task.reference_code, task, verifier=verifier)
+    assert res.passed and res.tests_total == 4, res.output
+
+
+@pytest.mark.parametrize("task", TASKS2, ids=IDS2)
+def test_set_2_checks_need_the_field_and_the_store_method(task):
+    fields, store = required_members(task)
+    guesses = {"verifier_tests_passed": "tests_passed", "verifier_tests_total": "tests_total", "verifier_score": "score"}
+    (field,), (method,) = fields & SET2_FIELDS, store - {"AdapterStore"}
+    for wrong in (task.reference_code.replace(field, guesses[field]),
+                  task.reference_code.replace(method, "get_" + method)):
+        assert wrong != task.reference_code
+        res = score(wrong, task)
+        assert (res.tests_passed, res.tests_total) == (0, 4), res.output
+    # Mixing the fields up must not pass a check either.
+    for other in SET2_FIELDS - {field}:
+        assert score(task.reference_code.replace(field, other), task).tests_passed == 0
+    for value in ("None", "0", "1", "[]", "{}", "(0, 0)"):
+        code = f"def {task.function_name}(episodes_path, state_dir):\n    return {value}\n"
+        assert score(code, task).tests_passed == 0, value
 
 
 def test_member_recall_counts_each_api_apart():

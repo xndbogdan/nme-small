@@ -120,7 +120,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--phase", choices=("0", "1", "reference"), required=True)
     ap.add_argument("--run", action="append", required=True, metavar="NAME=DIR")
-    ap.add_argument("--decision", type=Path, default=ROOT / "docs" / "v06_phase0.json")
+    ap.add_argument("--task-set", type=int, choices=sorted(ca.TASK_SETS), default=2)
+    ap.add_argument("--decision", type=Path, default=None,
+                    help="default docs/v06_phase0.json (set 1) or docs/v06_phase0_set2.json")
     ap.add_argument("--phase0-summary", type=Path, default=None)
     ap.add_argument("--model-id", default=None, help="only with --phase reference")
     ap.add_argument("--allow-download", action="store_true")
@@ -129,7 +131,11 @@ def main() -> None:
     if (opts.model_id is not None) != (opts.phase == "reference"):
         ap.error("--model-id goes with --phase reference, and only with it")
 
-    tasks = ca.make_cross_api_tasks()
+    if opts.decision is None:
+        opts.decision = ROOT / "docs" / f"v06_phase0{'' if opts.task_set == 1 else f'_set{opts.task_set}'}.json"
+    if opts.phase == "0" and opts.decision.exists():
+        ap.error(f"{opts.decision} exists: phase 0 of this task set has been decided")
+    tasks = ca.TASK_SETS[opts.task_set]()
     doc_tasks = [ca.with_both_docs(t) for t in tasks]
     tasks_sha = ca.tasks_sha256(tasks)
     phase0 = None
@@ -160,7 +166,7 @@ def main() -> None:
         gradient_checkpointing=True, repetition_penalty=config["repetition_penalty"],
     ))
     payload: dict = {
-        "phase": opts.phase, "config": config, "tasks_sha256": tasks_sha, "arms": {},
+        "phase": opts.phase, "task_set": opts.task_set, "config": config, "tasks_sha256": tasks_sha, "arms": {},
         "longest_prompt_tokens": check_untruncated(backbone, doc_tasks, config["max_seq_len"]),
         "slots": {n: [s.digest() for s in st.slots] for n, (_x, st) in runs.items()},
     }

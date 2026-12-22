@@ -2194,3 +2194,21 @@ One run, 9 minutes, 6.0 GB peak VRAM. The reloaded cartridges, routed, gave sect
 Each cartridge brings back its own API's names, almost only its own, and without a hint in the stub. This counts names, not correct use, and part of the frozen count comes from ordinary words such as `prompt`.
 
 Results: `results/repo_api_v06/cross_api/` and the decision record `docs/v06_phase0.json`.
+
+#### Task set 2: plan
+
+Set 1 stays on record as it failed. Set 2 is a new set of tasks with its own phase 0, asked for by the user after set 1's result. This plan was committed before its first run.
+
+**Unchanged:** the arms, the settings, every number in phase 0 and in the verdict, the reading of the control, and the stop rule.
+
+**Changed, in answer to set 1's failures** (`make_cross_api_tasks_2` in `nme/cross_api.py`; again 10 tasks and 40 checks):
+- **The stub shows the import line** `from nme.idle_sleep import AdapterStore, read_episodes`. Both entry points are therefore given. What an arm has to know is the episode's fields and the store's methods.
+- **Each task is one read of each API and one short combining step**, for example the total of tests passed over the processed episodes. Nothing is written, and tasks that use the active adapter say that there always is one.
+- **The prompt asks for the function body only** and says not to copy repository code.
+- **Every check rests on a field the frozen 7B is not expected to guess.** Its saved answers show it guessing `.verified`, `.episode_id`, `.task_id`, `.stage` and `.source` once the import line is there. So each check needs `verifier_tests_passed`, `verifier_tests_total` or `verifier_score`, which the prompt describes only as "how many tests it passed", "was run against in total" and "score". No prompt contains the word "verifier".
+
+CPU tests check that the reference fails all 4 checks of its task when the field is replaced by a likely guess (`tests_passed`, `tests_total`, `score`), by either of the other two fields, or when the store method has a wrong name. Constant answers fail them too. The longest prompt with both documents has 2,707 tokens.
+
+**What this set can and cannot show.** It asks for less than set 1: with the entry points given, stage A's part is mostly three field names, and combining the two takes one line. A pass would mean that the two cartridges can both be read within one short function, not that the model can write larger programs across two APIs. And if cartridge B alone, or the frozen model, guesses the fields after all, phase 0 fails and the experiment stops again.
+
+If the set gets that far, the 14B reference runs after phase 1. Records: `docs/v06_phase0_set2.json` and `results/repo_api_v06/cross_api_set2/`.
