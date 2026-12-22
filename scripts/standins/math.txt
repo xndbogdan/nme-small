@@ -1,0 +1,21 @@
+Remainders, and what they are good for
+
+Take two whole numbers a and n, with n greater than zero. There is exactly one way to write a = q n + r with q a whole number and r one of 0, 1, 2, ..., n - 1. The number r is the remainder of a on division by n. For a = 47 and n = 9 we have 47 = 5 * 9 + 2, so the remainder is 2. For a = -7 and n = 5 we have -7 = (-2) * 5 + 3, so the remainder is 3 and not -2.
+
+Two numbers a and b are called congruent modulo n if they leave the same remainder, or, which is the same thing, if n divides a - b. We write a = b (mod n). To see that the two descriptions agree, write a = q n + r and b = p n + s with r and s between 0 and n - 1. Then a - b = (q - p) n + (r - s). The difference r - s lies strictly between -n and n, and the only multiple of n in that range is 0. So n divides a - b exactly when r = s.
+
+Congruences can be added and multiplied. Suppose a = b (mod n) and c = d (mod n). Then a = b + k n and c = d + m n for some whole numbers k and m. Adding gives a + c = b + d + (k + m) n, so a + c = b + d (mod n). Multiplying gives a c = b d + (b m + d k + k m n) n, so a c = b d (mod n). It follows that in a long calculation each number may be replaced by its remainder at any time.
+
+Here is a first use. What is the last digit of 7 to the power 100? The last digit is the remainder modulo 10. We have 7^2 = 49 = 9 (mod 10), and so 7^4 = 81 = 1 (mod 10). Since 100 = 4 * 25, it follows that 7^100 = 1^25 = 1 (mod 10). The last digit is 1, and we did not have to write down a number of 85 digits.
+
+A second use is the rule of nines. Because 10 = 1 (mod 9), every power of ten is congruent to 1 as well. A number with the digits 5, 2, 8 and 3 is 5 * 1000 + 2 * 100 + 8 * 10 + 3, and modulo 9 this is 5 + 2 + 8 + 3 = 18 = 0. So 5283 is divisible by 9. In general a number and the sum of its digits leave the same remainder modulo 9. For 11 a similar rule holds with alternating signs, because 10 = -1 (mod 11). For 5283 we get 3 - 8 + 2 - 5 = -8, which is 3 modulo 11, and indeed 5283 = 480 * 11 + 3.
+
+Division needs more care. From 6 = 16 (mod 10) we may not conclude that 3 = 8 (mod 10), although both sides were divided by 2. The trouble is that 2 and 10 have a common factor. If c and n have no common factor other than 1, then c a = c b (mod n) does imply a = b (mod n). For n divides c (a - b), and since it shares no factor with c, it must divide a - b.
+
+In that case c also has an inverse modulo n, that is, a number x with c x = 1 (mod n). To prove it, look at the n products c * 0, c * 1, ..., c * (n - 1). By the rule just shown no two of them are congruent, so their remainders are n different numbers between 0 and n - 1. Every remainder therefore occurs once, and 1 is among them. For example, modulo 7 the inverse of 3 is 5, since 3 * 5 = 15 = 1 (mod 7).
+
+The inverse can be computed with the method of Euclid. To find the inverse of 17 modulo 60, divide again and again: 60 = 3 * 17 + 9, then 17 = 1 * 9 + 8, then 9 = 1 * 8 + 1. Now work backwards. We have 1 = 9 - 8 = 9 - (17 - 9) = 2 * 9 - 17 = 2 * (60 - 3 * 17) - 17 = 2 * 60 - 7 * 17. Modulo 60 this says that -7 * 17 = 1, so the inverse of 17 is -7, or 53. As a check, 17 * 53 = 901 = 15 * 60 + 1.
+
+Finally, a theorem of Fermat. Let p be a prime and let a be a number that p does not divide. Then a^(p - 1) = 1 (mod p). The proof uses the products from above. The numbers a * 1, a * 2, ..., a * (p - 1) leave the remainders 1, 2, ..., p - 1 in some order. Multiply all of them together. On one side we get a^(p - 1) times the product of 1 to p - 1, and on the other side just that product. The product is not divisible by p, so it may be cancelled, and the claim is proved.
+
+As an example take p = 13 and a = 2. Then 2^6 = 64 = -1 (mod 13), because 65 = 5 * 13, and squaring gives 2^12 = 1 (mod 13), as the theorem says. The converse is false. The number 341 = 11 * 31 is not prime, and yet 2^340 = 1 (mod 341). To see this, note that 2^10 = 1024 = 3 * 341 + 1, so 2^10 = 1 (mod 341), and 340 is a multiple of 10.

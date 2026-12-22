@@ -515,9 +515,9 @@ def _store(tmp_path):
 """
 
 
-def _cases(setup: str, cases, wrap: str = "") -> str:
+def _cases(setup: str, cases, wrap: str = "", log: str = _LOG2) -> str:
     """Hidden tests of one shape: ``setup`` with each case's input, then the result."""
-    return _LOG2 + "\n\n".join(
+    return log + "\n\n".join(
         f"def test_hidden_{name}(tmp_path):\n    {setup.format(value)}\n"
         f"    assert {wrap}(fn(_log(tmp_path), tmp_path / \"s\")) == {want}\n"
         for name, value, want in cases
@@ -832,3 +832,262 @@ def standin_reading(standin: Mapping[str, Any]) -> dict[str, Any]:
     else:
         reading = "both"
     return {"reading": reading, "standin": passed}
+
+
+# ---------------------------------------------------------------------------
+# Section 21: task set 3 (20 fresh tasks) and the rules for six stand-ins
+# ---------------------------------------------------------------------------
+# Built like set 2, with other functions, other test data and two store
+# methods set 2 does not use.  Not in TASK_SETS: the bounds above are for 40 checks.
+_LOG3 = """def _log(tmp_path):
+    log = tmp_path / "e.jsonl"
+    for eid, stage, passed, total, score in (
+        ("k", 1, 5, 5, 0.5), ("f", 2, 3, 7, 0.875), ("m", 2, 6, 6, 0.25), ("h", 3, 2, 4, 0.625), ("e", 1, 8, 9, 0.375),
+    ):
+        append_episode(log, SleepEpisode(
+            episode_id=eid, task_id="t", stage=stage, prompt="p-" + eid, completion="c-" + eid, diff="",
+            verifier_pass=True, verifier_score=score, verifier_tests_passed=passed, verifier_tests_total=total,
+        ))
+    return log
+
+
+def _store(tmp_path):
+    return AdapterStore(tmp_path / "s")
+
+
+"""
+_LIMIT = "[_store(tmp_path).append_history({{'limit': n}}) for n in {}]"
+_EVENT = "[_store(tmp_path).append_history({{'event': n}}) for n in {}]"
+_DONE = "[_store(tmp_path).set_active('v', generation=g) if a else _store(tmp_path).mark_consolidation(g) for a, g in {}]"
+
+
+def _pairs(ids: str) -> list[tuple[str, str]]:
+    return [("p-" + i, "c-" + i) for i in ids]
+
+
+def _cases3(setup, cases, wrap=""):
+    names = ("first", "second", "third", "fourth")
+    return _cases(setup, [(n, v, w) for n, (v, w) in zip(names, cases, strict=True)], wrap, _LOG3)
+
+
+_LOG_AT = "in the log at episodes_path"
+_STORE_AT = "the adapter store at state_dir"
+_HAS_ACTIVE = " The store always has an active adapter."
+
+# (function, description, body after the two reads, hidden tests).  The body
+# finds the log's episodes in ``episodes`` and the store in ``store``.
+_SPECS3: list[tuple[str, str, str, str]] = [
+    ("best_processed_score",
+     f"Return the highest score among the episodes {_LOG_AT} whose id is among the processed ids of {_STORE_AT}. "
+     "At least one episode is processed.",
+     """    processed = store.load_processed()
+    return max(e.verifier_score for e in episodes if e.episode_id in processed)
+""", _cases3(_PROCESSED, [(["k", "m"], 0.5), (["h", "e"], 0.625), (["e"], 0.375), (["f", "k", "zz"], 0.875)])),
+    ("unprocessed_passed_counts",
+     f"Return the list, in file order, of how many tests each episode passed, for the episodes {_LOG_AT} whose id "
+     f"is not among the processed ids of {_STORE_AT}.",
+     """    processed = store.load_processed()
+    return [e.verifier_tests_passed for e in episodes if e.episode_id not in processed]
+""", _cases3(_PROCESSED, [(["k", "m"], [3, 2, 8]), (["h", "e"], [5, 3, 6]), (["f"], [5, 6, 2, 8]), (["k", "f", "m"], [2, 8])])),
+    ("processed_totals_by_id",
+     f"Return a dict from episode id to how many tests that episode was run against in total, for the episodes "
+     f"{_LOG_AT} whose id is among the processed ids of {_STORE_AT}.",
+     """    processed = store.load_processed()
+    return {e.episode_id: e.verifier_tests_total for e in episodes if e.episode_id in processed}
+""", _cases3(_PROCESSED, [(["f"], {"f": 7}), (["h", "e"], {"h": 4, "e": 9}), (["zz", "e"], {"e": 9}), (["f", "h"], {"f": 7, "h": 4})])),
+    ("unprocessed_scores_by_id",
+     f"Return a dict from episode id to the score of that episode, for the episodes {_LOG_AT} whose id is not among "
+     f"the processed ids of {_STORE_AT}.",
+     """    processed = store.load_processed()
+    return {e.episode_id: e.verifier_score for e in episodes if e.episode_id not in processed}
+""", _cases3(_PROCESSED, [(["k", "f", "m"], {"h": 0.625, "e": 0.375}), (["k", "f", "m", "h"], {"e": 0.375}),
+                          (["f", "h", "e"], {"k": 0.5, "m": 0.25}), (["zz", "k", "m", "h", "e"], {"f": 0.875})])),
+    ("active_passed_counts",
+     f"Return the list, in file order, of how many tests each episode passed, for the episodes {_LOG_AT} whose stage "
+     f"equals the generation of the active adapter in {_STORE_AT}.{_HAS_ACTIVE}",
+     """    generation = store.active_info()["generation"]
+    return [e.verifier_tests_passed for e in episodes if e.stage == generation]
+""", _cases3(_ACTIVE, [(1, [5, 8]), (2, [3, 6]), (3, [2]), ("1, metadata={'x': 1}", [5, 8])])),
+    ("active_tests_total",
+     f"Add up how many tests each episode was run against in total, over the episodes {_LOG_AT} whose stage equals "
+     f"the generation of the active adapter in {_STORE_AT}.{_HAS_ACTIVE} Return the sum.",
+     """    generation = store.active_info()["generation"]
+    return sum(e.verifier_tests_total for e in episodes if e.stage == generation)
+""", _cases3(_ACTIVE, [(1, 14), (2, 13), (3, 4), ("2, metadata={'x': 1}", 13)])),
+    ("best_active_score",
+     f"Return the highest score among the episodes {_LOG_AT} whose stage equals the generation of the active adapter "
+     f"in {_STORE_AT}.{_HAS_ACTIVE} At least one episode matches.",
+     """    generation = store.active_info()["generation"]
+    return max(e.verifier_score for e in episodes if e.stage == generation)
+""", _cases3(_ACTIVE, [(1, 0.5), (2, 0.875), (3, 0.625), ("1, metadata={'x': 1}", 0.5)])),
+    ("ids_above_generation",
+     f"Return the ids, in file order, of the episodes {_LOG_AT} that passed more tests than the generation number of "
+     f"the active adapter in {_STORE_AT}.{_HAS_ACTIVE}",
+     """    generation = store.active_info()["generation"]
+    return [e.episode_id for e in episodes if e.verifier_tests_passed > generation]
+""", _cases3(_ACTIVE, [(5, ["m", "e"]), (4, ["k", "m", "e"]), (2, ["k", "f", "m", "e"]), (3, ["k", "m", "e"])])),
+    ("generation_and_total",
+     f"Return the tuple (generation of the active adapter in {_STORE_AT}, sum over all episodes {_LOG_AT} of how many "
+     f"tests each was run against in total).{_HAS_ACTIVE}",
+     """    return store.active_info()["generation"], sum(e.verifier_tests_total for e in episodes)
+""", _cases3(_ACTIVE, [(1, (1, 31)), (4, (4, 31)), (9, (9, 31)), (0, (0, 31))], "tuple")),
+    ("replayed_scores",
+     f"Return the list of scores, in file order, of the episodes {_LOG_AT} whose (prompt, completion) tuple is among "
+     f"the promoted pairs of {_STORE_AT}.",
+     """    pairs = store.load_promoted_pairs()
+    return [e.verifier_score for e in episodes if (e.prompt, e.completion) in pairs]
+""", _cases3(_PAIRS, [(_pairs("mk"), [0.5, 0.25]), (_pairs("f"), [0.875]), (_pairs("ehz"), [0.625, 0.375]),
+                      ([("p-k", "c-f"), ("p-e", "c-e")], [0.375])])),
+    ("replayed_tests_total",
+     f"Add up how many tests each episode was run against in total, over the episodes {_LOG_AT} whose (prompt, "
+     f"completion) tuple is among the promoted pairs of {_STORE_AT}. Return the sum.",
+     """    pairs = store.load_promoted_pairs()
+    return sum(e.verifier_tests_total for e in episodes if (e.prompt, e.completion) in pairs)
+""", _cases3(_PAIRS, [(_pairs("f"), 7), (_pairs("he"), 13), (_pairs("kf"), 12), ([("p-k", "c-f"), ("p-e", "c-e")], 9)])),
+    ("pairs_and_passed",
+     f"Return the dict {{'pairs': the number of promoted pairs in {_STORE_AT}, 'passed': the sum over all episodes "
+     f"{_LOG_AT} of how many tests each passed}}.",
+     """    return {"pairs": len(store.load_promoted_pairs()), "passed": sum(e.verifier_tests_passed for e in episodes)}
+""", _cases3(_PAIRS, [(_pairs("a"), {"pairs": 1, "passed": 24}), (_pairs("abc"), {"pairs": 3, "passed": 24}),
+                      (_pairs("aa"), {"pairs": 2, "passed": 24}), (_pairs("abcdk"), {"pairs": 5, "passed": 24})])),
+    ("new_high_scorers",
+     f"Return the ids, in file order, of the episodes {_LOG_AT} whose score is at least 0.5 and whose (prompt, "
+     f"completion) tuple is not among the promoted pairs of {_STORE_AT}.",
+     """    pairs = store.load_promoted_pairs()
+    return [e.episode_id for e in episodes if e.verifier_score >= 0.5 and (e.prompt, e.completion) not in pairs]
+""", _cases3(_PAIRS, [(_pairs("k"), ["f", "h"]), (_pairs("fe"), ["k", "h"]), (_pairs("hk"), ["f"]), (_pairs("m"), ["k", "f", "h"])])),
+    ("history_and_best",
+     f"Return the dict {{'records': the number of sleep-history records in {_STORE_AT}, 'best': the highest score of "
+     f"any episode {_LOG_AT}}}.",
+     """    return {"records": len(store.read_history()), "best": max(e.verifier_score for e in episodes)}
+""", _cases3(_HISTORY, [(1, {"records": 1, "best": 0.875}), (2, {"records": 2, "best": 0.875}),
+                        (4, {"records": 4, "best": 0.875}), (6, {"records": 6, "best": 0.875})])),
+    ("totals_minus_history",
+     f"Add up how many tests each episode {_LOG_AT} was run against in total, and subtract the number of "
+     f"sleep-history records in {_STORE_AT}. Return the result.",
+     """    return sum(e.verifier_tests_total for e in episodes) - len(store.read_history())
+""", _cases3(_HISTORY, [(1, 30), (2, 29), (4, 27), (6, 25)])),
+    ("ids_reaching_limit",
+     f"The sleep-history records in {_STORE_AT} each have a 'limit' field. Return the ids, in file order, of the "
+     f"episodes {_LOG_AT} that passed at least as many tests as the 'limit' of the last record.",
+     """    limit = store.read_history()[-1]["limit"]
+    return [e.episode_id for e in episodes if e.verifier_tests_passed >= limit]
+""", _cases3(_LIMIT, [([9, 5], ["k", "m", "e"]), ([1, 6], ["m", "e"]), ([3], ["k", "f", "m", "e"]), ([2, 4, 7], ["e"])])),
+    ("last_event_and_scores",
+     f"The sleep-history records in {_STORE_AT} each have an 'event' field. Return the tuple ('event' of the last "
+     f"record, list of the scores of all episodes {_LOG_AT} in file order).",
+     """    return store.read_history()[-1]["event"], [e.verifier_score for e in episodes]
+""", _cases3(_EVENT, [(ev, (ev[-1], [0.5, 0.875, 0.25, 0.625, 0.375])) for ev in (["a"], ["a", "b"], ["c", "b", "d"], ["d", "a"])], "tuple")),
+    ("consolidated_and_passed",
+     f"Return the tuple (True or False: whether consolidation is already done for the current generation of "
+     f"{_STORE_AT}, sum over all episodes {_LOG_AT} of how many tests each passed).",
+     """    return store.consolidation_done(), sum(e.verifier_tests_passed for e in episodes)
+""", _cases3(_DONE, [([(1, 1), (0, 1)], (True, 24)), ([(1, 2)], (False, 24)), ([(1, 1), (0, 1), (1, 2)], (False, 24)),
+                     ([(1, 3), (0, 3)], (True, 24))], "tuple")),
+    ("scores_or_totals",
+     f"If consolidation is already done for the current generation of {_STORE_AT}, return the list of scores of all "
+     f"episodes {_LOG_AT}, in file order. Otherwise return the list of how many tests each was run against in total.",
+     """    if store.consolidation_done():
+        return [e.verifier_score for e in episodes]
+    return [e.verifier_tests_total for e in episodes]
+""", _cases3(_DONE, [([(1, 1), (0, 1)], [0.5, 0.875, 0.25, 0.625, 0.375]), ([(1, 2)], [5, 7, 6, 4, 9]),
+                     ([(1, 1), (0, 1), (1, 2)], [5, 7, 6, 4, 9]), ([(1, 3), (0, 3)], [0.5, 0.875, 0.25, 0.625, 0.375])])),
+    ("adapter_file_of_best",
+     f"Find the episode {_LOG_AT} with the highest score. Return, as a string, the path that {_STORE_AT} uses for the "
+     "file of the adapter whose name is that episode's id.",
+     """    best = max(episodes, key=lambda e: e.verifier_score)
+    return str(store.adapter_path(best.episode_id))
+""", _LOG3 + "\n\n".join(
+         f"def test_hidden_{name}(tmp_path):\n    log = _log(tmp_path)\n    for eid, score in {more}:\n"
+         "        append_episode(log, SleepEpisode(eid, 't', 0, 'p', 'c', '', True, verifier_score=score))\n"
+         f"    assert fn(log, tmp_path / 's') == str(tmp_path / 's' / 'adapters' / '{best}.pt')\n"
+         for name, more, best in (("first", [], "f"), ("second", [("x", 0.9)], "x"),
+                                  ("third", [("y", 0.95), ("z", 0.1)], "y"), ("fourth", [("y", 0.2)], "f")))),
+]
+
+
+def make_cross_api_tasks_3() -> list[RepoApiTask]:
+    tasks = []
+    for i, (fn, description, body, hidden) in enumerate(_SPECS3):
+        head = f"{_STUB2_IMPORT}\n\n\ndef {fn}(episodes_path, state_dir):\n"
+        reads = "    store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n"
+        tasks.append(RepoApiTask(
+            task_id=f"cross_api3_{i:03d}_{fn}", family=FAMILY, stage=CROSS_STAGE, split="cross",
+            variant=i, function_name=fn, description=description + _HINT2, api_excerpt="",
+            buggy_code=head + "    raise NotImplementedError\n", reference_code=head + reads + body, visible_tests="",
+            hidden_tests="from nme.idle_sleep import AdapterStore, SleepEpisode, append_episode\n"
+                         f"from solution import {fn}\n\nfn = {fn}\n\n\n" + hidden,
+        ))
+    return tasks
+
+
+_EPISODE_FIELDS = frozenset({
+    "episode_id", "task_id", "stage", "prompt", "completion", "diff", "verified", "verifier_pass",
+    "verifier_score", "verifier_tests_passed", "verifier_tests_total", "source",
+})
+
+
+def dict_style_tasks(rows) -> list[str]:
+    """Tasks whose answer reads an episode field by string key (``x["stage"]``
+    or ``x.get("stage")``), as if episodes were dicts."""
+    out = []
+    for row in rows:
+        try:
+            tree = ast.parse(str(row["code"]))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            key = None
+            if isinstance(node, ast.Subscript):
+                key = node.slice
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "get" and node.args):
+                key = node.args[0]
+            if isinstance(key, ast.Constant) and key.value in _EPISODE_FIELDS:
+                out.append(str(row["task_id"]))
+                break
+    return out
+
+
+# Set 2's bounds as shares of 80 checks and 20 tasks.
+GATE21 = {"docs_checks": 64, "docs_tasks": 14, "blind_checks": 16, "blind_tasks": 2}
+RECOVERS_AT_LEAST, FAILS_AT_MOST = 72, 56
+BLIND21 = ("frozen", "a_alone", "b_alone")
+STANDIN_KINDS = {
+    "neutral": ("prose", "math"), "plain_code": ("physics", "ast_tools"), "dict_code": ("idle_check", "gate_report"),
+}
+
+
+def standins_gate(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Phase 0: the tasks can be done, only with both APIs, and there is a
+    joining loss that B encoded behind A makes good."""
+    checks = {
+        "docs": arms["docs"]["passed"] >= GATE21["docs_checks"] and solved(arms["docs"]) >= GATE21["docs_tasks"],
+        "joined_loses": arms["joined"]["passed"] <= FAILS_AT_MOST,
+        "behind_a_recovers": arms["behind_a"]["passed"] >= RECOVERS_AT_LEAST,
+    }
+    for name in BLIND21:
+        checks[name] = (arms[name]["passed"] <= GATE21["blind_checks"]
+                        and solved(arms[name]) <= GATE21["blind_tasks"])
+    return {"go": all(checks.values()), "checks": checks,
+            "scores": {n: [int(a["passed"]), int(a["total"]), solved(a)] for n, a in arms.items()}}
+
+
+def standins_verdict(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The branch for the compacted experiment rests on the two neutral
+    stand-ins only; the code stand-ins test the dict-style explanation."""
+    def level(name):
+        passed = int(arms[name]["passed"])
+        return "recovers" if passed >= RECOVERS_AT_LEAST else "fails" if passed <= FAILS_AT_MOST else "partial"
+
+    levels = {n: level(n) for names in STANDIN_KINDS.values() for n in names}
+    kinds = {k: levels[names[0]] if len({levels[n] for n in names}) == 1 else "mixed"
+             for k, names in STANDIN_KINDS.items()}
+    if kinds["plain_code"] == "recovers" and kinds["dict_code"] == "fails":
+        style = "supported"
+    elif kinds["plain_code"] == "recovers" and kinds["dict_code"] == "recovers" or kinds["plain_code"] == "fails":
+        style = "contradicted"
+    else:
+        style = "open"
+    return {"branch": "independent" if kinds["neutral"] == "recovers" else "couple_or_recompute",
+            "levels": levels, "kinds": kinds, "dict_style_explanation": style}

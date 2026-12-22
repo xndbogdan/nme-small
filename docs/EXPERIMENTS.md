@@ -2397,3 +2397,51 @@ One run, 3 minutes, 6.2 GB peak. `behind_a` reproduced section 18's `joint` answ
 **What would settle it:** several stand-ins chosen in advance, with and without dict-heavy code, on tasks not used so far. Until then neither "B must be coupled to A" nor "any fixed stand-in will do" is supported.
 
 Results: `results/repo_api_v06/standin_prefix/summary.json`.
+
+### 21. Can cartridges be built behind a fixed stand-in? Six stand-ins on fresh tasks
+
+Section 20 left this open: behind one unrelated document B worked as well as behind A (40/40), behind another it did not (28/40). The answer decides how the compacted experiment is built. Frozen 7B, uncompressed documents, no training, order A then B. The plan, the tasks, the stand-ins and the rules were committed before the first run.
+
+**Tasks** (`make_cross_api_tasks_3`): 20 new functions with 4 hidden checks each, 80 checks, on a new test log. They have the form of task set 2 (import line shown, one read of each API, one short combining step), and every check needs an episode field the prompt does not name and a store method. They are new functions, not a new API: the same three fields come back, and four of the six store methods. The two others (whether consolidation is done, the path of an adapter file) were in no earlier cross-API task. With 20 tasks one task is 5% of the score, instead of 10%.
+
+**Stand-ins** (`scripts/standins_eval.py`). As in section 20, B is encoded behind exactly 1,277 tokens that are then cut off, so tokens and positions in the prompt are the same in every arm.
+
+| Kind | Stand-in | Dict-style accesses in the text | Scored before |
+|---|---|---|---|
+| neutral | `prose`: how a pendulum clock keeps time | 0 | no |
+| neutral | `math`: remainders and congruences | 0 | no |
+| plain code | `physics`: `nme/physics.py` | at most 3 | 40/40 in section 20 |
+| plain code | `ast_tools`: syntax-tree helpers of `nme/practice_tasks.py` | at most 3 | no |
+| dict-heavy code | `idle_check`: the idle check of `nme/idle_sleep.py` | at least 12 | 28/40 in section 20 |
+| dict-heavy code | `gate_report`: summary functions of `scripts/gate_stress.py` | at least 12 | no |
+
+The two neutral texts were written for this test. They stand in a plain system turn, without the "Repository API" header and the code fence that the code stand-ins share with the real documents. None of the six contains a member name of the two APIs or the words episode, adapter, store, score or generation.
+
+**Phase 0** decides whether the set can answer the question. All must hold, or the experiment stops and is reported; the tasks are not edited and rerun. The record (`docs/v06_standins_phase0.json`) is committed before phase 1.
+
+| Arm | Needed, of 80 checks and 20 tasks |
+|---|---|
+| both documents in the task message | at least 64 checks and 14 tasks |
+| nothing; A alone; B alone | at most 16 checks and 2 tasks, each |
+| `joined`: B encoded alone | at most 56 (there is a loss to make good) |
+| `behind_a`: B encoded behind A | at least 72 (and it can be made good) |
+
+**Phase 1** scores the six stand-ins. An arm **recovers** with 72 or more, **fails** with 56 or less, and is partial in between. These are section 18's shares of 90% and 70%.
+
+**Branch rule for the compacted experiment.** Only the two neutral stand-ins decide it, since neither has been scored before and a neutral text is the one that would be used.
+
+| Neutral stand-ins | Next |
+|---|---|
+| **both recover** | **independent:** the compacted experiment builds cartridges behind a fixed neutral stand-in. That stand-in is `prose`, whichever scores higher |
+| anything else | **couple or recompute:** build B with A in view, or recompute some of B's entries when the two are joined |
+
+If the neutral ones do not both recover but both plain-code ones do, the branch stays "couple or recompute", and the code stand-ins are reported as a lead.
+
+**The dict-style explanation** is tested apart from that and changes no branch. It is supported if both plain-code stand-ins recover and both dict-heavy ones fail. It is contradicted if all four recover, or if both plain-code ones fail. Otherwise it stays open. For every arm the script also counts the answers that read an episode as a dict.
+
+**Limits known in advance.**
+- One order, one pair of documents, one length and one greedy answer per task. Two stand-ins per kind are few.
+- A stays in front as saved, encoded as the start of its sequence. If A is retired and B stands alone, B has no sequence start of its own. "Independent" here means that B can be built without A, not that it can be used without anything in front. The compacted experiment would have to test that.
+- Recovery without compaction does not promise recovery with it.
+
+**Cost:** 12 arms of 20 tasks, about 15 to 20 minutes of GPU time over both phases.
