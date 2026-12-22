@@ -16,7 +16,7 @@ new experiments are added here.
 - [Part 5](#part-5-v05-cartridges-next-to-their-document-and-next-to-each-other): v0.5, a gate for prompts that already
   show the document, and two cartridges in one prompt without a router.
 - [Part 6](#part-6-v06-tasks-that-need-both-apis): v0.6, tasks that need both APIs in one function, scored with the saved
-  cartridges, and why joining separately encoded documents costs checks.
+  cartridges, why joining separately encoded documents costs checks, and how far cartridges can be built apart.
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -2560,3 +2560,56 @@ Section 21 had no use for step 4, because A was encoded as the start of its sequ
 **Limits known in advance.** One greedy answer per task. Two documents of similar length, one prefix length, two cartridges at most. The two seeds share the documents and part of their sleep pairs, so they are not independent samples. Task set 3 has been scored before, though nothing was tuned on it. Neither cartridge alone was scored on it again in the new form (section 21: at most 4 of 80 for the whole documents).
 
 **Cost:** 22 arms, about 40 minutes of GPU time.
+
+#### Result: a boundary. B alone and the order B, A work; the order A, B does not, with or without compaction
+
+One run, 37 minutes, 6.0 GB peak. A first launch stopped at the build check before anything was scored: the script had left out the end-of-text token that the runner adds to each sleep pair. With that fixed, all four cartridges of section 13 were rebuilt bit for bit. The start entry is identical to the one in the saved whole documents.
+
+**The deciding arms**
+
+| Question | Seed 0 | Seed 1 | Whole documents | Reading by the rule |
+|---|---|---|---|---|
+| `forward` (start, A, B), of 80 | 36 | 40 | 44 | **partial**, and compaction alone is not to blame |
+| `reversed` (start, B, A), of 80 | 56 | 64 | 64 | **works** |
+| `b` (start, B), of 64 | 57 | 59 | 59 | **works** (section 13's B: 59 and 59; no cartridge: 0) |
+
+**Verdict: boundary, not a recipe.** Cartridges built the same way behind the prose do not compose in every order.
+
+**The descriptive arms** (checks of 80, or of the total given)
+
+| Arm | Seed 0 | Seed 1 |
+|---|---|---|
+| `saved`: section 13's pair, A then B | 40 | 24 |
+| `saved_reversed`: the same pair, B then A | 56 | – |
+| `saved_a_first`: section 13's A, then the new B (section 21's shape) | 56 | – |
+| `behind_a`: section 13's A, then B compacted behind A | 60 | – |
+| `b_no_start`: the new B alone, without the start entry | 55 of 64 | – |
+| A alone, section 13's / new, on stage-A tasks | 34 / 34 of 40 | 34 / 34 of 40 |
+
+**What breaks the order A, B is on A's side, not B's.** Two whole-document arms have the same documents in the same order, and the same B up to rounding:
+
+| In front of the prompt | Checks, of 80 |
+|---|---|
+| A encoded as the start of its sequence, then B built behind the prose (section 21) | 64 |
+| the start entry, then A built behind the prose, then B built behind the prose (`full:forward`) | 44 |
+
+So an A that was built behind the prose and then lost it is read poorly from the far position. The same A is read well next to the prompt, and one start entry does not repair the far case. Section 21's result holds for the second cartridge only: **the prose let B be joined on behind A, but an A built behind it does not work in first place.** A B built behind it does (`reversed`), so this is not true of every document. Why is not known. The two arms also differ in the 1,276 empty positions behind the start entry, so encoding and gap are not separated.
+- **The failure is the familiar one.** In `forward`, 7 to 9 of the 20 answers read episodes as dicts, which is a misreading of document A. In `reversed` it is 1 or 2, and 0 in `saved_a_first`.
+
+**Compaction costs little once the shape works.** In section 21's shape the compacted B gives 56 against 64 for whole documents, and 60 when it is built behind A. That is one seed and no part of the rule. In `reversed` it is 56 and 64 against 64. One loss does belong to compaction: three arms of seed 0 call a method `consolidization_done`, a misspelling that no whole-document arm makes.
+
+**B needs no A.** The prose-built B gives 57 and 59 of 64 checks alone, within 2 of section 13's B. Without the start entry it gives 55, so that entry matters little here. One new task, `adapter_files`, scores 0 in every arm. With a cartridge, the answers call the right method but replace the import line they were shown and lose `AdapterStore`, so the task measures nothing here.
+
+**The reversed order may not need the prose.** Section 13's own pair also scores 56 when it is reversed, the same as the new pair of that seed. The rule asked whether the new cartridges work in that order, and they do. It did not ask whether they beat the old ones there, and on this seed they do not. The order alone moved seed 0's old pair from 40 to 56, while the prose moved it from 40 to 36 in the order A, B (seed 1: from 24 to 40). In section 17 reversing gained 5 of 40 checks (24 to 29).
+
+#### Where the composition question ends
+
+Sections 17 to 22 asked whether separately built cartridges can be used together in one prompt.
+- **They compose, with a loss that depends on how they were encoded and on their order.** The loss is not in the KV form (section 18) and mostly not in compaction.
+- **What works,** at 54 or more of 80, close to the 66 the 7B gets from the documents in its task message:
+  - the episode log nearest the prompt, the store in front of it: both seeds and whole documents;
+  - the first cartridge encoded as the start of its sequence, the second behind the prose: whole documents (64), and one compacted seed (56, descriptive).
+- **What does not:** one uniform build for every cartridge that works in any order. Either the first cartridge is built as the start of the sequence, or the order has to be chosen.
+- **What this does not show:** whether the good order is a property of these two documents (the log API is the one misread) or of position in general; how it goes with three or more cartridges, other documents, other prefix lengths or another model; and how stable single arms are, since each is one greedy answer per task and the two seeds differ by up to 16 checks in the same arm.
+
+Results: `results/repo_api_v06/prefixed_cartridges/summary.json`.

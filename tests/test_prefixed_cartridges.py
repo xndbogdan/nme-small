@@ -126,3 +126,13 @@ def test_verdict_rule():
     assert got(alone=(47, 56), full=(64, 64, 40))["blame"] == {"alone": "not_compaction_alone"}
     v = got(frozen=33)
     assert (v["verdict"], v["levels"]["alone"]) == ("boundary", "uninformative")
+
+
+def test_the_committed_result_follows_the_rule():
+    import json
+
+    root = Path(__file__).resolve().parents[1]
+    got = json.loads((root / "results/repo_api_v06/prefixed_cartridges/summary.json").read_text())
+    assert got["finished"] and got["verdict"] == ca.compacted_verdict(got["pair"], got["alone"])
+    assert got["tasks_b_sha256"] == ca.tasks_sha256(pe.stage_tasks(1) + TASKS)
+    assert got["verdict"]["levels"] == {"forward": "partial", "reversed": "works", "alone": "works"}
