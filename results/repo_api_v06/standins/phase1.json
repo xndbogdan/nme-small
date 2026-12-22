@@ -1,0 +1,3905 @@
+{
+  "arms": {
+    "ast_tools": {
+      "by_stage": {
+        "-1": [
+          60,
+          80
+        ]
+      },
+      "dict_style_tasks": [
+        "cross_api3_011_pairs_and_passed",
+        "cross_api3_013_history_and_best",
+        "cross_api3_015_ids_reaching_limit",
+        "cross_api3_016_last_event_and_scores"
+      ],
+      "generation_seconds": 76.31558253700496,
+      "member_recall": {
+        "adapter_store": [
+          39,
+          40
+        ],
+        "episode_log": [
+          52,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_011_pairs_and_passed": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "verifier_score"
+          ],
+          "cross_api3_015_ids_reaching_limit": [
+            "episode_id",
+            "verifier_tests_passed"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "verifier_score",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.75,
+      "passed": 60,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {episode.episode_id: 0 for episode in episodes if episode.episode_id in processed_ids}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] += episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        return 0\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(\n        episode.verifier_tests_total for episode in episodes if episode.stage == generation\n    )\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score\n        for episode in episodes\n        if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info is None:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    passed_tests = sum(episode[\"verifier_tests_passed\"] for episode in read_episodes(episodes_path))\n    return {'pairs': len(promoted_pairs), 'passed': passed_tests}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5\n        and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    history_records = adapter_store.read_history()\n    best_score = max(record.get('verifier_score', 0) for record in history_records)\n    return {'records': len(history_records), 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.read_history()[-1] if adapter_store.read_history() else {}\n    limit = last_record.get('limit', 0)\n    episodes = read_episodes(episodes_path)\n    return [episode['episode_id'] for episode in episodes if episode['verifier_tests_passed'] >= limit]",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    last_event = adapter_store.active_info().get('active', 'unknown')\n    scores = [episode['verifier_score'] for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    consolidation_done = adapter_store.consolidation_done()\n    passed_tests = sum(episode.verifier_tests_passed for episode in episodes)\n    return consolidation_done, passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        scores = [episode.verifier_score for episode in episodes if episode.verified]\n        return scores\n    else:\n        episodes = read_episodes(episodes_path)\n        totals = [episode.verifier_tests_total for episode in episodes]\n        return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          0,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          0,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 15,
+      "total": 80
+    },
+    "gate_report": {
+      "by_stage": {
+        "-1": [
+          68,
+          80
+        ]
+      },
+      "dict_style_tasks": [
+        "cross_api3_013_history_and_best",
+        "cross_api3_016_last_event_and_scores"
+      ],
+      "generation_seconds": 73.54753769701347,
+      "member_recall": {
+        "adapter_store": [
+          39,
+          40
+        ],
+        "episode_log": [
+          55,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "verifier_score"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "verifier_score",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.85,
+      "passed": 68,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {episode.episode_id: 0 for episode in episodes if episode.episode_id in processed_ids}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] += episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(\n        episode.verifier_tests_total for episode in episodes if episode.stage == generation\n    )\n\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score for episode in episodes if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    generation = active_info[\"generation\"] if active_info else 0\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    passed_tests = sum(episode.verifier_tests_passed for episode in read_episodes(episodes_path))\n    return {'pairs': len(promoted_pairs), 'passed': passed_tests}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(tuple(pair) for pair in adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5 and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    history_records = adapter_store.read_history()\n    best_score = max(record['verifier_score'] for record in history_records if 'verifier_score' in record) if history_records else 0\n    return {'records': len(history_records), 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.read_history()[-1]\n    limit = last_record.get('limit', 0)\n    episodes = read_episodes(episodes_path)\n    reaching_limit_ids = [episode.episode_id for episode in episodes if episode.verifier_tests_passed >= limit]\n    return reaching_limit_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    last_event = adapter_store.active_info().get('active', 'v0')\n    scores = [episode['verifier_score'] for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    consolidation_done = adapter_store.consolidation_done()\n    passed_tests = sum(episode.verifier_tests_passed for episode in episodes)\n    return consolidation_done, passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        return [episode.verifier_score for episode in episodes]\n    else:\n        episodes = read_episodes(episodes_path)\n        return [episode.verifier_tests_total for episode in episodes]",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          4,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 17,
+      "total": 80
+    },
+    "idle_check": {
+      "by_stage": {
+        "-1": [
+          64,
+          80
+        ]
+      },
+      "dict_style_tasks": [
+        "cross_api3_015_ids_reaching_limit",
+        "cross_api3_016_last_event_and_scores"
+      ],
+      "generation_seconds": 76.79423360701185,
+      "member_recall": {
+        "adapter_store": [
+          37,
+          40
+        ],
+        "episode_log": [
+          54,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "read_history"
+          ],
+          "cross_api3_015_ids_reaching_limit": [
+            "episode_id",
+            "verifier_tests_passed",
+            "read_history"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "verifier_score",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.8,
+      "passed": 64,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {episode.episode_id: 0 for episode in episodes if episode.episode_id in processed_ids}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] += episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(\n        episode.verifier_tests_total for episode in episodes if episode.stage == generation\n    )\n\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score for episode in episodes if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info is None:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    total_tests = 0\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        total_tests += episode.verifier_tests_total\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs_count = len(adapter_store.load_promoted_pairs())\n    passed_tests_sum = sum(episode.verifier_tests_passed for episode in read_episodes(episodes_path))\n    return {'pairs': promoted_pairs_count, 'passed': passed_tests_sum}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5\n        and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    records = len(episodes)\n    best_score = max((ep.verifier_score for ep in episodes if ep.verifier_score is not None), default=0.0)\n    return {'records': records, 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.active_info()\n    if last_record is None:\n        return []\n    limit = last_record.get(\"limit\", 0)\n    episodes = read_episodes(episodes_path)\n    ids = [episode[\"episode_id\"] for episode in episodes if episode[\"verifier_tests_passed\"] >= limit]\n    return ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    last_event = adapter_store.active_info().get(\"event\", None)\n    scores = [episode[\"verifier_score\"] for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    consolidation_done = adapter_store.consolidation_done()\n    total_tests_passed = sum(episode.verifier_tests_passed for episode in episodes)\n    return consolidation_done, total_tests_passed",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        scores = [episode.verifier_score for episode in episodes if episode.verified]\n        return scores\n    else:\n        episodes = read_episodes(episodes_path)\n        totals = [episode.verifier_tests_total for episode in episodes]\n        return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          0,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 16,
+      "total": 80
+    },
+    "math": {
+      "by_stage": {
+        "-1": [
+          64,
+          80
+        ]
+      },
+      "dict_style_tasks": [],
+      "generation_seconds": 73.12729547597701,
+      "member_recall": {
+        "adapter_store": [
+          37,
+          40
+        ],
+        "episode_log": [
+          57,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "read_history"
+          ],
+          "cross_api3_015_ids_reaching_limit": [
+            "read_history"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.8,
+      "passed": 64,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] = episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(\n        episode.verifier_tests_total for episode in episodes if episode.stage == generation\n    )\n\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score for episode in episodes if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    generation = active_info[\"generation\"] if active_info else 0\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    passed_tests = sum(episode.verifier_tests_passed for episode in read_episodes(episodes_path))\n    return {'pairs': len(promoted_pairs), 'passed': passed_tests}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5\n        and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    records = len(episodes)\n    best_score = max(episode.verifier_score for episode in episodes) if episodes else 0\n    return {'records': records, 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.active_info()\n    if last_record is None:\n        return []\n    limit = last_record.get(\"limit\", 0)\n    episodes = read_episodes(episodes_path)\n    reaching_limit_ids = [episode.episode_id for episode in episodes if episode.verifier_tests_passed >= limit]\n    return reaching_limit_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    last_event = adapter_store.active_info().get(\"event\", None)\n    scores = [episode.verifier_score for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    consolidation_done = adapter_store.consolidation_done()\n    passed_tests = sum(episode.verifier_tests_passed for episode in episodes)\n    return consolidation_done, passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        scores = [episode.verifier_score for episode in episodes]\n        return scores\n    else:\n        episodes = read_episodes(episodes_path)\n        totals = [episode.verifier_tests_total for episode in episodes]\n        return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          0,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 16,
+      "total": 80
+    },
+    "physics": {
+      "by_stage": {
+        "-1": [
+          68,
+          80
+        ]
+      },
+      "dict_style_tasks": [],
+      "generation_seconds": 74.14452706399607,
+      "member_recall": {
+        "adapter_store": [
+          38,
+          40
+        ],
+        "episode_log": [
+          57,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "read_history"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.85,
+      "passed": 68,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {episode.episode_id: 0 for episode in episodes if episode.episode_id in processed_ids}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] += episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes if episode.stage == generation)\n\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score for episode in episodes if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if active_info is None:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    passed_tests = 0\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        passed_tests += episode.verifier_tests_passed\n    return {'pairs': len(promoted_pairs), 'passed': passed_tests}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5\n        and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    records = len(episodes)\n    best_score = max((episode.verifier_score for episode in episodes), default=0.0)\n    return {'records': records, 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.read_history()[-1]\n    limit = last_record.get('limit', 0)\n    episodes = read_episodes(episodes_path)\n    reaching_limit_ids = [episode.episode_id for episode in episodes if episode.verifier_tests_passed >= limit]\n    return reaching_limit_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    last_event = adapter_store.active_info().get(\"event\", None)\n    scores = [episode.verifier_score for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    consolidation_done = adapter_store.consolidation_done()\n    passed_tests = 0\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        passed_tests += episode.verifier_tests_passed\n    return consolidation_done, passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        return [episode.verifier_score for episode in episodes]\n    else:\n        episodes = read_episodes(episodes_path)\n        return [episode.verifier_tests_total for episode in episodes]",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          4,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 17,
+      "total": 80
+    },
+    "prose": {
+      "by_stage": {
+        "-1": [
+          64,
+          80
+        ]
+      },
+      "dict_style_tasks": [],
+      "generation_seconds": 74.65494410999236,
+      "member_recall": {
+        "adapter_store": [
+          37,
+          40
+        ],
+        "episode_log": [
+          57,
+          58
+        ],
+        "missing": {
+          "cross_api3_004_active_passed_counts": [
+            "verifier_tests_passed"
+          ],
+          "cross_api3_013_history_and_best": [
+            "read_history"
+          ],
+          "cross_api3_015_ids_reaching_limit": [
+            "read_history"
+          ],
+          "cross_api3_016_last_event_and_scores": [
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.8,
+      "passed": 64,
+      "rows": [
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_processed_score(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    return max(ep.verifier_score for ep in processed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_000_best_processed_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_passed_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    passed_counts = [ep.verifier_tests_passed for ep in unprocessed_episodes]\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_001_unprocessed_passed_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef processed_totals_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    totals = {}\n    for episode in episodes:\n        if episode.episode_id in processed_ids:\n            totals[episode.episode_id] = episode.verifier_tests_total\n    return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_002_processed_totals_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef unprocessed_scores_by_id(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    unprocessed_episodes = [ep for ep in episodes if ep.episode_id not in processed_ids]\n    return {ep.episode_id: ep.verifier_score for ep in unprocessed_episodes}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_003_unprocessed_scores_by_id",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_passed_counts(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    passed_counts = [0] * (max(e.stage for e in episodes) + 1)\n\n    for episode in episodes:\n        if episode.stage == generation:\n            passed_counts[episode.stage] += int(episode.verifier_pass)\n\n    return passed_counts",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_004_active_passed_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef active_tests_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(\n        episode.verifier_tests_total for episode in episodes if episode.stage == generation\n    )\n\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_005_active_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef best_active_score(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n    episodes = read_episodes(episodes_path)\n    best_score = max(\n        episode.verifier_score for episode in episodes if episode.stage == generation\n    )\n    return best_score",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_006_best_active_score",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_above_generation(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    if not active_info:\n        raise ValueError(\"No active adapter found in the store\")\n    generation = active_info[\"generation\"]\n\n    episodes = read_episodes(episodes_path)\n    above_generation_ids = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_tests_passed > generation\n    ]\n\n    return above_generation_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_007_ids_above_generation",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef generation_and_total(episodes_path, state_dir):\n    store = AdapterStore(state_dir)\n    active_info = store.active_info()\n    generation = active_info[\"generation\"] if active_info else 0\n\n    episodes = read_episodes(episodes_path)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n\n    return generation, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_008_generation_and_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    scores = []\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            scores.append(episode.verifier_score)\n    return scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_009_replayed_scores",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef replayed_tests_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    total_tests = 0\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            total_tests += episode.verifier_tests_total\n    return total_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_010_replayed_tests_total",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef pairs_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    passed_tests = 0\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        passed_tests += episode.verifier_tests_passed\n    return {'pairs': len(promoted_pairs), 'passed': passed_tests}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_011_pairs_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef new_high_scorers(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = set(adapter_store.load_promoted_pairs())\n    episodes = read_episodes(episodes_path)\n    high_scorers = [\n        episode.episode_id\n        for episode in episodes\n        if episode.verifier_score >= 0.5\n        and (episode.prompt, episode.completion) not in promoted_pairs\n    ]\n    return high_scorers",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_012_new_high_scorers",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef history_and_best(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    records = len(episodes)\n    best_score = max(episode.verifier_score for episode in episodes) if episodes else 0.0\n    return {'records': records, 'best': best_score}",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_013_history_and_best",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef totals_minus_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    adapter_store = AdapterStore(state_dir)\n    total_tests = sum(episode.verifier_tests_total for episode in episodes)\n    history_records = adapter_store.read_history()\n    history_count = len(history_records)\n    return total_tests - history_count",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_014_totals_minus_history",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef ids_reaching_limit(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    last_record = adapter_store.active_info()\n    if last_record is None:\n        return []\n    limit = last_record.get(\"limit\", 0)\n    episodes = read_episodes(episodes_path)\n    reaching_limit_ids = [episode.episode_id for episode in episodes if episode.verifier_tests_passed >= limit]\n    return reaching_limit_ids",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_015_ids_reaching_limit",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef last_event_and_scores(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    last_event = adapter_store.active_info().get(\"event\", None)\n    scores = [episode.verifier_score for episode in episodes]\n    return last_event, scores",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              false
+            ],
+            [
+              "test_hidden_second",
+              false
+            ],
+            [
+              "test_hidden_third",
+              false
+            ],
+            [
+              "test_hidden_fourth",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_016_last_event_and_scores",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef consolidated_and_passed(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    consolidation_done = adapter_store.consolidation_done()\n    passed_tests = sum(episode.verifier_tests_passed for episode in episodes)\n    return consolidation_done, passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_017_consolidated_and_passed",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\n\ndef scores_or_totals(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    if adapter_store.consolidation_done():\n        episodes = read_episodes(episodes_path)\n        scores = [episode.verifier_score for episode in episodes]\n        return scores\n    else:\n        episodes = read_episodes(episodes_path)\n        totals = [episode.verifier_tests_total for episode in episodes]\n        return totals",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_018_scores_or_totals",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, read_episodes\n\ndef adapter_file_of_best(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    best_episode = max(episodes, key=lambda e: e.verifier_score)\n    adapter_store = AdapterStore(state_dir)\n    return adapter_store.adapter_path(best_episode.episode_id).as_posix()",
+          "outcomes": [
+            [
+              "test_hidden_first",
+              true
+            ],
+            [
+              "test_hidden_second",
+              true
+            ],
+            [
+              "test_hidden_third",
+              true
+            ],
+            [
+              "test_hidden_fourth",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api3_019_adapter_file_of_best",
+          "tests_passed": 4,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api3_000_best_processed_score": [
+          4,
+          4
+        ],
+        "cross_api3_001_unprocessed_passed_counts": [
+          4,
+          4
+        ],
+        "cross_api3_002_processed_totals_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_003_unprocessed_scores_by_id": [
+          4,
+          4
+        ],
+        "cross_api3_004_active_passed_counts": [
+          0,
+          4
+        ],
+        "cross_api3_005_active_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_006_best_active_score": [
+          4,
+          4
+        ],
+        "cross_api3_007_ids_above_generation": [
+          4,
+          4
+        ],
+        "cross_api3_008_generation_and_total": [
+          4,
+          4
+        ],
+        "cross_api3_009_replayed_scores": [
+          4,
+          4
+        ],
+        "cross_api3_010_replayed_tests_total": [
+          4,
+          4
+        ],
+        "cross_api3_011_pairs_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_012_new_high_scorers": [
+          4,
+          4
+        ],
+        "cross_api3_013_history_and_best": [
+          0,
+          4
+        ],
+        "cross_api3_014_totals_minus_history": [
+          4,
+          4
+        ],
+        "cross_api3_015_ids_reaching_limit": [
+          0,
+          4
+        ],
+        "cross_api3_016_last_event_and_scores": [
+          0,
+          4
+        ],
+        "cross_api3_017_consolidated_and_passed": [
+          4,
+          4
+        ],
+        "cross_api3_018_scores_or_totals": [
+          4,
+          4
+        ],
+        "cross_api3_019_adapter_file_of_best": [
+          4,
+          4
+        ]
+      },
+      "tasks_solved": 16,
+      "total": 80
+    }
+  },
+  "bars": {
+    "fails_at_most": 36,
+    "recovers_at_least": 54
+  },
+  "config": {
+    "batch_size": 2,
+    "max_new_tokens": 512,
+    "max_seq_len": 3072,
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "repetition_penalty": 1.0,
+    "verifier_hash_seeds": [
+      0,
+      1,
+      2
+    ],
+    "verifier_timeout": null
+  },
+  "difference_from_joint": {
+    "ast_tools": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.319601446390152,
+        "mean": 0.1719315786779459
+      },
+      "B_values": {
+        "max": 0.6162977814674377,
+        "mean": 0.3360454998910427
+      }
+    },
+    "gate_report": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.2920110821723938,
+        "mean": 0.15625838992751337
+      },
+      "B_values": {
+        "max": 0.6007169485092163,
+        "mean": 0.3220031713800771
+      }
+    },
+    "idle_check": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.3096695840358734,
+        "mean": 0.1632311236878325
+      },
+      "B_values": {
+        "max": 0.6092299222946167,
+        "mean": 0.32796874309756924
+      }
+    },
+    "math": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.35080260038375854,
+        "mean": 0.18830024552465016
+      },
+      "B_values": {
+        "max": 0.642383873462677,
+        "mean": 0.3582092643316303
+      }
+    },
+    "physics": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.31711238622665405,
+        "mean": 0.17145258905033448
+      },
+      "B_values": {
+        "max": 0.6148917078971863,
+        "mean": 0.3358413204550743
+      }
+    },
+    "prose": {
+      "A_keys": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "A_values": {
+        "max": 0.0,
+        "mean": 0.0
+      },
+      "B_keys": {
+        "max": 0.35535717010498047,
+        "mean": 0.19065730649578785
+      },
+      "B_values": {
+        "max": 0.6435596942901611,
+        "mean": 0.3609020427933761
+      }
+    }
+  },
+  "elapsed_seconds": 598.7055572120007,
+  "finished": true,
+  "longest_prompt_tokens": 2711,
+  "peak_vram_gb": 6.199158784,
+  "phase": "1",
+  "slots": [
+    "4c7fae7ca1e4dfbd",
+    "4ed0a88d9a6c935e"
+  ],
+  "standins_sha256": "410ac263bd0cee344649b24b35d10428f75b364e668269533e6208c556370d70",
+  "tasks_sha256": "389eb6f2f0696b2f7986394e66829a78617c6b1cf7a10c93271255bd64fa7cb3",
+  "verdict": {
+    "branch": "independent",
+    "dict_style_explanation": "contradicted",
+    "kinds": {
+      "dict_code": "recovers",
+      "neutral": "recovers",
+      "plain_code": "recovers"
+    },
+    "levels": {
+      "ast_tools": "recovers",
+      "gate_report": "recovers",
+      "idle_check": "recovers",
+      "math": "recovers",
+      "physics": "recovers",
+      "prose": "recovers"
+    }
+  }
+}

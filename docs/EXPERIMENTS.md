@@ -2483,3 +2483,37 @@ Made after phase 0's scores were seen and before any stand-in was scored on thes
 - **Where the numbers come from:** three quarters and one quarter of the way from `joined` (28) to `behind_a` (62), which is 53.5 and 36.5. The same formula gives section 18's 36 and 28 from its own 24 and 40 (a CPU test checks both).
 - **What does not change:** the tasks, the stand-ins, the order, the other phase-0 conditions, the branch rule (both neutral stand-ins have to recover), `prose` as the stand-in to be used, and the rule for the dict-style explanation. Phase 0 is not repeated.
 - **What this costs.** The bars now rest on two measured scores with one greedy answer per task, and they were chosen knowing those scores. `behind_a` itself is an imperfect target: "recovers" means as good as encoding B behind A, not as good as a model that makes no mistakes.
+
+#### Phase 1: all six stand-ins recover; the branch is "independent"
+
+One run, 10 minutes, 6.2 GB peak. Bars as amended: at least 54 recovers, at most 36 fails.
+
+| B encoded behind | Kind | Checks, of 80 | Tasks solved, of 20 | Answers reading episodes as dicts |
+|---|---|---|---|---|
+| **`prose`** | neutral | **64** | 16 | 0 |
+| **`math`** | neutral | **64** | 16 | 0 |
+| `physics` | plain code | 68 | 17 | 0 |
+| `ast_tools` | plain code | 60 | 15 | 4 |
+| `idle_check` | dict-heavy code | 64 | 16 | 2 |
+| `gate_report` | dict-heavy code | 68 | 17 | 2 |
+| *phase 0: nothing (`joined`)* | | 28 | 7 | 12 |
+| *phase 0: A (`behind_a`)* | | 62 | 15 | 2 |
+| *phase 0: both documents in the task message* | | 66 | 16 | 2 |
+
+**Branch by the rule: independent.** Both neutral stand-ins recover, so the compacted experiment builds cartridges behind `prose`.
+- **B does not need A in view.** What it needs is something long in front of it while it is encoded. A text about pendulum clocks does as well as the real first document (64 against 62; one task is 4 checks).
+- **Length matters.** Section 19's neutral turn of 11 tokens did not help (20/40, on task set 2), and 1,277 neutral tokens do. How many are needed in between is not known.
+- **The result rests on the amended bars.** No stand-in reaches the 72 registered first; neither do `behind_a` or the documents themselves. The margin over the amended bar is 6 to 14 checks, and over `joined` 32 to 40.
+
+**The dict-style explanation is contradicted by its rule,** since the dict-heavy stand-ins recover too. A weaker form remains possible. The two neutral texts and `physics` give no dict-style answer at all, while the other three code stand-ins give 2 to 4. But `ast_tools`, which has almost no dict access itself, gives the most, so a stand-in's dicts are not a good predictor. Section 20's guess about why `idle_check` failed there is not supported.
+
+**`idle_check` is not consistent across task sets:** 28/40 in section 20, which counts as a failure, and 64/80 here. So a stand-in's result on ten tasks was not reliable, and the neutral texts have only this one set behind them.
+
+**What is still lost** has little to do with the stand-in. All six fail the same three tasks (`active_passed_counts`, `history_and_best`, `last_event_and_scores`), which the 7B also fails with the documents in its task message. A fourth, `ids_reaching_limit`, is lost by both neutral texts and `idle_check`, which look for the history's 'limit' in the active-adapter info, and by `ast_tools`, which reads the episodes as dicts.
+
+**What this does not show.**
+- That it holds for compacted cartridges. That is the next experiment.
+- That B works when A is gone. A still stands in front here, encoded as the start of its sequence.
+- That it holds in the other order, for more than two cartridges, or with other documents.
+
+Results: `results/repo_api_v06/standins/`.
