@@ -765,6 +765,35 @@ def test_shared_prefix_arms_change_only_what_b_saw(env, built) -> None:
         sp.append_rest(a, built["amA"], 1, inv_freq)
 
 
+def test_standin_arms_replace_only_what_b_was_encoded_behind(env, built) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import joint_prefix_eval as jp
+    import shared_prefix_eval as sp
+    import standin_prefix_eval as st
+
+    bb = _with_slots(env, None)
+    ids_a, ids_b = bb.doc_ids(0), bb.doc_ids(1)
+    n = len(ids_a)
+    for source in st.standin_sources().values():
+        ids = st.standin_ids(bb, source, n)
+        text = bb.tokenizer.decode(ids)
+        assert len(ids) == n and ids != ids_a
+        assert text.startswith(bb.doc_text(0).split("```python")[0]) and text.endswith("\n```<|im_end|>\n")
+    with pytest.raises(ValueError, match="are needed"):
+        st.standin_ids(bb, "x = 1", n)
+    a = sp.encode_behind(bb, [], ids_a)
+    arms = st.build_arms(bb, a)
+    joint = jp.joint_slot(bb)
+    assert list(arms) == ["behind_a", "standin", "standin_physics"]
+    for slot in arms.values():
+        assert slot.p == slot.logical_len == joint.p == n + len(ids_b)
+        assert torch.equal(slot.keys[0][:, :n], a.keys[0]) and torch.equal(slot.values[-1][:, :n], a.values[-1])
+    assert max(d["max"] for d in jp.compare(arms["behind_a"], joint, n).values()) < 1e-3
+    assert jp.compare(arms["standin"], joint, n)["B_values"]["max"] > 0.05
+
+
 def test_doc_gate_switches_off_only_the_slot_whose_document_is_shown(env, built) -> None:
     bb = _with_slots(env, built["amA"], built["amB"])
     bb.enable_multi_slot()

@@ -2350,3 +2350,27 @@ So the damage is not repaired by treating the duplicate start alone, and a cheap
 - Anything about compacted cartridges, other orders or other tasks.
 
 Results: `results/repo_api_v06/shared_prefix/summary.json`.
+
+### 20. Does B need A itself, or any realistic document of A's length?
+
+Section 19 left one way for cartridges to stay independent. B encoded behind 11 neutral tokens failed (20/40) and B encoded behind A worked (40/40), but A differs from the neutral turn in two ways: its content, and its 1,277 tokens of real API code. Uncompressed documents, no training. The plan and its rule were committed before the run.
+
+**Arms** (`scripts/standin_prefix_eval.py`; frozen 7B, task set 2, settings as before; order A then B). In all of them A is as saved, and B is encoded behind another document that is then cut off. That document is a turn with the same opening and closing as A's and has exactly A's 1,277 tokens. So tokens and positions in the prompt equal those of sections 18 and 19, and B's keys are not moved at all.
+
+| Arm | B is encoded behind |
+|---|---|
+| `behind_a` | A itself. Must reproduce section 18's `joint` answers, or the script stops |
+| **`standin`** (decides) | the GPU idle-check API of `nme/idle_sleep.py` (`IdleStatus`, `list_gpu_processes`, `check_idle`): same file and style as A and B, another subject |
+| `standin_physics` (descriptive) | the start of `nme/physics.py`: numeric code, also with a dataclass |
+
+Neither stand-in contains a method, field or class name of the two APIs, or the words episode, adapter, store, score or generation (a CPU test checks this). Both are cut at the token limit, so their last function is incomplete.
+
+**Reading, fixed in advance** (`standin_reading`, with section 18's bounds):
+
+| `standin` | Reading |
+|---|---|
+| 36 or more | **any realistic document** of that length will do. B can be built behind a fixed stand-in and stay independent of A |
+| 28 or less | the stand-in does not replace A: **B needs A** in view |
+| 29 to 35 | both play a part |
+
+**Known in advance.** The idle-check code handles lists of dicts, and reading episodes as dicts is the main error so far, so this stand-in might encourage it. `standin_physics` has none of that. If it reaches 36 and `standin` does not, that is reported as a lead that needs its own run, not as a pass. A failure of these two does not prove that no stand-in works. Ten tasks, one greedy answer each.

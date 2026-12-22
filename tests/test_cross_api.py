@@ -213,3 +213,27 @@ def test_shared_prefix_reading_rule():
     for passed, want in ((40, "sequence_start"), (36, "sequence_start"), (35, "both"), (29, "both"),
                          (28, "not_seeing_a"), (0, "not_seeing_a")):
         assert shared_prefix_reading({"passed": passed})["reading"] == want
+
+
+def test_standin_reading_rule():
+    from nme.cross_api import standin_reading
+
+    for passed, want in ((40, "any_document"), (36, "any_document"), (35, "both"), (29, "both"),
+                         (28, "needs_a"), (0, "needs_a")):
+        assert standin_reading({"passed": passed})["reading"] == want
+
+
+def test_standins_share_no_task_or_api_name():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from standin_prefix_eval import standin_sources
+
+    sources = standin_sources()
+    assert set(sources) == {"standin", "standin_physics"}
+    for source in sources.values():
+        ast.parse(source)
+        words = set(re.findall(r"\w+", source))
+        assert not {n for n in EPISODE_API | STORE_API if "_" in n or n != n.lower()} & words
+        assert not {"episode", "episodes", "adapter", "store", "score", "generation"} & words

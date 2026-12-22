@@ -819,3 +819,16 @@ def shared_prefix_reading(shared: Mapping[str, Any]) -> dict[str, Any]:
     else:
         reading = "both"
     return {"reading": reading, "shared": passed}
+
+
+def standin_reading(standin: Mapping[str, Any]) -> dict[str, Any]:
+    """Section 20, with section 18's bounds: B encoded behind an unrelated
+    document of A's length."""
+    passed = int(standin["passed"])
+    if passed >= JOINING_AT_LEAST:
+        reading = "any_document"
+    elif passed <= NOT_JOINING_AT_MOST:
+        reading = "needs_a"
+    else:
+        reading = "both"
+    return {"reading": reading, "standin": passed}
