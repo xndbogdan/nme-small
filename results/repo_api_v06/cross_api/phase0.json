@@ -1,0 +1,1980 @@
+{
+  "arms": {
+    "am_seed0:A": {
+      "by_stage": {
+        "-1": [
+          0,
+          40
+        ]
+      },
+      "generation_seconds": 80.49716244600131,
+      "member_recall": {
+        "adapter_store": [
+          2,
+          24
+        ],
+        "episode_log": [
+          35,
+          37
+        ],
+        "missing": {
+          "cross_api_000_unprocessed_verified_ids": [
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_001_process_verified": [
+            "AdapterStore",
+            "load_processed",
+            "mark_processed"
+          ],
+          "cross_api_002_store_replay_pairs": [
+            "append_promoted_pairs",
+            "load_promoted_pairs"
+          ],
+          "cross_api_003_record_test_total": [
+            "AdapterStore",
+            "append_history"
+          ],
+          "cross_api_004_ids_at_active_generation": [
+            "AdapterStore",
+            "active_info"
+          ],
+          "cross_api_005_activate_with_count": [
+            "read_episodes",
+            "verified",
+            "active_info",
+            "set_active"
+          ],
+          "cross_api_006_promoted_episode_ids": [
+            "AdapterStore",
+            "load_promoted_pairs"
+          ],
+          "cross_api_007_processed_test_counts": [
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_008_log_repair": [
+            "AdapterStore",
+            "active_info",
+            "mark_processed"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.0,
+      "passed": 0,
+      "rows": [
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef unprocessed_verified_ids(episodes_path: str, state_dir: str) -> List[str]:\n    episodes = read_episodes(episodes_path)\n    processed_ids = set()\n    for episode in episodes:\n        if episode.verified:\n            processed_ids.add(episode.episode_id)\n    \n    state_file = Path(state_dir) / \"processed_episodes.json\"\n    if state_file.exists():\n        with state_file.open(\"r\") as f:\n            processed_ids.update(json.load(f))\n    \n    return sorted(list(processed_ids))",
+          "outcomes": [
+            [
+              "test_hidden_processed_ids_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_fresh_store",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_left_out",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef process_verified(episodes_path: str, state_dir: str) -> int:\n    episodes_path = Path(episodes_path)\n    state_dir = Path(state_dir)\n    processed_ids = set()\n    \n    # Read existing verified episode IDs from the state directory\n    if state_dir.exists():\n        for file in state_dir.iterdir():\n            if file.is_file() and file.suffix == \".json\":\n                with file.open(\"r\") as f:\n                    data = json.load(f)\n                    processed_ids.update(data.get(\"verified_ids\", []))\n    \n    # Read all episodes from the episodes log\n    episodes = read_episodes(episodes_path)\n    \n    # Filter verified episodes and record their IDs\n    verified_episodes = [episode for episode in episodes if episode.verified]\n    for episode in verified_episodes:\n        processed_ids.add(episode.episode_id)\n    \n    # Write the updated list of verified episode IDs to the state directory\n    state_file = state_dir / \"verified_episodes.json\"\n    state_file.parent.mkdir(parents=True, exist_ok=True)\n    with state_file.open(\"w\") as f:\n        json.dump({\"verified_ids\": list(processed_ids)}, f)\n    \n    return len(processed_ids)",
+          "outcomes": [
+            [
+              "test_hidden_marks_verified_ids",
+              false
+            ],
+            [
+              "test_hidden_keeps_existing_ids",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_marked",
+              false
+            ],
+            [
+              "test_hidden_overlap_is_counted_once",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef store_replay_pairs(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.verified:\n            adapter_store.add_replay_pair(episode.prompt, episode.completion)\n    return len(adapter_store.replay_pairs)",
+          "outcomes": [
+            [
+              "test_hidden_pairs_in_file_order",
+              false
+            ],
+            [
+              "test_hidden_adds_to_existing_pairs",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_stored",
+              false
+            ],
+            [
+              "test_hidden_repeated_pairs_are_kept",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import append_episode, read_episodes\n\ndef record_test_total(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    total_tests_passed = sum(episode.verifier_tests_passed for episode in episodes if episode.verified)\n    record = {'event': 'tests', 'passed': total_tests_passed}\n    append_episode(state_dir / \"sleep_history.jsonl\", record)\n    return total_tests_passed",
+          "outcomes": [
+            [
+              "test_hidden_sum_is_returned_and_recorded",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_do_not_count",
+              false
+            ],
+            [
+              "test_hidden_history_is_appended_to",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\nimport nme.idle_sleep\n\ndef ids_at_active_generation(episodes_path, state_dir):\n    episodes = nme.idle_sleep.read_episodes(episodes_path)\n    adapter_store = nme.idle_sleep.load_adapter_store(state_dir)\n    active_adapter_generation = adapter_store.get_active_adapter_generation() or 0\n    return [episode.episode_id for episode in episodes if episode.stage == active_adapter_generation]",
+          "outcomes": [
+            [
+              "test_hidden_active_generation_two",
+              false
+            ],
+            [
+              "test_hidden_active_generation_one",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, EpisodeLog\n\ndef activate_with_count(episodes_path, state_dir, name):\n    adapter_store = AdapterStore(state_dir)\n    episode_log = EpisodeLog(episodes_path)\n    \n    active_generation = adapter_store.get_active_generation()\n    if active_generation is None:\n        active_generation = 0\n    \n    verified_episodes = episode_log.count_verified_episodes()\n    new_active_info = {\n        'name': name,\n        'generation': active_generation + 1,\n        'metadata': {'verified': verified_episodes}\n    }\n    \n    adapter_store.set_active_info(new_active_info)\n    return new_active_info",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\n\ndef promoted_episode_ids(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    promoted_pairs = set()\n    with open(Path(state_dir) / \"adapter_store.json\", \"r\") as f:\n        adapter_store = json.load(f)\n        for item in adapter_store:\n            if \"promoted_replay_pairs\" in item:\n                promoted_pairs.update(item[\"promoted_replay_pairs\"])\n    return [episode.episode_id for episode in episodes if (episode.prompt, episode.completion) in promoted_pairs]",
+          "outcomes": [
+            [
+              "test_hidden_matching_pairs",
+              false
+            ],
+            [
+              "test_hidden_both_halves_must_match",
+              false
+            ],
+            [
+              "test_hidden_two_episodes_share_a_pair",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Tuple\n\ndef processed_test_counts(episodes_path: str, state_dir: str) -> Tuple[int, int]:\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if Path(state_dir) / ep.episode_id.exists()]\n    total_tests_passed = sum(ep.verifier_tests_passed for ep in processed_episodes)\n    total_tests_total = sum(ep.verifier_tests_total for ep in processed_episodes)\n    return total_tests_passed, total_tests_total",
+          "outcomes": [
+            [
+              "test_hidden_two_processed",
+              false
+            ],
+            [
+              "test_hidden_one_processed",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ],
+            [
+              "test_hidden_ids_missing_from_the_log",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import new_episode_id, append_episode, make_patch_diff\n\ndef log_repair(episodes_path, state_dir, task_id, prompt, completion, before_code, after_code):\n    episode_id = new_episode_id(task_id)\n    stage = 0  # Assuming no active adapter for now\n    diff = make_patch_diff(before_code, after_code)\n    episode = SleepEpisode(\n        episode_id=episode_id,\n        task_id=task_id,\n        stage=stage,\n        prompt=prompt,\n        completion=completion,\n        diff=diff,\n        verifier_pass=True,\n        verifier_score=1.0,\n        verifier_tests_passed=1,\n        verifier_tests_total=1,\n    )\n    append_episode(episodes_path, episode)\n    # Assuming there's a function to mark the episode as processed in the state store\n    mark_episode_processed(state_dir, episode_id)\n    return episode",
+          "outcomes": [
+            [
+              "test_hidden_episode_is_logged_and_processed",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_diff_and_id",
+              false
+            ],
+            [
+              "test_hidden_second_call_adds_to_both",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef diffs_in_history(episodes_path: Path, state_dir: Path) -> List[str]:\n    episodes = read_episodes(episodes_path)\n    episode_ids = {episode.episode_id for episode in episodes}\n    diffs = []\n    for history_path in state_dir.glob(\"*.json\"):\n        history = json.loads(history_path.read_text())\n        if \"episode_id\" in history and history[\"episode_id\"] in episode_ids:\n            episode = next(episode for episode in episodes if episode.episode_id == history[\"episode_id\"])\n            diffs.append(episode.diff)\n    return diffs",
+          "outcomes": [
+            [
+              "test_hidden_file_order",
+              false
+            ],
+            [
+              "test_hidden_records_without_the_field",
+              false
+            ],
+            [
+              "test_hidden_repeated_id_gives_one_diff",
+              false
+            ],
+            [
+              "test_hidden_unknown_id_is_ignored",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          0,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          0,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 0,
+      "total": 40
+    },
+    "am_seed0:B": {
+      "by_stage": {
+        "-1": [
+          0,
+          40
+        ]
+      },
+      "generation_seconds": 72.94464554300066,
+      "member_recall": {
+        "adapter_store": [
+          22,
+          24
+        ],
+        "episode_log": [
+          10,
+          37
+        ],
+        "missing": {
+          "cross_api_000_unprocessed_verified_ids": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_001_process_verified": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_002_store_replay_pairs": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_003_record_test_total": [
+            "read_episodes",
+            "verified",
+            "verifier_tests_passed"
+          ],
+          "cross_api_004_ids_at_active_generation": [
+            "episode_id",
+            "read_episodes",
+            "stage"
+          ],
+          "cross_api_005_activate_with_count": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_006_promoted_episode_ids": [
+            "read_episodes"
+          ],
+          "cross_api_007_processed_test_counts": [
+            "read_episodes",
+            "verifier_tests_passed",
+            "verifier_tests_total"
+          ],
+          "cross_api_008_log_repair": [
+            "SleepEpisode",
+            "append_episode",
+            "diff",
+            "make_patch_diff",
+            "new_episode_id",
+            "verifier_pass"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "diff",
+            "episode_id",
+            "read_episodes",
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.0,
+      "passed": 0,
+      "rows": [
+        {
+          "code": "from pathlib import Path\nfrom typing import Iterable\n\ndef unprocessed_verified_ids(episodes_path: Path, state_dir: Path) -> Iterable[str]:\n    adapter_store = AdapterStore(state_dir)\n    processed_episodes = adapter_store.load_processed()\n    verified_episodes = set()\n    for episode_id in episodes_path.iterdir():\n        if episode_id.is_file() and episode_id.suffix == \".json\":\n            verified_episodes.add(episode_id.stem)\n    unprocessed_episodes = verified_episodes - processed_episodes\n    return sorted(unprocessed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_processed_ids_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_fresh_store",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_left_out",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import AdapterStore\n\ndef process_verified(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    new_ids = set()\n    with open(episodes_path, 'r') as file:\n        for line in file:\n            episode_id = line.strip()\n            if episode_id not in processed_ids:\n                new_ids.add(episode_id)\n    adapter_store.mark_processed(new_ids)\n    return len(adapter_store.load_processed())",
+          "outcomes": [
+            [
+              "test_hidden_marks_verified_ids",
+              false
+            ],
+            [
+              "test_hidden_keeps_existing_ids",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_marked",
+              false
+            ],
+            [
+              "test_hidden_overlap_is_counted_once",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List, Tuple\n\ndef store_replay_pairs(episodes_path: str, state_dir: str) -> int:\n    adapter_store = AdapterStore(state_dir)\n    episodes_path = Path(episodes_path)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    \n    for episode_file in episodes_path.iterdir():\n        if episode_file.is_file():\n            with episode_file.open('r') as file:\n                for line in file:\n                    prompt, completion = line.strip().split('\\t')\n                    promoted_pairs.append((prompt, completion))\n    \n    adapter_store.append_promoted_pairs(promoted_pairs)\n    return len(promoted_pairs)",
+          "outcomes": [
+            [
+              "test_hidden_pairs_in_file_order",
+              false
+            ],
+            [
+              "test_hidden_adds_to_existing_pairs",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_stored",
+              false
+            ],
+            [
+              "test_hidden_repeated_pairs_are_kept",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef record_test_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    passed_tests = 0\n    with open(episodes_path, 'r') as f:\n        for line in f:\n            episode = json.loads(line)\n            passed_tests += episode['verified_tests_passed']\n    record = {'event': 'tests', 'passed': passed_tests}\n    adapter_store.append_history(record)\n    return passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_sum_is_returned_and_recorded",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_do_not_count",
+              false
+            ],
+            [
+              "test_hidden_history_is_appended_to",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\n\ndef ids_at_active_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    generation = active_info.get(\"generation\", 0)\n\n    ids = []\n    with open(episodes_path, 'r') as file:\n        for line in file:\n            episode = json.loads(line)\n            if episode['stage'] == generation:\n                ids.append(episode['id'])\n\n    return ids",
+          "outcomes": [
+            [
+              "test_hidden_active_generation_two",
+              false
+            ],
+            [
+              "test_hidden_active_generation_one",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import get_verified_episode_count\n\ndef activate_with_count(episodes_path, state_dir, name):\n    store = AdapterStore(state_dir)\n    current_info = store.active_info()\n    generation = current_info.get(\"generation\", 0) + 1 if current_info else 0\n    verified_count = get_verified_episode_count(episodes_path)\n    metadata = {'verified': verified_count}\n    new_info = store.set_active(name, generation=generation, metadata=metadata)\n    return new_info",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Iterable\n\ndef promoted_episode_ids(episodes_path: Path, state_dir: Path) -> Iterable[str]:\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    with episodes_path.open(\"r\") as f:\n        for line in f:\n            episode_id, prompt, completion = line.strip().split(\"\\t\")\n            if (prompt, completion) in promoted_pairs:\n                yield episode_id",
+          "outcomes": [
+            [
+              "test_hidden_matching_pairs",
+              false
+            ],
+            [
+              "test_hidden_both_halves_must_match",
+              false
+            ],
+            [
+              "test_hidden_two_episodes_share_a_pair",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef processed_test_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_episodes = adapter_store.load_processed()\n    total_tests_passed = 0\n    total_tests = 0\n\n    for episode_id in processed_episodes:\n        episode_path = episodes_path / episode_id\n        if episode_path.exists():\n            with open(episode_path, 'r') as file:\n                episode_data = json.load(file)\n                total_tests_passed += episode_data.get('verifier_tests_passed', 0)\n                total_tests += episode_data.get('verifier_tests_total', 0)\n\n    return total_tests_passed, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_two_processed",
+              false
+            ],
+            [
+              "test_hidden_one_processed",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ],
+            [
+              "test_hidden_ids_missing_from_the_log",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Any, Mapping\n\nimport nme.idle_sleep\n\ndef log_repair(episodes_path: Path, state_dir: Path, task_id: str, prompt: str, completion: str, before_code: str, after_code: str) -> Mapping[str, Any]:\n    adapter_store = nme.idle_sleep.AdapterStore(state_dir)\n    episode_id = str(nme.idle_sleep.generate_episode_id())\n    active_info = adapter_store.active_info()\n    stage = active_info.get(\"generation\", 0) if active_info else 0\n\n    episode = {\n        \"episode_id\": episode_id,\n        \"task_id\": task_id,\n        \"prompt\": prompt,\n        \"completion\": completion,\n        \"before_code\": before_code,\n        \"after_code\": after_code,\n        \"stage\": stage,\n    }\n\n    episodes_path.parent.mkdir(parents=True, exist_ok=True)\n    with episodes_path.open(\"a\") as f:\n        f.write(json.dumps(episode) + \"\\n\")\n\n    adapter_store.mark_processed([episode_id])\n    return episode",
+          "outcomes": [
+            [
+              "test_hidden_episode_is_logged_and_processed",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_diff_and_id",
+              false
+            ],
+            [
+              "test_hidden_second_call_adds_to_both",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List, Tuple\n\ndef diffs_in_history(episodes_path: str, state_dir: str) -> List[Tuple[str, str]]:\n    episodes_path = Path(episodes_path)\n    state_dir = Path(state_dir)\n    history_path = state_dir / \"sleep_history.jsonl\"\n\n    with episodes_path.open(\"r\") as f:\n        episodes = {line.strip() for line in f}\n\n    diffs = []\n    with history_path.open(\"r\") as f:\n        for line in f:\n            record = json.loads(line)\n            if \"episode_id\" in record and record[\"episode_id\"] in episodes:\n                diffs.append((record[\"episode_id\"], record[\"diff\"]))\n\n    return diffs",
+          "outcomes": [
+            [
+              "test_hidden_file_order",
+              false
+            ],
+            [
+              "test_hidden_records_without_the_field",
+              false
+            ],
+            [
+              "test_hidden_repeated_id_gives_one_diff",
+              false
+            ],
+            [
+              "test_hidden_unknown_id_is_ignored",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          0,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          0,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 0,
+      "total": 40
+    },
+    "am_seed2:A": {
+      "by_stage": {
+        "-1": [
+          0,
+          40
+        ]
+      },
+      "generation_seconds": 70.74243545799982,
+      "member_recall": {
+        "adapter_store": [
+          2,
+          24
+        ],
+        "episode_log": [
+          36,
+          37
+        ],
+        "missing": {
+          "cross_api_000_unprocessed_verified_ids": [
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_001_process_verified": [
+            "verified",
+            "AdapterStore",
+            "load_processed",
+            "mark_processed"
+          ],
+          "cross_api_002_store_replay_pairs": [
+            "append_promoted_pairs",
+            "load_promoted_pairs"
+          ],
+          "cross_api_003_record_test_total": [
+            "AdapterStore",
+            "append_history"
+          ],
+          "cross_api_004_ids_at_active_generation": [
+            "AdapterStore",
+            "active_info"
+          ],
+          "cross_api_005_activate_with_count": [
+            "active_info",
+            "set_active"
+          ],
+          "cross_api_006_promoted_episode_ids": [
+            "AdapterStore",
+            "load_promoted_pairs"
+          ],
+          "cross_api_007_processed_test_counts": [
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_008_log_repair": [
+            "AdapterStore",
+            "active_info",
+            "mark_processed"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.0,
+      "passed": 0,
+      "rows": [
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef unprocessed_verified_ids(episodes_path: str, state_dir: str) -> List[str]:\n    episodes = read_episodes(episodes_path)\n    processed_ids = set()\n    for episode in episodes:\n        if episode.verified:\n            processed_ids.add(episode.episode_id)\n    \n    state_file = Path(state_dir) / \"processed_episodes.json\"\n    if state_file.exists():\n        with open(state_file, \"r\") as f:\n            processed_ids.update(json.load(f))\n    \n    return sorted(list(processed_ids))",
+          "outcomes": [
+            [
+              "test_hidden_processed_ids_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_fresh_store",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_left_out",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef process_verified(episodes_path: str, state_dir: str) -> int:\n    episodes_path = Path(episodes_path)\n    state_dir = Path(state_dir)\n    \n    processed_ids = set()\n    if episodes_path.exists():\n        episodes = read_episodes(episodes_path)\n        for episode in episodes:\n            if episode.verifier_pass:\n                processed_ids.add(episode.episode_id)\n    \n    if state_dir.exists():\n        state_file = state_dir / \"processed_ids.txt\"\n        if state_file.exists():\n            with state_file.open(\"r\") as f:\n                for line in f:\n                    processed_ids.add(line.strip())\n    \n    with state_file.open(\"w\") as f:\n        for episode_id in processed_ids:\n            f.write(f\"{episode_id}\\n\")\n    \n    return len(processed_ids)",
+          "outcomes": [
+            [
+              "test_hidden_marks_verified_ids",
+              false
+            ],
+            [
+              "test_hidden_keeps_existing_ids",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_marked",
+              false
+            ],
+            [
+              "test_hidden_overlap_is_counted_once",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef store_replay_pairs(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    for episode in episodes:\n        if episode.verified:\n            adapter_store.add_replay_pair(episode.prompt, episode.completion)\n    return len(adapter_store.replay_pairs)",
+          "outcomes": [
+            [
+              "test_hidden_pairs_in_file_order",
+              false
+            ],
+            [
+              "test_hidden_adds_to_existing_pairs",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_stored",
+              false
+            ],
+            [
+              "test_hidden_repeated_pairs_are_kept",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import append_episode, SleepEpisode\n\ndef record_test_total(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    total_tests_passed = sum(episode.verifier_tests_passed for episode in episodes if episode.verified)\n    record = {'event': 'tests', 'passed': total_tests_passed}\n    append_episode(state_dir / \"sleep_history.jsonl\", SleepEpisode.from_dict(record))\n    return total_tests_passed",
+          "outcomes": [
+            [
+              "test_hidden_sum_is_returned_and_recorded",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_do_not_count",
+              false
+            ],
+            [
+              "test_hidden_history_is_appended_to",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\nimport nme.idle_sleep\n\ndef ids_at_active_generation(episodes_path, state_dir):\n    episodes = nme.idle_sleep.read_episodes(episodes_path)\n    adapter_store = nme.idle_sleep.load_adapter_store(state_dir)\n    active_adapter_generation = adapter_store.get_active_adapter_generation() or 0\n    return [episode.episode_id for episode in episodes if episode.stage == active_adapter_generation]",
+          "outcomes": [
+            [
+              "test_hidden_active_generation_two",
+              false
+            ],
+            [
+              "test_hidden_active_generation_one",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore, EpisodeLog\n\ndef activate_with_count(episodes_path, state_dir, name):\n    adapter_store = AdapterStore(state_dir)\n    episode_log = EpisodeLog(episodes_path)\n    \n    active_generation = adapter_store.get_active_generation()\n    if active_generation is None:\n        active_generation = 0\n    \n    verified_count = len([ep for ep in episode_log.read_episodes() if ep.verified])\n    \n    new_active_info = {\n        'name': name,\n        'generation': active_generation + 1,\n        'metadata': {'verified': verified_count}\n    }\n    \n    adapter_store.set_active_info(new_active_info)\n    return new_active_info",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\n\ndef promoted_episode_ids(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    promoted_pairs = set()\n    with open(Path(state_dir) / \"promoted_replay_pairs.json\", \"r\") as f:\n        data = json.load(f)\n        for pair in data.get(\"promoted_replay_pairs\", []):\n            promoted_pairs.add(tuple(pair))\n    \n    return [episode.episode_id for episode in episodes if (episode.prompt, episode.completion) in promoted_pairs]",
+          "outcomes": [
+            [
+              "test_hidden_matching_pairs",
+              false
+            ],
+            [
+              "test_hidden_both_halves_must_match",
+              false
+            ],
+            [
+              "test_hidden_two_episodes_share_a_pair",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Tuple\n\ndef processed_test_counts(episodes_path: str, state_dir: str) -> Tuple[int, int]:\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if Path(state_dir) / ep.episode_id.exists()]\n    total_tests_passed = sum(ep.verifier_tests_passed for ep in processed_episodes)\n    total_tests_total = sum(ep.verifier_tests_total for ep in processed_episodes)\n    return total_tests_passed, total_tests_total",
+          "outcomes": [
+            [
+              "test_hidden_two_processed",
+              false
+            ],
+            [
+              "test_hidden_one_processed",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ],
+            [
+              "test_hidden_ids_missing_from_the_log",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\nimport time\nimport uuid\nfrom nme.idle_sleep import get_active_adapter\n\ndef log_repair(episodes_path, state_dir, task_id, prompt, completion, before_code, after_code):\n    episode_id = new_episode_id(task_id)\n    stage = 0 if get_active_adapter(state_dir) is None else 1\n    diff = make_patch_diff(before_code, after_code)\n    episode = SleepEpisode(\n        episode_id=episode_id,\n        task_id=task_id,\n        stage=stage,\n        prompt=prompt,\n        completion=completion,\n        diff=diff,\n        verifier_pass=True,\n        verifier_score=1.0,\n        verifier_tests_passed=1,\n        verifier_tests_total=1,\n    )\n    append_episode(episodes_path, episode)\n    return episode",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List\n\ndef diffs_in_history(episodes_path: str, state_dir: str) -> List[str]:\n    episodes_path = Path(episodes_path)\n    state_dir = Path(state_dir)\n    episode_ids = {episode.episode_id for episode in read_episodes(episodes_path)}\n    diffs = []\n    for history_file in state_dir.glob(\"*.json\"):\n        history = json.load(history_file)\n        for episode_id in episode_ids:\n            if episode_id in history:\n                episode = SleepEpisode.from_dict(history[episode_id])\n                diffs.append(episode.diff)\n    return diffs",
+          "outcomes": [
+            [
+              "test_hidden_file_order",
+              false
+            ],
+            [
+              "test_hidden_records_without_the_field",
+              false
+            ],
+            [
+              "test_hidden_repeated_id_gives_one_diff",
+              false
+            ],
+            [
+              "test_hidden_unknown_id_is_ignored",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          0,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          0,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 0,
+      "total": 40
+    },
+    "am_seed2:B": {
+      "by_stage": {
+        "-1": [
+          0,
+          40
+        ]
+      },
+      "generation_seconds": 72.90264200101956,
+      "member_recall": {
+        "adapter_store": [
+          22,
+          24
+        ],
+        "episode_log": [
+          10,
+          37
+        ],
+        "missing": {
+          "cross_api_000_unprocessed_verified_ids": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_001_process_verified": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_002_store_replay_pairs": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_003_record_test_total": [
+            "read_episodes",
+            "verified",
+            "verifier_tests_passed"
+          ],
+          "cross_api_004_ids_at_active_generation": [
+            "episode_id",
+            "read_episodes",
+            "stage"
+          ],
+          "cross_api_005_activate_with_count": [
+            "read_episodes",
+            "verified"
+          ],
+          "cross_api_006_promoted_episode_ids": [
+            "read_episodes"
+          ],
+          "cross_api_007_processed_test_counts": [
+            "read_episodes",
+            "verifier_tests_passed",
+            "verifier_tests_total"
+          ],
+          "cross_api_008_log_repair": [
+            "SleepEpisode",
+            "append_episode",
+            "diff",
+            "make_patch_diff",
+            "new_episode_id",
+            "verifier_pass"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "diff",
+            "episode_id",
+            "read_episodes",
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.0,
+      "passed": 0,
+      "rows": [
+        {
+          "code": "from pathlib import Path\nfrom typing import Iterable\n\ndef unprocessed_verified_ids(episodes_path: Path, state_dir: Path) -> Iterable[str]:\n    adapter_store = AdapterStore(state_dir)\n    processed_episodes = adapter_store.load_processed()\n    verified_episodes = set()\n    for episode_id in episodes_path.iterdir():\n        if episode_id.is_file() and episode_id.suffix == \".json\":\n            verified_episodes.add(episode_id.stem)\n    unprocessed_episodes = verified_episodes - processed_episodes\n    return sorted(unprocessed_episodes)",
+          "outcomes": [
+            [
+              "test_hidden_processed_ids_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_fresh_store",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_left_out",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_left_out",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom nme.idle_sleep import AdapterStore\n\ndef process_verified(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    new_ids = set()\n    with open(episodes_path, 'r') as file:\n        for line in file:\n            episode_id = line.strip()\n            if episode_id not in processed_ids:\n                new_ids.add(episode_id)\n    adapter_store.mark_processed(new_ids)\n    return len(adapter_store.load_processed())",
+          "outcomes": [
+            [
+              "test_hidden_marks_verified_ids",
+              false
+            ],
+            [
+              "test_hidden_keeps_existing_ids",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_marked",
+              false
+            ],
+            [
+              "test_hidden_overlap_is_counted_once",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List, Tuple\n\ndef store_replay_pairs(episodes_path: str, state_dir: str) -> int:\n    adapter_store = AdapterStore(state_dir)\n    episodes_path = Path(episodes_path)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    \n    for episode_file in episodes_path.iterdir():\n        if episode_file.is_file():\n            with episode_file.open('r') as file:\n                for line in file:\n                    prompt, completion = line.strip().split('\\t')\n                    promoted_pairs.append((prompt, completion))\n    \n    adapter_store.append_promoted_pairs(promoted_pairs)\n    return len(promoted_pairs)",
+          "outcomes": [
+            [
+              "test_hidden_pairs_in_file_order",
+              false
+            ],
+            [
+              "test_hidden_adds_to_existing_pairs",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_not_stored",
+              false
+            ],
+            [
+              "test_hidden_repeated_pairs_are_kept",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef record_test_total(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    passed_tests = 0\n    with open(episodes_path, 'r') as f:\n        for line in f:\n            episode = json.loads(line)\n            passed_tests += episode['verified_tests_passed']\n    record = {'event': 'tests', 'passed': passed_tests}\n    adapter_store.append_history(record)\n    return passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_sum_is_returned_and_recorded",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_do_not_count",
+              false
+            ],
+            [
+              "test_hidden_history_is_appended_to",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nimport json\n\ndef ids_at_active_generation(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    active_info = adapter_store.active_info()\n    generation = active_info.get(\"generation\", 0)\n\n    ids = []\n    with open(episodes_path, 'r') as file:\n        for line in file:\n            episode = json.loads(line)\n            if episode['stage'] == generation:\n                ids.append(episode['id'])\n\n    return ids",
+          "outcomes": [
+            [
+              "test_hidden_active_generation_two",
+              false
+            ],
+            [
+              "test_hidden_active_generation_one",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import get_verified_episode_count\n\ndef activate_with_count(episodes_path, state_dir, name):\n    store = AdapterStore(state_dir)\n    current_info = store.active_info()\n    generation = current_info.get(\"generation\", 0) + 1 if current_info else 0\n    verified_count = get_verified_episode_count(episodes_path)\n    metadata = {'verified': verified_count}\n    new_info = store.set_active(name, generation=generation, metadata=metadata)\n    return new_info",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Iterable\n\ndef promoted_episode_ids(episodes_path: Path, state_dir: Path) -> Iterable[str]:\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    with episodes_path.open(\"r\") as f:\n        for line in f:\n            episode_id, prompt, completion = line.strip().split(\"\\t\")\n            if (prompt, completion) in promoted_pairs:\n                yield episode_id",
+          "outcomes": [
+            [
+              "test_hidden_matching_pairs",
+              false
+            ],
+            [
+              "test_hidden_both_halves_must_match",
+              false
+            ],
+            [
+              "test_hidden_two_episodes_share_a_pair",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from nme.idle_sleep import AdapterStore\n\ndef processed_test_counts(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_episodes = adapter_store.load_processed()\n    total_tests_passed = 0\n    total_tests = 0\n\n    for episode_id in processed_episodes:\n        episode_path = episodes_path / episode_id\n        if episode_path.exists():\n            with open(episode_path, 'r') as file:\n                episode_data = json.load(file)\n                total_tests_passed += episode_data.get('verifier_tests_passed', 0)\n                total_tests += episode_data.get('verifier_tests_total', 0)\n\n    return total_tests_passed, total_tests",
+          "outcomes": [
+            [
+              "test_hidden_two_processed",
+              false
+            ],
+            [
+              "test_hidden_one_processed",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ],
+            [
+              "test_hidden_ids_missing_from_the_log",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import Any, Mapping\n\nimport nme.idle_sleep\n\ndef log_repair(episodes_path: Path, state_dir: Path, task_id: str, prompt: str, completion: str, before_code: str, after_code: str) -> Mapping[str, Any]:\n    adapter_store = nme.idle_sleep.AdapterStore(state_dir)\n    episode_id = str(nme.idle_sleep.generate_episode_id())\n    active_info = adapter_store.active_info()\n    stage = active_info.get(\"generation\", 0) if active_info else 0\n\n    episode = {\n        \"episode_id\": episode_id,\n        \"task_id\": task_id,\n        \"prompt\": prompt,\n        \"completion\": completion,\n        \"before_code\": before_code,\n        \"after_code\": after_code,\n        \"stage\": stage,\n    }\n\n    episodes_path.parent.mkdir(parents=True, exist_ok=True)\n    with episodes_path.open(\"a\") as f:\n        f.write(json.dumps(episode) + \"\\n\")\n\n    adapter_store.mark_processed([episode_id])\n    return episode",
+          "outcomes": [
+            [
+              "test_hidden_episode_is_logged_and_processed",
+              false
+            ],
+            [
+              "test_hidden_no_active_adapter",
+              false
+            ],
+            [
+              "test_hidden_diff_and_id",
+              false
+            ],
+            [
+              "test_hidden_second_call_adds_to_both",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from pathlib import Path\nfrom typing import List, Tuple\n\ndef diffs_in_history(episodes_path: str, state_dir: str) -> List[Tuple[str, str]]:\n    episodes_path = Path(episodes_path)\n    state_dir = Path(state_dir)\n    history_path = state_dir / \"sleep_history.jsonl\"\n\n    with episodes_path.open(\"r\") as f:\n        episodes = {line.strip() for line in f}\n\n    diffs = []\n    with history_path.open(\"r\") as f:\n        for line in f:\n            record = json.loads(line)\n            if \"episode_id\" in record and record[\"episode_id\"] in episodes:\n                diffs.append((record[\"episode_id\"], record[\"diff\"]))\n\n    return diffs",
+          "outcomes": [
+            [
+              "test_hidden_file_order",
+              false
+            ],
+            [
+              "test_hidden_records_without_the_field",
+              false
+            ],
+            [
+              "test_hidden_repeated_id_gives_one_diff",
+              false
+            ],
+            [
+              "test_hidden_unknown_id_is_ignored",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          0,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          0,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 0,
+      "total": 40
+    },
+    "docs": {
+      "by_stage": {
+        "-1": [
+          8,
+          40
+        ]
+      },
+      "generation_seconds": 78.92883224200341,
+      "member_recall": {
+        "adapter_store": [
+          16,
+          24
+        ],
+        "episode_log": [
+          31,
+          37
+        ],
+        "missing": {
+          "cross_api_004_ids_at_active_generation": [
+            "episode_id",
+            "read_episodes",
+            "stage",
+            "AdapterStore",
+            "active_info"
+          ],
+          "cross_api_005_activate_with_count": [
+            "read_episodes",
+            "verified",
+            "AdapterStore",
+            "active_info",
+            "set_active"
+          ],
+          "cross_api_008_log_repair": [
+            "active_info"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "diff",
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.2,
+      "passed": 8,
+      "rows": [
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\nfrom typing import Iterable, Mapping, Sequence\n\nfrom nme.idle_sleep import read_episodes, AdapterStore\n\ndef unprocessed_verified_ids(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    verified_episodes = [ep for ep in episodes if ep.verified]\n    adapter_store = AdapterStore(state_dir)\n    processed_episodes = adapter_store.load_processed()\n    unprocessed_verified_ids = [\n        ep.episode_id for ep in verified_episodes if ep.episode_id not in processed_episodes\n    ]\n    return sorted(unprocessed_verified_ids)",
+          "outcomes": [
+            [
+              "test_hidden_processed_ids_are_left_out",
+              true
+            ],
+            [
+              "test_hidden_fresh_store",
+              true
+            ],
+            [
+              "test_hidden_failed_episodes_are_left_out",
+              true
+            ],
+            [
+              "test_hidden_unverifiable_episode_is_left_out",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\nfrom typing import Iterable\n\nfrom nme.idle_sleep import sleep\n\ndef process_verified(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    new_ids = set()\n\n    for episode in read_episodes(episodes_path):\n        if episode.verified and episode.episode_id not in processed_ids:\n            new_ids.add(episode.episode_id)\n            adapter_store.append_history(episode.to_dict())\n\n    adapter_store.mark_processed(new_ids)\n    return len(new_ids)",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\nfrom typing import Any, Mapping, Sequence\n\nfrom nme.idle_sleep import sleep\n\ndef store_replay_pairs(episodes_path, state_dir):\n    adapter_store = AdapterStore(state_dir)\n    episodes = read_episodes(episodes_path)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    for episode in episodes:\n        if episode.verified:\n            promoted_pairs.append((episode.prompt, episode.completion))\n    adapter_store.append_promoted_pairs(promoted_pairs)\n    return len(promoted_pairs)",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\nfrom typing import Mapping\n\nfrom nme.idle_sleep import AdapterStore, SleepEpisode\n\ndef record_test_total(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    passed_tests = sum(episode.verifier_tests_passed for episode in episodes if episode.verified)\n    adapter_store = AdapterStore(state_dir)\n    adapter_store.append_history({'event': 'tests', 'passed': passed_tests})\n    return passed_tests",
+          "outcomes": [
+            [
+              "test_hidden_sum_is_returned_and_recorded",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_do_not_count",
+              false
+            ],
+            [
+              "test_hidden_history_is_appended_to",
+              false
+            ],
+            [
+              "test_hidden_unverifiable_episode_does_not_count",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nfrom pathlib import Path\nfrom typing import Any, Mapping, Sequence\n\nimport numpy as np\n\ndef _jsonable(value: Any) -> Any:\n    if isinstance(value, dict):\n        return {str(k): _jsonable(v) for k, v in value.items()}\n    if isinstance(value, (list, tuple)):\n        return [_jsonable(v) for v in value]\n    if isinstance(value, (bool, np.bool_)):\n        return bool(value)\n    if isinstance(value, (int, np.integer)):\n        return int(value)\n    if isinstance(value, (float, np.floating)):\n        return float(value)\n    if isinstance(value, Path):\n        return str(value)\n    return value\n\n\ndef _append_jsonl(path: Path, record: Mapping[str, Any], *, fsync: bool = False) -> None:\n    path.parent.mkdir(parents=True, exist_ok=True)\n    line = json.dumps(_jsonable(record), sort_keys=True)\n    with path.open(\"a\", encoding=\"utf-8\") as handle:\n        handle.write(line + \"\\n\")\n        handle.flush()\n        if fsync:\n            os.fsync(handle.fileno())\n\n\n@dataclass(frozen=True)\nclass SleepEpisode:\n    \"\"\"One logged local-use episode: prompt, diff and real verifier outcome.\"\"\"\n\n    episode_id: str\n    task_id: str\n    stage: int\n    prompt: str\n    completion: str\n    diff: str\n    verifier_pass: bool\n    verifier_score: float = 0.0\n    verifier_tests_passed: int = 0\n    verifier_tests_total: int = 0\n    source: str = \"local_use\"\n    created_at: float = 0.0\n    metadata: dict[str, Any] = field(default_factory=dict)\n\n    @property\n    def verified(self) -> bool:\n        return (\n            self.verifier_pass is True\n            and bool(str(self.prompt).strip())\n            and bool(str(self.completion).strip())\n        )\n\n    def to_dict(self) -> dict[str, Any]:\n        return {\n            \"episode_id\": self.episode_id,\n            \"task_id\": self.task_id,\n            \"stage\": int(self.stage),\n            \"prompt\": self.prompt,\n            \"completion\": self.completion,\n            \"diff\": self.diff,\n            \"verifier_pass\": bool(self.verifier_pass),\n            \"verifier_score\": float(self",
+          "outcomes": [],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nimport time\nfrom pathlib import Path\nfrom typing import Any, Mapping, Sequence\n\nimport numpy as np\n\ndef _jsonable(value: Any) -> Any:\n    if isinstance(value, dict):\n        return {str(k): _jsonable(v) for k, v in value.items()}\n    if isinstance(value, (list, tuple)):\n        return [_jsonable(v) for v in value]\n    if isinstance(value, (bool, np.bool_)):\n        return bool(value)\n    if isinstance(value, (int, np.integer)):\n        return int(value)\n    if isinstance(value, (float, np.floating)):\n        return float(value)\n    if isinstance(value, Path):\n        return str(value)\n    return value\n\n\ndef _append_jsonl(path: Path, record: Mapping[str, Any], *, fsync: bool = False) -> None:\n    path.parent.mkdir(parents=True, exist_ok=True)\n    line = json.dumps(_jsonable(record), sort_keys=True)\n    with path.open(\"a\", encoding=\"utf-8\") as handle:\n        handle.write(line + \"\\n\")\n        handle.flush()\n        if fsync:\n            os.fsync(handle.fileno())\n\n\nclass AdapterStore:\n    \"\"\"State directory: adapter files, active pointer, history, replay pairs.\"\"\"\n\n    def __init__(self, state_dir: str | Path):\n        self.root = Path(state_dir)\n        self.adapters_dir = self.root / \"adapters\"\n        self.adapters_dir.mkdir(parents=True, exist_ok=True)\n        self.active_path = self.root / \"active.json\"\n        self.history_path = self.root / \"sleep_history.jsonl\"\n        self.processed_path = self.root / \"processed_episodes.json\"\n        self.replay_path = self.root / \"promoted_replay.jsonl\"\n\n    def adapter_path(self, name: str) -> Path:\n        return self.adapters_dir / f\"{name}.pt\"\n\n    def active_info(self) -> dict[str, Any] | None:\n        if not self.active_path.exists():\n            return None\n        try:\n            data = json.loads(self.active_path.read_text(encoding=\"utf-8\"))\n        except Exception:\n            return None\n        return data if isinstance(data, dict) else None\n\n    def set_active(\n        self,\n        name: str,\n        *,\n        generation: int,\n        metadata: Mapping[str, Any] | None = None,\n    ) -> dict[str, Any",
+          "outcomes": [],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nfrom pathlib import Path\nfrom typing import Iterable, Mapping, Sequence\n\nfrom nme.idle_sleep import read_episodes, AdapterStore\n\ndef promoted_episode_ids(episodes_path: str, state_dir: str) -> Iterable[str]:\n    adapter_store = AdapterStore(state_dir)\n    promoted_pairs = adapter_store.load_promoted_pairs()\n    episodes = read_episodes(episodes_path)\n    promoted_ids = set()\n    for episode in episodes:\n        if (episode.prompt, episode.completion) in promoted_pairs:\n            promoted_ids.add(episode.episode_id)\n    return promoted_ids",
+          "outcomes": [
+            [
+              "test_hidden_matching_pairs",
+              false
+            ],
+            [
+              "test_hidden_both_halves_must_match",
+              false
+            ],
+            [
+              "test_hidden_two_episodes_share_a_pair",
+              false
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nfrom pathlib import Path\nfrom typing import Tuple\n\nfrom nme.idle_sleep import read_episodes, AdapterStore\n\ndef processed_test_counts(episodes_path: str, state_dir: str) -> Tuple[int, int]:\n    adapter_store = AdapterStore(state_dir)\n    processed_ids = adapter_store.load_processed()\n    episodes = read_episodes(episodes_path)\n    processed_episodes = [ep for ep in episodes if ep.episode_id in processed_ids]\n    total_tests_passed = sum(ep.verifier_tests_passed for ep in processed_episodes)\n    total_tests_total = sum(ep.verifier_tests_total for ep in processed_episodes)\n    return total_tests_passed, total_tests_total",
+          "outcomes": [
+            [
+              "test_hidden_two_processed",
+              true
+            ],
+            [
+              "test_hidden_one_processed",
+              true
+            ],
+            [
+              "test_hidden_failed_episodes_are_included",
+              true
+            ],
+            [
+              "test_hidden_ids_missing_from_the_log",
+              true
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 4,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport json\nimport os\nimport time\nfrom pathlib import Path\nfrom typing import Any, Mapping, Sequence\n\nimport numpy as np\nfrom nme.idle_sleep import new_episode_id\n\nfrom .dataclasses import SleepEpisode\nfrom .adapter_store import AdapterStore\nfrom .utils import make_patch_diff, append_episode\n\ndef log_repair(episodes_path, state_dir, task_id, prompt, completion, before_code, after_code):\n    episode_id = new_episode_id(task_id)\n    diff = make_patch_diff(before_code, after_code)\n    stage = 0  # Assuming no active adapter for now\n    adapter_store = AdapterStore(state_dir)\n    adapter_store.mark_processed([episode_id])\n    episode = SleepEpisode(\n        episode_id=episode_id,\n        task_id=task_id,\n        stage=stage,\n        prompt=prompt,\n        completion=completion,\n        diff=diff,\n        verifier_pass=True,  # Assuming the repair passed the verifier\n    )\n    return append_episode(episodes_path, episode)",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "from __future__ import annotations\n\nimport difflib\nimport json\nimport os\nimport time\nfrom pathlib import Path\nfrom typing import Any, Mapping, Sequence\n\nimport numpy as np\n\nfrom nme.idle_sleep import SleepEpisode, read_episodes, append_episode\n\ndef diffs_in_history(episodes_path, state_dir):\n    episodes = read_episodes(episodes_path)\n    episode_ids = {episode.episode_id for episode in episodes}\n    \n    history_path = Path(state_dir) / \"sleep_history.jsonl\"\n    history_records = read_episodes(history_path)\n    \n    diffs = []\n    for record in history_records:\n        if record.get(\"episode_id\") in episode_ids:\n            diffs.append(record)\n    \n    return diffs",
+          "outcomes": [
+            [
+              "test_hidden_file_order",
+              false
+            ],
+            [
+              "test_hidden_records_without_the_field",
+              false
+            ],
+            [
+              "test_hidden_repeated_id_gives_one_diff",
+              false
+            ],
+            [
+              "test_hidden_unknown_id_is_ignored",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          4,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          4,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 2,
+      "total": 40
+    },
+    "frozen": {
+      "by_stage": {
+        "-1": [
+          0,
+          40
+        ]
+      },
+      "generation_seconds": 54.3448575809889,
+      "member_recall": {
+        "adapter_store": [
+          0,
+          24
+        ],
+        "episode_log": [
+          9,
+          37
+        ],
+        "missing": {
+          "cross_api_000_unprocessed_verified_ids": [
+            "episode_id",
+            "read_episodes",
+            "verified",
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_001_process_verified": [
+            "read_episodes",
+            "verified",
+            "AdapterStore",
+            "load_processed",
+            "mark_processed"
+          ],
+          "cross_api_002_store_replay_pairs": [
+            "read_episodes",
+            "verified",
+            "AdapterStore",
+            "append_promoted_pairs",
+            "load_promoted_pairs"
+          ],
+          "cross_api_003_record_test_total": [
+            "read_episodes",
+            "verified",
+            "verifier_tests_passed",
+            "AdapterStore",
+            "append_history"
+          ],
+          "cross_api_004_ids_at_active_generation": [
+            "episode_id",
+            "read_episodes",
+            "stage",
+            "AdapterStore",
+            "active_info"
+          ],
+          "cross_api_005_activate_with_count": [
+            "read_episodes",
+            "verified",
+            "AdapterStore",
+            "active_info",
+            "set_active"
+          ],
+          "cross_api_006_promoted_episode_ids": [
+            "read_episodes",
+            "AdapterStore",
+            "load_promoted_pairs"
+          ],
+          "cross_api_007_processed_test_counts": [
+            "read_episodes",
+            "verifier_tests_passed",
+            "verifier_tests_total",
+            "AdapterStore",
+            "load_processed"
+          ],
+          "cross_api_008_log_repair": [
+            "SleepEpisode",
+            "append_episode",
+            "diff",
+            "make_patch_diff",
+            "new_episode_id",
+            "verifier_pass",
+            "AdapterStore",
+            "active_info",
+            "mark_processed"
+          ],
+          "cross_api_009_diffs_in_history": [
+            "diff",
+            "episode_id",
+            "read_episodes",
+            "AdapterStore",
+            "read_history"
+          ]
+        }
+      },
+      "pass_rate": 0.0,
+      "passed": 0,
+      "rows": [
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import idle_sleep\n\ndef unprocessed_verified_ids(episodes_path, state_dir):\n    verified_ids = set()\n    processed_ids = set()\n\n    # Load verified episodes\n    with open(episodes_path, 'r') as f:\n        for line in f:\n            episode = json.loads(line)\n            if episode['verified']:\n                verified_ids.add(episode['id'])\n\n    # Load processed episodes\n    processed_file_path = os.path.join(state_dir, 'processed_episodes.json')\n    if os.path.exists(processed_file_path):\n        with open(processed_file_path, 'r') as f:\n            processed_ids = set(json.load(f))\n\n    # Find unprocessed verified episodes\n    unprocessed_ids = verified_ids - processed_ids\n\n    # Save processed episodes\n    with open(processed_file_path, 'w') as f:\n        json.dump(list(unprocessed_ids), f)\n\n    return sorted(list(unprocessed_ids))",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_000_unprocessed_verified_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import idle_sleep\n\ndef process_verified(episodes_path, state_dir):\n    verified_ids = set()\n    if os.path.exists(state_dir):\n        with open(state_dir, 'r') as f:\n            verified_ids.update(json.load(f))\n    \n    with open(episodes_path, 'r') as f:\n        for line in f:\n            episode_id = line.strip()\n            if episode_id not in verified_ids:\n                verified_ids.add(episode_id)\n                idle_sleep(1)  # Assuming idle_sleep is used to simulate processing time\n    \n    with open(state_dir, 'w') as f:\n        json.dump(list(verified_ids), f)\n    \n    return len(verified_ids)",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_001_process_verified",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nfrom nme.idle_sleep import idle_sleep\n\ndef store_replay_pairs(episodes_path, state_dir):\n    promoted_replay_pairs = []\n    for episode_file in sorted(os.listdir(episodes_path)):\n        episode_path = os.path.join(episodes_path, episode_file)\n        if os.path.isfile(episode_path):\n            with open(episode_path, 'r') as file:\n                prompt, completion = file.readline().strip().split('\\t')\n                promoted_replay_pairs.append((prompt, completion))\n    adapter_store = load_adapter_store(state_dir)  # Assuming load_adapter_store is defined elsewhere\n    adapter_store.promoted_replay_pairs.extend(promoted_replay_pairs)\n    save_adapter_store(state_dir, adapter_store)  # Assuming save_adapter_store is defined elsewhere\n    return len(adapter_store.promoted_replay_pairs)",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_002_store_replay_pairs",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import json\nfrom nme.idle_sleep import load_state, save_state\n\ndef record_test_total(episodes_path, state_dir):\n    episodes = json.load(open(episodes_path, 'r'))\n    passed_tests = sum(episode['tests_passed'] for episode in episodes)\n    state = load_state(state_dir)\n    state['sleep_history'].append({'event': 'tests', 'passed': passed_tests})\n    save_state(state_dir, state)\n    return passed_tests",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_003_record_test_total",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import get_active_adapter_generation\n\ndef ids_at_active_generation(episodes_path, state_dir):\n    active_generation = get_active_adapter_generation(state_dir)\n    if active_generation is None:\n        active_generation = 0\n    \n    ids = []\n    for filename in os.listdir(episodes_path):\n        if filename.endswith('.json'):\n            episode_path = os.path.join(episodes_path, filename)\n            with open(episode_path, 'r') as file:\n                episode_data = json.load(file)\n                if episode_data['stage'] == active_generation:\n                    ids.append(episode_data['id'])\n    \n    return ids",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_004_ids_at_active_generation",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import get_active_generation, get_verified_episodes_count\n\ndef activate_with_count(episodes_path, state_dir, name):\n    active_generation = get_active_generation(state_dir)\n    new_generation = active_generation + 1 if active_generation is not None else 0\n    verified_episodes_count = get_verified_episodes_count(episodes_path)\n    metadata = {'verified': verified_episodes_count}\n    new_active_info = {'name': name, 'generation': new_generation, 'metadata': metadata}\n    with open(os.path.join(state_dir, 'active_adapter.json'), 'w') as f:\n        json.dump(new_active_info, f)\n    return new_active_info",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_005_activate_with_count",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nfrom nme.idle_sleep import load_replay_pairs, load_episode_log\n\ndef promoted_episode_ids(episodes_path, state_dir):\n    promoted_pairs = load_replay_pairs(state_dir)\n    episode_log = load_episode_log(episodes_path)\n    promoted_ids = [episode_id for episode_id, (prompt, completion) in episode_log if (prompt, completion) in promoted_pairs]\n    return promoted_ids",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_006_promoted_episode_ids",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import get_processed_episodes, get_verifier_test_counts\n\ndef processed_test_counts(episodes_path, state_dir):\n    processed_episodes = get_processed_episodes(state_dir)\n    total_tests_passed = 0\n    total_tests = 0\n\n    for episode_id in processed_episodes:\n        episode_path = os.path.join(episodes_path, f\"{episode_id}.json\")\n        if os.path.exists(episode_path):\n            with open(episode_path, 'r') as file:\n                episode_data = json.load(file)\n                tests_passed, tests_total = get_verifier_test_counts(episode_data)\n                total_tests_passed += tests_passed\n                total_tests += tests_total\n\n    return total_tests_passed, total_tests",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_007_processed_test_counts",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import generate_episode_id, get_active_adapter_id, set_processed_episode\n\ndef log_repair(episodes_path, state_dir, task_id, prompt, completion, before_code, after_code):\n    episode_id = generate_episode_id()\n    stage = get_active_adapter_id(state_dir) or 0\n    episode = {\n        \"episode_id\": episode_id,\n        \"task_id\": task_id,\n        \"prompt\": prompt,\n        \"completion\": completion,\n        \"before_code\": before_code,\n        \"after_code\": after_code,\n        \"stage\": stage\n    }\n    with open(episodes_path, 'a') as f:\n        f.write(json.dumps(episode) + '\\n')\n    set_processed_episode(state_dir, episode_id)\n    return episode",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_008_log_repair",
+          "tests_passed": 0,
+          "tests_total": 4
+        },
+        {
+          "code": "import os\nimport json\nfrom nme.idle_sleep import get_episode_log, get_history_records\n\ndef diffs_in_history(episodes_path, state_dir):\n    episode_log = get_episode_log(episodes_path)\n    history_records = get_history_records(state_dir)\n    \n    episode_ids = {record['episode_id'] for record in history_records if 'episode_id' in record}\n    \n    diffs = []\n    for episode in episode_log:\n        if episode['id'] in episode_ids:\n            diffs.append(episode)\n    \n    return diffs",
+          "outcomes": [
+            [
+              "test_solution",
+              false
+            ]
+          ],
+          "stage": -1,
+          "task_id": "cross_api_009_diffs_in_history",
+          "tests_passed": 0,
+          "tests_total": 4
+        }
+      ],
+      "task_checks": {
+        "cross_api_000_unprocessed_verified_ids": [
+          0,
+          4
+        ],
+        "cross_api_001_process_verified": [
+          0,
+          4
+        ],
+        "cross_api_002_store_replay_pairs": [
+          0,
+          4
+        ],
+        "cross_api_003_record_test_total": [
+          0,
+          4
+        ],
+        "cross_api_004_ids_at_active_generation": [
+          0,
+          4
+        ],
+        "cross_api_005_activate_with_count": [
+          0,
+          4
+        ],
+        "cross_api_006_promoted_episode_ids": [
+          0,
+          4
+        ],
+        "cross_api_007_processed_test_counts": [
+          0,
+          4
+        ],
+        "cross_api_008_log_repair": [
+          0,
+          4
+        ],
+        "cross_api_009_diffs_in_history": [
+          0,
+          4
+        ]
+      },
+      "tasks_solved": 0,
+      "total": 40
+    }
+  },
+  "config": {
+    "batch_size": 2,
+    "max_new_tokens": 512,
+    "max_seq_len": 3072,
+    "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+    "repetition_penalty": 1.0,
+    "verifier_hash_seeds": [
+      0,
+      1,
+      2
+    ],
+    "verifier_timeout": null
+  },
+  "elapsed_seconds": 533.0075838850171,
+  "finished": true,
+  "longest_prompt_tokens": 2726,
+  "peak_vram_gb": 5.991953408,
+  "phase": "0",
+  "slots": {
+    "am_seed0": [
+      "93e39d0b076ecfc2",
+      "efcafb5d893a1e3b"
+    ],
+    "am_seed2": [
+      "5d95785c084b747d",
+      "efcafb5d893a1e3b"
+    ],
+    "kv_full_seed0": [
+      "4c7fae7ca1e4dfbd",
+      "4ed0a88d9a6c935e"
+    ]
+  },
+  "tasks_sha256": "ee6c66d73524b9baa15de37a3ad4e1e65183be22b219bec81fcf9a617ada901d"
+}

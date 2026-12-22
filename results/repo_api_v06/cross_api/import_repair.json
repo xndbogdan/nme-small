@@ -1,0 +1,98 @@
+{
+ "am_seed0:A": {
+  "checks": 1,
+  "solved": 0,
+  "by_task": {
+   "unprocessed_verified_ids": 1,
+   "process_verified": 0,
+   "store_replay_pairs": 0,
+   "record_test_total": 0,
+   "ids_at_active_generation": 0,
+   "activate_with_count": 0,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 0,
+   "log_repair": 0,
+   "diffs_in_history": 0
+  }
+ },
+ "am_seed0:B": {
+  "checks": 0,
+  "solved": 0,
+  "by_task": {
+   "unprocessed_verified_ids": 0,
+   "process_verified": 0,
+   "store_replay_pairs": 0,
+   "record_test_total": 0,
+   "ids_at_active_generation": 0,
+   "activate_with_count": 0,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 0,
+   "log_repair": 0,
+   "diffs_in_history": 0
+  }
+ },
+ "am_seed2:A": {
+  "checks": 1,
+  "solved": 0,
+  "by_task": {
+   "unprocessed_verified_ids": 1,
+   "process_verified": 0,
+   "store_replay_pairs": 0,
+   "record_test_total": 0,
+   "ids_at_active_generation": 0,
+   "activate_with_count": 0,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 0,
+   "log_repair": 0,
+   "diffs_in_history": 0
+  }
+ },
+ "am_seed2:B": {
+  "checks": 0,
+  "solved": 0,
+  "by_task": {
+   "unprocessed_verified_ids": 0,
+   "process_verified": 0,
+   "store_replay_pairs": 0,
+   "record_test_total": 0,
+   "ids_at_active_generation": 0,
+   "activate_with_count": 0,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 0,
+   "log_repair": 0,
+   "diffs_in_history": 0
+  }
+ },
+ "docs": {
+  "checks": 19,
+  "solved": 3,
+  "by_task": {
+   "unprocessed_verified_ids": 4,
+   "process_verified": 2,
+   "store_replay_pairs": 3,
+   "record_test_total": 4,
+   "ids_at_active_generation": null,
+   "activate_with_count": null,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 4,
+   "log_repair": 2,
+   "diffs_in_history": 0
+  }
+ },
+ "frozen": {
+  "checks": 0,
+  "solved": 0,
+  "by_task": {
+   "unprocessed_verified_ids": 0,
+   "process_verified": 0,
+   "store_replay_pairs": 0,
+   "record_test_total": 0,
+   "ids_at_active_generation": 0,
+   "activate_with_count": 0,
+   "promoted_episode_ids": 0,
+   "processed_test_counts": 0,
+   "log_repair": 0,
+   "diffs_in_history": 0
+  }
+ }
+}

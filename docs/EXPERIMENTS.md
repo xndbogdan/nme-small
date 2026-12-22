@@ -2161,3 +2161,36 @@ Section 16 put both cartridges on every prompt, but each of its tasks needed onl
 **Also reported, deciding nothing:** the share of the reference's API members that appear in the answers, per API. It shows whether an arm lost one API or knew both and combined them wrongly. If phase 1 runs, the 14B with both documents in the prompt (`--phase reference`) is a capability reference.
 
 **Limits known in advance.** Ten tasks and greedy decoding give one sample per task. The two pairs share their stage-B cartridge, so they are not independent. The tasks were written by the same author as the rules, knowing what the frozen 7B can guess.
+
+#### Result: phase 0 failed, so the experiment stopped before any arm with both cartridges
+
+One run, 9 minutes, 6.0 GB peak VRAM. The reloaded cartridges, routed, gave section 13's saved locked answers.
+
+| Arm | Checks, of 40 | Tasks solved, of 10 | Needed | |
+|---|---|---|---|---|
+| Frozen, both documents in the prompt | **8** | 2 | at least 32 and 7 | **failed** |
+| Frozen, nothing | 0 | 0 | at most 8 and 1 | met |
+| Cartridge A alone, seeds 0 and 2 | 0, 0 | 0, 0 | the same | met |
+| Cartridge B alone (shared by both seeds) | 0 | 0 | the same | met |
+
+**The frozen 7B cannot do these tasks from the documents**, so a low score with both cartridges could not have been told from a model that cannot use the APIs. Phase 1 and the 14B reference were not run, and **whether the two cartridges compose is still untested.**
+
+**Why** (read from the saved answers after the decision; exploratory). The 8 failed answers with both documents show three problems:
+- **Imports.** Four import a name that does not exist (`from nme.idle_sleep import sleep`), import from invented modules, or omit a name they use. The documents show the code but not the module's import line. That was this plan's choice, made to stop guessing.
+- **Copying.** Two copy the document into the answer until the 512-token limit and never reach the function.
+- **Ordinary mistakes,** some in the same answers as the import problems. Among them a set returned where file order is asked for, a count of new ids instead of all, and the history file read with `read_episodes`.
+
+**Imports are not the whole cause.** With the six correct API imports put into the saved answers, the two-document arm gets 19/40 checks and 3/10 tasks, still under both bars (`scripts/cross_api_import_repair.py`; the other arms get 0 or 1). Repairing an answer is not the same as showing the import line in the prompt, which would also have changed the rest of the answer.
+
+**One descriptive result on the cartridges.** They had never been scored without an import line. Members of the reference solutions that appear in the answers:
+
+| Arm | Episode-log API, of 37 | Adapter-store API, of 24 |
+|---|---|---|
+| Frozen, nothing | 9 | 0 |
+| Cartridge A alone (seed 0, seed 2) | 35, 36 | 2, 2 |
+| Cartridge B alone | 10 | 22 |
+| Frozen, both documents | 31 | 16 |
+
+Each cartridge brings back its own API's names, almost only its own, and without a hint in the stub. This counts names, not correct use, and part of the frozen count comes from ordinary words such as `prompt`.
+
+Results: `results/repo_api_v06/cross_api/` and the decision record `docs/v06_phase0.json`.

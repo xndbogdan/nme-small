@@ -1,0 +1,57 @@
+{
+  "checks": {
+    "am_seed0:A": true,
+    "am_seed0:B": true,
+    "am_seed2:A": true,
+    "am_seed2:B": true,
+    "docs": false,
+    "frozen": true
+  },
+  "go": false,
+  "phase0_summary_sha256": "0566e522dd7ff31025a077f8c3b4a7f5b7171d71ac28084b18cc4560f434a684",
+  "scores": {
+    "am_seed0:A": {
+      "checks": [
+        0,
+        40
+      ],
+      "tasks_solved": 0
+    },
+    "am_seed0:B": {
+      "checks": [
+        0,
+        40
+      ],
+      "tasks_solved": 0
+    },
+    "am_seed2:A": {
+      "checks": [
+        0,
+        40
+      ],
+      "tasks_solved": 0
+    },
+    "am_seed2:B": {
+      "checks": [
+        0,
+        40
+      ],
+      "tasks_solved": 0
+    },
+    "docs": {
+      "checks": [
+        8,
+        40
+      ],
+      "tasks_solved": 2
+    },
+    "frozen": {
+      "checks": [
+        0,
+        40
+      ],
+      "tasks_solved": 0
+    }
+  },
+  "tasks_sha256": "ee6c66d73524b9baa15de37a3ad4e1e65183be22b219bec81fcf9a617ada901d"
+}
