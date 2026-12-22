@@ -36,7 +36,9 @@ from nme.kv_cartridge import CartridgeSlot, CartridgeState, KvCartridgeBackbone 
 def joint_slot(backbone, stages=(0, 1)) -> CartridgeSlot:
     """The stages' whole document turns, back to back, encoded in one pass."""
     ids = [i for s in stages for i in backbone.doc_ids(s)]
-    keys, values = backbone._capture_doc_kv(ids)
+    backbone.model.eval()
+    with drv.torch.no_grad():
+        keys, values = backbone._capture_doc_kv(ids)
     return CartridgeSlot(
         keys=keys, values=values, beta=None, logical_len=len(ids), n_frozen=1,
         meta={"init": "kv_full", "joint_stages": list(stages)},
