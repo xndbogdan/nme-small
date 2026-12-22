@@ -2212,3 +2212,7 @@ CPU tests check that the reference fails all 4 checks of its task when the field
 **What this set can and cannot show.** It asks for less than set 1: with the entry points given, stage A's part is mostly three field names, and combining the two takes one line. A pass would mean that the two cartridges can both be read within one short function, not that the model can write larger programs across two APIs. And if cartridge B alone, or the frozen model, guesses the fields after all, phase 0 fails and the experiment stops again.
 
 If the set gets that far, the 14B reference runs after phase 1. Records: `docs/v06_phase0_set2.json` and `results/repo_api_v06/cross_api_set2/`.
+
+#### Task set 2, phase 0: passed
+
+One run, 6 minutes. The reloaded cartridges gave the saved answers again. With both documents in the prompt the frozen 7B solves 40/40 checks and 10/10 tasks. The frozen model with nothing, cartridge A alone and cartridge B alone each solve 0/40. So phase 1 needs at least 12 checks to compose and 30 to be close to the documents, in both pairs. This record was committed before phase 1 was started.
