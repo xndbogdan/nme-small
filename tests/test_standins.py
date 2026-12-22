@@ -149,3 +149,32 @@ def test_phase_1_needs_a_matching_go():
     for record, tasks, turns in (({**go, "go": False}, "t", "s"), (go, "x", "s"), (go, "t", "x")):
         with pytest.raises(SystemExit):
             se.check_go(record, tasks, turns)
+
+
+def test_amended_bars_are_quarters_of_the_gap():
+    phase0 = {"docs": arm(66), "joined": arm(28), "behind_a": arm(62), "frozen": arm(0), "a_alone": arm(4), "b_alone": arm(0)}
+    assert not ca.standins_gate(phase0)["go"]
+    got = ca.standins_amendment(phase0)
+    assert got["go"] and (got["recovers_at_least"], got["fails_at_most"]) == (54, 36)
+    # Section 18's own numbers give section 18's bounds.
+    old = ca.standins_amendment({**phase0, "joined": arm(24), "behind_a": arm(40)})
+    assert (old["recovers_at_least"], old["fails_at_most"]) == (36, 28)
+    for bad in ({"docs": arm(63)}, {"frozen": arm(17)}, {"behind_a": arm(28)}):
+        assert not ca.standins_amendment({**phase0, **bad})["go"]
+    names = ("prose", "math", "physics", "ast_tools", "idle_check", "gate_report")
+    bars = {k: got[k] for k in ("recovers_at_least", "fails_at_most")}
+    v = ca.standins_verdict(dict(zip(names, map(arm, (54, 60, 54, 62, 36, 53)))), **bars)
+    assert v["branch"] == "independent"
+    assert [v["levels"][n] for n in names] == ["recovers"] * 4 + ["fails", "partial"]
+    v = ca.standins_verdict(dict(zip(names, map(arm, (53, 60, 54, 62, 36, 30)))), **bars)
+    assert (v["branch"], v["dict_style_explanation"]) == ("couple_or_recompute", "supported")
+
+
+def test_the_amended_record_is_the_one_phase_0_gives(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    got = se.amend(root / "results/repo_api_v06/standins/phase0.json", root / "docs/v06_standins_phase0.json",
+                   tmp_path / "a.json")
+    import json
+
+    assert got == json.loads((root / "docs/v06_standins_amended.json").read_text())
+    se.check_go(got, ca.tasks_sha256(TASKS), got["standins_sha256"])

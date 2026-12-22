@@ -8,7 +8,9 @@ encoded behind some text of exactly A's token count, which is cut off again.
   --phase 0  both documents in the task message, nothing, A alone, B alone,
              ``joined`` (B encoded alone) and ``behind_a``; writes the go /
              stop record (--decision)
-  --phase 1  B behind each of the six stand-ins; needs a "go" record
+  --phase 1  B behind each of the six stand-ins.  Phase 0 failed on a badly
+             set bar, so this needs the amended record, which ``amend`` made
+             from phase 0's summary
 """
 
 from __future__ import annotations
@@ -84,18 +86,30 @@ def check_go(decision: dict, tasks_sha: str, turns_sha: str) -> None:
         raise SystemExit("the tasks or stand-ins are not the ones registered with phase 0")
 
 
+def amend(phase0_path: Path, record_path: Path, out: Path) -> dict:
+    """The amended record, from the phase-0 summary the failed record names."""
+    phase0, record = json.loads(phase0_path.read_text()), json.loads(record_path.read_text())
+    if record["phase0_summary_sha256"] != cae.sha256(phase0_path) or not phase0.get("finished"):
+        raise SystemExit("not the phase-0 summary the record was made from")
+    amended = ca.standins_amendment(phase0["arms"])
+    amended.update({k: record[k] for k in ("tasks_sha256", "standins_sha256", "slots", "phase0_summary_sha256")})
+    _atomic_write_json(out, amended)
+    return amended
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--phase", choices=("0", "1"), required=True)
     ap.add_argument("--run", type=Path, required=True, help="the finished kv_full run dir")
     ap.add_argument("--decision", type=Path, default=ROOT / "docs" / "v06_standins_phase0.json")
+    ap.add_argument("--amended", type=Path, default=ROOT / "docs" / "v06_standins_amended.json")
     ap.add_argument("--out", type=Path, required=True)
     opts = ap.parse_args()
     if opts.phase == "0" and opts.decision.exists():
         ap.error(f"{opts.decision} exists: phase 0 has been decided")
     tasks = ca.make_cross_api_tasks_3()
     tasks_sha = ca.tasks_sha256(tasks)
-    decision = None if opts.phase == "0" else json.loads(opts.decision.read_text())
+    decision = None if opts.phase == "0" else json.loads(opts.amended.read_text())
     summary, state = cae.load_run(opts.run)
     config = {k: summary["config"].get(k) for k in cae.CONFIG_KEYS}
     args = argparse.Namespace(max_new_tokens=config["max_new_tokens"], batch_size=config["batch_size"])
@@ -156,7 +170,8 @@ def main() -> None:
     if drv.torch.cuda.is_available():
         payload["peak_vram_gb"] = drv.torch.cuda.max_memory_allocated() / 1e9
     if opts.phase == "1":
-        payload["verdict"] = ca.standins_verdict(payload["arms"])
+        payload["bars"] = {k: decision[k] for k in ("recovers_at_least", "fails_at_most")}
+        payload["verdict"] = ca.standins_verdict(payload["arms"], **payload["bars"])
         print(json.dumps(payload["verdict"], indent=2), flush=True)
     save(finished=True)
     if opts.phase == "0":

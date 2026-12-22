@@ -2469,3 +2469,17 @@ By the stop rule the experiment ends here. **Whether a neutral stand-in works is
 - **One task leaks.** A alone solves `scores_or_totals`: it guesses `consolidation_done` from the wording.
 
 Results: `results/repo_api_v06/standins/phase0.json` and the record `docs/v06_standins_phase0.json`.
+
+#### Amendment after phase 0: the bars become shares of the gap
+
+Made after phase 0's scores were seen and before any stand-in was scored on these tasks, with the user's agreement. The failed record stays as it is; the amended one is `docs/v06_standins_amended.json`.
+
+| | Registered | Amended |
+|---|---|---|
+| A stand-in recovers | at least 72 of 80 | at least **54** |
+| A stand-in fails | at most 56 of 80 | at most **36** |
+| Condition on `behind_a` | at least 72 | none; it sets the scale |
+
+- **Where the numbers come from:** three quarters and one quarter of the way from `joined` (28) to `behind_a` (62), which is 53.5 and 36.5. The same formula gives section 18's 36 and 28 from its own 24 and 40 (a CPU test checks both).
+- **What does not change:** the tasks, the stand-ins, the order, the other phase-0 conditions, the branch rule (both neutral stand-ins have to recover), `prose` as the stand-in to be used, and the rule for the dict-style explanation. Phase 0 is not repeated.
+- **What this costs.** The bars now rest on two measured scores with one greedy answer per task, and they were chosen knowing those scores. `behind_a` itself is an imperfect target: "recovers" means as good as encoding B behind A, not as good as a model that makes no mistakes.

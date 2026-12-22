@@ -1073,12 +1073,29 @@ def standins_gate(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
             "scores": {n: [int(a["passed"]), int(a["total"]), solved(a)] for n, a in arms.items()}}
 
 
-def standins_verdict(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+def standins_amendment(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The bars amended after phase 0 failed: three quarters and one quarter
+    of the gap from ``joined`` to ``behind_a``, which is what section 18's
+    bounds were.  The other phase-0 conditions stand; ``behind_a`` has no bar
+    of its own any more, since it sets the scale."""
+    checks = {k: v for k, v in standins_gate(arms)["checks"].items() if k != "behind_a_recovers"}
+    low, high = int(arms["joined"]["passed"]), int(arms["behind_a"]["passed"])
+    gap = high - low
+    return {
+        "go": all(checks.values()) and gap > 0, "checks": checks, "joined": low, "behind_a": high,
+        "recovers_at_least": -(-(4 * low + 3 * gap) // 4), "fails_at_most": (4 * low + gap) // 4,
+    }
+
+
+def standins_verdict(
+    arms: Mapping[str, Mapping[str, Any]], *,
+    recovers_at_least: int = RECOVERS_AT_LEAST, fails_at_most: int = FAILS_AT_MOST,
+) -> dict[str, Any]:
     """The branch for the compacted experiment rests on the two neutral
     stand-ins only; the code stand-ins test the dict-style explanation."""
     def level(name):
         passed = int(arms[name]["passed"])
-        return "recovers" if passed >= RECOVERS_AT_LEAST else "fails" if passed <= FAILS_AT_MOST else "partial"
+        return "recovers" if passed >= recovers_at_least else "fails" if passed <= fails_at_most else "partial"
 
     levels = {n: level(n) for names in STANDIN_KINDS.values() for n in names}
     kinds = {k: levels[names[0]] if len({levels[n] for n in names}) == 1 else "mixed"
