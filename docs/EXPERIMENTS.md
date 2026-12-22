@@ -2173,7 +2173,7 @@ One run, 9 minutes, 6.0 GB peak VRAM. The reloaded cartridges, routed, gave sect
 | Cartridge A alone, seeds 0 and 2 | 0, 0 | 0, 0 | the same | met |
 | Cartridge B alone (shared by both seeds) | 0 | 0 | the same | met |
 
-**The frozen 7B cannot do these tasks from the documents**, so a low score with both cartridges could not have been told from a model that cannot use the APIs. Phase 1 and the 14B reference were not run, and **whether the two cartridges compose is still untested.**
+**The frozen 7B cannot do these tasks from the documents**, so a low score with both cartridges could not have been told from a model that cannot use the APIs. Phase 1 and the 14B reference were not run on this set. Task set 2 below answers the question for simpler tasks.
 
 **Why** (read from the saved answers after the decision; exploratory). The 8 failed answers with both documents show three problems:
 - **Imports.** Four import a name that does not exist (`from nme.idle_sleep import sleep`), import from invented modules, or omit a name they use. The documents show the code but not the module's import line. That was this plan's choice, made to stop guessing.
@@ -2216,3 +2216,36 @@ If the set gets that far, the 14B reference runs after phase 1. Records: `docs/v
 #### Task set 2, phase 0: passed
 
 One run, 6 minutes. The reloaded cartridges gave the saved answers again. With both documents in the prompt the frozen 7B solves 40/40 checks and 10/10 tasks. The frozen model with nothing, cartridge A alone and cartridge B alone each solve 0/40. So phase 1 needs at least 12 checks to compose and 30 to be close to the documents, in both pairs. This record was committed before phase 1 was started.
+
+#### Task set 2, phase 1: partial. Two cartridges compose, but lose 40% of the checks
+
+Phase 1 took 5.5 minutes (6.5 GB peak) and the 14B reference 2 minutes (11.9 GB). All three reloaded pairs gave their saved answers.
+
+| Arm | Checks, of 40 | Tasks solved, of 10 |
+|---|---|---|
+| Frozen 7B; A alone (seeds 0, 2); B alone | 0 | 0 |
+| **Both cartridges, seed 0** | **24** | 6 |
+| **Both cartridges, seed 2** | **24** | 6 |
+| Both, B then A, seed 0 (descriptive) | 29 | 7 |
+| Both whole documents as KV, uncompressed (`kv_full`, seed 0) | 24 | 6 |
+| 7B with both documents in the prompt | 40 | 10 |
+| 14B with both documents in the prompt | 40 | 10 |
+
+**Verdict by the registered rule: partial.** Both pairs compose (24 above the best arm without documents, 12 needed). Neither is close to the documents (24, 30 needed). The reversed order would miss the 30 too, by one check, and cannot replace the deciding arms.
+
+**Composition is real.** On six tasks two cartridges, each built alone, together give a function that neither gives alone, every check of which needs both.
+
+**Compaction is not where the loss is.** The uncompressed pair scores the same on every task, and 8 of its 10 answers are identical to seed 0's. By the registered reading, the loss lies in what the pairs share: the key shift, two documents encoded without seeing each other, or the knowledge sitting in a prefix instead of the task message. This run cannot tell these apart.
+
+**The four misses look like interference, not missing knowledge** (read from the answers afterwards; exploratory). On each of them, both cartridges alone get their own half right:
+
+| Task | Both cartridges | Alone |
+|---|---|---|
+| `active_scores`, `pairs_and_best_score`, `generation_report` | `episode["verifier_score"]`: the right field, read as if an episode were a dict | A writes `episode.verifier_score` |
+| `history_and_tests` | counts episodes; never calls `read_history` | B calls `read_history` |
+
+A possible reason for the first row is that the store's API returns plain dicts and the episode log returns objects, so B's document may spread its access style to A's. With the order reversed, all answers read episodes as objects, and two of the three tasks are then solved. But that order loses `read_history` in a second task, and takes the active stage from the wrong key in the third. So order moves the errors around, and in both orders the cartridge further from the prompt is the one that loses more. That is one pair and four or fewer tasks per order: a lead, not a finding.
+
+**What this does not show.** The two pairs share their stage-B cartridge and 8 of their 10 answers are identical, so they are close to one sample. With the entry points given, stage A's share is mostly three field names. Set 1, which asked for more, stays unanswered.
+
+Results: `results/repo_api_v06/cross_api_set2/`.
