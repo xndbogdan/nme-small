@@ -1,24 +1,34 @@
 # NME-small (Neural Mod Engine)
 
-Had some ideas around verifier-gated, idle-sleep self-editing for Qwen2.5-Coder (14B first, now 7B) on a single 16 GB GPU. Wanted to see if a local model could actually learn a repo's API without forgetting everything: first by updating its own weights with LoRA, then by keeping the API in small KV-cache cartridges and leaving the weights alone. Here's what worked, what didn't, and the code if anyone with bigger hardware wants to poke at it.
+A research log, now complete: verifier-gated, idle-sleep self-editing for Qwen2.5-Coder (14B first, then 7B) on a single 16 GB GPU. The question was whether a local model could learn a repo's API from its own verified work without forgetting everything else. We first tried updating its weights with LoRA, then keeping the API in small KV-cache cartridges and leaving the weights alone. This page says what worked and what didn't. The [experiment log](docs/EXPERIMENTS.md) has every run, including the failed gates and stopped launches.
 
-Where it stands on 7B, with no API source in the prompt unless noted:
+## The short version
 
-| The same 24 held-out checks, 3 seeds | Updates that improved the dev checks | Held-out checks passed |
-|---|---|---|
-| KV-cache cartridges, no weight updates | 6 of 6 | 61/72 |
-| Routed LoRA | 4 of 17 | 39/72 |
-| Frozen model | – | 21/72 |
-| Frozen model, API source in its prompt | – | 63/72 |
+**1. Weight edits helped, up to a point.** While idle, the runner trained a LoRA update on solutions that had passed real pytest, and kept it only if it passed a set of gates.
+- On a 32-task synthetic benchmark the 14B went from 13/32 to 25/32 held-out tasks, but retrieval with retries and no training got 28/32 ([§1](docs/EXPERIMENTS.md#1-32-task-continual-benchmark-184-hidden-pytest-checks)). On real repo slices, none of 8 updates passed the gates ([§2](docs/EXPERIMENTS.md#2-real-world-calibration-8-locked-repo-slice-tasks-42-checks-nothing-promoted)).
+- Learning this repo's own API in two stages, the second update damaged the first when both shared the model. Training each apart and routing each prompt to one of them raised 42/72 held-out checks to 58/72 ([§7–9](docs/EXPERIMENTS.md#9-summed-blocks-interfere-routing-each-prompt-to-its-stages-block-keeps-both)).
+- The same routed recipe did less for the 7B: 4 of 17 updates improved the dev checks the gates read, and it reached 39/72 held-out checks against 21/72 untouched ([§12](docs/EXPERIMENTS.md#12-routed-lora-on-7b-three-seeds)).
 
-The catch: with the API source also in the prompt, the cartridges drop to 51/72, because one task breaks in every seed ([§13](docs/EXPERIMENTS.md#13-kv-cache-cartridges-behind-the-stage-router-no-weight-updates)).
+**2. Cartridges recalled more, for less work.** The 7B already did well with the API source in its prompt (63/72). So we stored that reading instead of training: run the frozen model over the source, compact its key/value cache to 352 entries per layer and head, and put that in front of the prompt. No weights change. All 6 attempts improved the dev checks, held-out checks reached 61/72, and a seed took 28–34 minutes instead of 74–87 ([§13](docs/EXPERIMENTS.md#13-kv-cache-cartridges-behind-the-stage-router-no-weight-updates)).
 
-| | |
-|---|---|
-| ![Locked performance on the 32-task benchmark](figures/fig1_suite_leaderboard.png) | ![Ablation decomposition and probes](figures/fig2_ablation_decomposition.png) |
-| ![Backward transfer and final locked pass by family](figures/fig3_gate_bwt.png) | ![Real-world calibration and repo-API adaptation over three seeds](figures/fig4_realworld.png) |
+![7B held-out checks for the frozen model, routed LoRA and KV cartridges, with and without the API source in the prompt](figures/fig5_7b_mechanisms.png)
 
-These charts cover the 14B runs of §1–3 only; the 7B results are in the tables. They are generated from the committed `results/**/summary.json` files by `scripts/make_figures.py`; plotted values are in `figures/manifest.json`.
+| 7B, the same 24 held-out checks, 3 seeds | Updates that improved the dev checks | Held-out checks, no source in the prompt | Held-out checks, source also in the prompt |
+|---|---|---|---|
+| KV cartridges | 6 of 6 (5 distinct) | **61/72** | 51/72; gated 42/48 (2 seeds) |
+| Routed LoRA | 4 of 17 | 39/72 | 59/72 |
+| Frozen model | – | 21/72 | 63/72 |
+
+The catch is the last column. With the source also in the prompt, the stage-B cartridge breaks one task in every seed. Switching a cartridge off when its document is already in the prompt brings back the frozen model's score, but by construction: that avoids the conflict and doesn't fix it ([§16](docs/EXPERIMENTS.md#16-a-duplicate-document-gate-and-two-cartridges-in-one-prompt)).
+
+**3. Separately built cartridges can work together, but not in every order.** Sections 17–22 used tasks that need both APIs in one function. Alone, neither document gets more than one of them (4 of 80 checks).
+- Two cartridges joined as they were solved 24 of 40 checks, against 40 with both documents in the prompt ([§17](docs/EXPERIMENTS.md#17-can-two-cartridges-in-one-prompt-solve-a-task-that-neither-can-solve-alone)). On those tasks the whole loss came from encoding the two documents apart, not from compaction or from the KV form ([§18](docs/EXPERIMENTS.md#18-is-the-loss-due-to-joining-two-separately-encoded-documents)).
+- The second cartridge doesn't need to have seen the first. Encoding it behind a long unrelated text, which is then cut off, is enough: on 20 new tasks, whole documents went from 28 to 64 of 80 checks ([§21](docs/EXPERIMENTS.md#21-can-cartridges-be-built-behind-a-fixed-stand-in-six-stand-ins-on-fresh-tasks)).
+- With both cartridges compacted and built that way, the store's cartridge works alone, and the pair works with the store first: 56 and 64 of 80, close to the 66 the 7B gets from both documents. With the log first it doesn't: 36 and 40, and only 44 with whole documents, so compaction alone is not to blame ([§22](docs/EXPERIMENTS.md#22-compacted-cartridges-built-behind-the-fixed-prose-in-both-orders-and-one-alone)).
+
+![Checks passed by two cartridges in one prompt, by order and by how each was built, with the builds that miss the bar marked](figures/fig6_composition.png)
+
+So there is no single build that works in any order. What works is to put the store first and the log nearest the prompt, or to build the first cartridge as the start of the sequence and the second behind the unrelated text (one compacted seed). The unrelated text may not be what helps in the store-first order: the one old pair we tried that way, built without it, also scored 56.
 
 ## How it works
 
@@ -55,7 +65,7 @@ What keeps it inside 16 GB VRAM:
 - The causal-LM loss is computed and backpropagated in sequence chunks with gradient checkpointing, so the full `[batch, seq, vocab]` tensor for ~3k-token repo prompts never exists at once.
 - Task and retention passes run one after another with separate backwards, so both activation graphs aren't held at the same time. Peak measured VRAM across the committed runs stayed at or below 14.2 GB on 14B and 7.4 GB on 7B.
 
-## Status
+## All experiments
 
 Small locked sets and few seeds throughout: these numbers describe what happened, they are not significance claims. The repo-API runs teach the model this repo's own API in two stages: A (episode log), then B (adapter store). Their rows lead with how many attempts (tunes) improved the stage's dev checks, which the gates read. Locked checks are held out, and those scores depend on how many attempts the gate got. Full write-ups: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md).
 
@@ -79,6 +89,32 @@ Small locked sets and few seeds throughout: these numbers describe what happened
 | **v0.6** can the two stay independent? (7B, uncompressed documents, same 10 tasks) | **Open.** The second document was encoded behind something else, which was then cut off. Behind 11 neutral tokens: 20/40. Behind an unrelated API of the first document's length: 28/40, which fails the bar of 36. Behind a physics module of the same length: 40/40, as good as behind the first document itself, but that arm was registered as descriptive, so it is a lead and not a pass | [§19](docs/EXPERIMENTS.md#19-does-joining-fail-because-b-was-encoded-as-the-start-of-a-sequence-or-because-it-never-saw-a), [§20](docs/EXPERIMENTS.md#20-does-b-need-a-itself-or-any-realistic-document-of-as-length) |
 | **v0.6** six stand-ins on 20 fresh tasks (7B, uncompressed documents) | **The second cartridge need not know the first.** Encoded behind an unrelated text of the first document's length, which is then cut off, the second document joins without the loss: 60–68/80 for all six texts, 64 for both non-code ones, against 28 encoded alone and 62 encoded behind the first document. The first gate failed on a badly set bar; the bars were amended before any stand-in was scored | [§21](docs/EXPERIMENTS.md#21-can-cartridges-be-built-behind-a-fixed-stand-in-six-stand-ins-on-fresh-tasks) |
 | **v0.6** the same with compacted cartridges, both orders and one alone (7B, 2 seeds, same 20 tasks) | **A boundary, not a recipe.** With every cartridge built behind the same neutral text, the store's works alone (57 and 59 of 64 checks, within 2 of the old build) and the pair works with the store first (56 and 64 of 80, bar 54). With the episode log first it does not: 36 and 40, and only 44 with whole documents, so compaction alone is not to blame. The order has to be chosen, or the first cartridge built as the start of the sequence | [§22](docs/EXPERIMENTS.md#22-compacted-cartridges-built-behind-the-fixed-prose-in-both-orders-and-one-alone) |
+
+## What these results don't show
+
+This is a proof of concept, not something you'd run every day.
+
+- **Small samples.** The held-out sets are 6 to 32 tasks with one to three seeds, and answers are greedy. The composition seeds differ by up to 16 of 80 checks in the same setup. Everything ran on two sizes of one model on one card.
+- **The cartridge gain is mostly stage B:** 36/36 held-out checks against LoRA's 16/36. On stage A it is 25/36 against 23/36.
+- **The conflict with a document in the prompt is avoided, not fixed.** The gate only works when the whole document is there unchanged, and no doc-guard task covers the one that breaks.
+- **Sharing one model without a router is unsettled.** Summed LoRA blocks interfere on 14B (§9). Two cartridges on every prompt missed the bar by one check when each task needs one API (§16). The sparse updates meant to keep stages apart have only been tested on the CPU.
+- **The good order may be specific to these two documents.** We don't know whether it comes from them or from position in general. Three or more cartridges, other documents and other prefix lengths are untested.
+- **Whether new names override old ones after a rename is open.** The one cartridge attempt wrote only new names, but the run had too few solved training tasks for a verdict (§15).
+- **Routing had an easy job:** two stages with disjoint APIs, plus one renamed one. It also hides the updates from the HumanEval guard by design. Stage-A practice exercises sit close to the held-out tasks.
+- **It isn't wired up for real use.** Routing and cartridges aren't in the runner and server scripts, episode extraction only works on the fixed repo slices and synthetic families, `/v1/repair` has no editor or agent hooks, and everything is single-session.
+
+The longer list from before v0.3 is at the end of [Part 2 of the experiment log](docs/EXPERIMENTS.md#open-gaps-before-v03).
+
+## Archive: the 14B charts (§1–3)
+
+These cover the early 14B runs only, before routing and cartridges.
+
+| | |
+|---|---|
+| ![Locked performance on the 32-task benchmark](figures/fig1_suite_leaderboard.png) | ![Ablation decomposition and probes](figures/fig2_ablation_decomposition.png) |
+| ![Backward transfer and final locked pass by family](figures/fig3_gate_bwt.png) | ![Real-world calibration and repo-API adaptation over three seeds](figures/fig4_realworld.png) |
+
+All six figures are generated by `scripts/make_figures.py` from committed results: the `summary.json` files under `results/`, plus section 21's `phase0.json` and `phase1.json`. Plotted values are in `figures/manifest.json`.
 
 ## Quickstart
 
@@ -119,17 +155,16 @@ The benchmark drivers are `scripts/hybrid_continual_experiment.py`, `hybrid_real
 
 ## Docs
 
-- [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md): the full experiment log. The 14B hybrid-backbone milestones carried over from the parent research repository, NME-small sections 1–7, v0.3, and the 7B comparison (v0.4). New experiments go here.
+- [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md): the full experiment log. The 14B hybrid-backbone milestones carried over from the parent research repository, then NME-small sections 1–22.
 - [docs/ARCHIVE.md](docs/ARCHIVE.md): the parent repository's history before the 14B backbone (prototype network and editor, game ladder, infrastructure, full file listing), kept unchanged.
 
-## What's next & contributing
+## Where this stops
 
-The 7B comparison is done. Cartridges beat LoRA at recalling the API, almost entirely on stage B (36/36 locked checks against 16/36; stage A 25/36 against 23/36). Three questions are open:
+Development is paused here. This is about as far as we can take it on a single 16 GB card. The next steps need stronger base models and bigger GPUs:
 
-- **Can a cartridge stop hurting in-context reading?** The stage-B cartridge breaks one task when the API source is also in the prompt, and no doc-guard task covers it. v0.5 can switch the cartridge off there, which avoids the conflict but doesn't fix it, and only when the whole document is in the prompt unchanged.
-- **Can stages share a model without a router?** Summed LoRA blocks interfere on 14B (§9). Two cartridges in one prompt come close, one check short of the bar (§16), when each task needs one API. When a task needs both, two cartridges solve what neither can alone, but only 24/40 checks against 40/40 from the documents (§17). The whole loss comes from encoding the two documents apart: encoded in one pass they get 40/40 (§18). Hiding the second document's start of sequence doesn't recover it (§19). Encoding it behind a long unrelated text that is then cut off does, on 20 fresh tasks (§21), so the second cartridge need not know the first. Compacted cartridges built that way work alone and in one order, but not in the other (§22), so there is no single build that fits every place. Whether that comes from these two documents or from position in general is open. The disjoint sparse updates have only been tested on the CPU.
-- **Do new names override old ones after a rename?** The one cartridge attempt wrote only new names, but that isn't a verdict. A real answer needs training tasks the frozen model can solve with the new API in its prompt.
+- **Harder refactors and renamed APIs.** The 7B solved only 8 of 40 checks on our harder two-API tasks with both documents in its prompt (§17), and too few of the rename's training tasks (§15). A cartridge built from the model's own reading can't be tested on tasks the model can't solve by reading.
+- **Composition that works in any order,** and with more than two cartridges.
+- **Larger task suites,** enough to turn these counts into real comparisons.
+- **Combining weight edits with cartridges.** We only compared them.
 
-This is a proof of concept, not something you'd run every day. Other gaps: routing and cartridges aren't wired into the runner and server scripts, episode extraction only works on the fixed repo slices and synthetic families (real use needs a generic git-diff + test-runner extractor), `/v1/repair` has no editor or agent hooks yet, stage-A practice exercises sit close to the held-out tasks, routing has only been tested on two stages with disjoint APIs plus one renamed one (and it hides the updates from the HumanEval guard by design), everything is single-session, and everything ran on two sizes of one model on one card. The longer list from before v0.3 is at the end of [Part 2 of the experiment log](docs/EXPERIMENTS.md#open-gaps-before-v03).
-
-If you want to poke at it, issues and PRs are welcome. Small reproducible changes with a `summary.json` artifact are easiest to review. MIT licensed.
+If you have more compute, you're welcome to build on it. Issues and PRs are open, and small reproducible changes with a `summary.json` are easiest to review. MIT licensed.

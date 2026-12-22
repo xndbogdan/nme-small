@@ -101,6 +101,14 @@
     "fig4_realworld": [
       "figures/fig4_realworld.png",
       "figures/fig4_realworld.svg"
+    ],
+    "fig5_7b_mechanisms": [
+      "figures/fig5_7b_mechanisms.png",
+      "figures/fig5_7b_mechanisms.svg"
+    ],
+    "fig6_composition": [
+      "figures/fig6_composition.png",
+      "figures/fig6_composition.svg"
     ]
   },
   "bwt_trajectory": {
@@ -286,5 +294,181 @@
         3
       ]
     }
+  },
+  "mechanisms_7b": {
+    "sources": [
+      "results/repo_api_v04/route_seed0/summary.json",
+      "results/repo_api_v04/route_seed1/summary.json",
+      "results/repo_api_v04/route_seed2/summary.json",
+      "results/repo_api_v04/cart_am_seed0/summary.json",
+      "results/repo_api_v04/cart_am_seed1/summary.json",
+      "results/repo_api_v04/cart_am_seed2/summary.json",
+      "results/repo_api_v05/cart_compose/summary.json"
+    ],
+    "without_source": {
+      "Frozen model": {
+        "A": [
+          21,
+          36
+        ],
+        "B": [
+          0,
+          36
+        ],
+        "all": [
+          21,
+          72
+        ]
+      },
+      "Routed LoRA": {
+        "A": [
+          23,
+          36
+        ],
+        "B": [
+          16,
+          36
+        ],
+        "all": [
+          39,
+          72
+        ]
+      },
+      "KV cartridges": {
+        "A": [
+          25,
+          36
+        ],
+        "B": [
+          36,
+          36
+        ],
+        "all": [
+          61,
+          72
+        ]
+      }
+    },
+    "with_source": {
+      "Frozen model": {
+        "A": [
+          27,
+          36
+        ],
+        "B": [
+          36,
+          36
+        ],
+        "all": [
+          63,
+          72
+        ]
+      },
+      "Routed LoRA": {
+        "A": [
+          27,
+          36
+        ],
+        "B": [
+          32,
+          36
+        ],
+        "all": [
+          59,
+          72
+        ]
+      },
+      "KV cartridges, ungated": {
+        "A": [
+          27,
+          36
+        ],
+        "B": [
+          24,
+          36
+        ],
+        "all": [
+          51,
+          72
+        ]
+      },
+      "KV cartridges, gated (2 seeds)": {
+        "A": [
+          18,
+          24
+        ],
+        "B": [
+          24,
+          24
+        ],
+        "all": [
+          42,
+          48
+        ]
+      }
+    }
+  },
+  "composition_7b": {
+    "sources": [
+      "results/repo_api_v06/standins/phase0.json",
+      "results/repo_api_v06/standins/phase1.json",
+      "results/repo_api_v06/prefixed_cartridges/summary.json"
+    ],
+    "total_checks": 80,
+    "works_bar": 54,
+    "both_documents_in_prompt": 66,
+    "no_documents": 0,
+    "all_six_standins_whole_documents": {
+      "ast_tools": 60,
+      "gate_report": 68,
+      "idle_check": 64,
+      "math": 64,
+      "physics": 68,
+      "prose": 64
+    },
+    "arms": [
+      {
+        "order": "log, store",
+        "build": "Each built on its own",
+        "whole_documents": 28,
+        "compacted_seed0": 40,
+        "compacted_seed1": 24
+      },
+      {
+        "order": "log, store",
+        "build": "Store built behind the log",
+        "whole_documents": 62,
+        "compacted_seed0": 60,
+        "compacted_seed1": null
+      },
+      {
+        "order": "log, store",
+        "build": "Only the store built behind prose",
+        "whole_documents": 64,
+        "compacted_seed0": 56,
+        "compacted_seed1": null
+      },
+      {
+        "order": "log, store",
+        "build": "Both built behind prose",
+        "whole_documents": 44,
+        "compacted_seed0": 36,
+        "compacted_seed1": 40
+      },
+      {
+        "order": "store, log",
+        "build": "Each built on its own",
+        "whole_documents": null,
+        "compacted_seed0": 56,
+        "compacted_seed1": null
+      },
+      {
+        "order": "store, log",
+        "build": "Both built behind prose",
+        "whole_documents": 64,
+        "compacted_seed0": 56,
+        "compacted_seed1": 64
+      }
+    ]
   }
 }

@@ -2,7 +2,11 @@
 """Generate publication-style charts from committed result summaries.
 
 Reads only the committed JSON artifacts under ``results/`` (no GPU, no model)
-and writes PNG + SVG figures plus a small manifest to ``figures/``.
+and writes PNG + SVG figures plus a small manifest to ``figures/``. All of them
+are ``summary.json`` files except section 21's, which that run committed as
+``standins/phase0.json`` and ``phase1.json``.
+
+Figures 1-4 cover the 14B runs, 5 and 6 the 7B runs.
 
     uv sync --dev --extra figures
     .venv/bin/python scripts/make_figures.py
@@ -480,6 +484,184 @@ def fig4_realworld() -> tuple[list[str], dict]:
     return _save(fig, "fig4_realworld"), manifest
 
 
+# ---------------------------------------------------------------------------
+# 7B: mechanisms (sections 11-13, 16) and composition (sections 21-22)
+# ---------------------------------------------------------------------------
+V04 = "results/repo_api_v04"
+COMPOSE = "results/repo_api_v05/cart_compose/summary.json"
+STANDINS = "results/repo_api_v06/standins"
+PREFIXED = "results/repo_api_v06/prefixed_cartridges/summary.json"
+
+
+def _pool(parts: list[dict[int, tuple[int, int]]]) -> dict[str, list[int]]:
+    """Sum per-stage (passed, total) over runs; stage 0 is A, stage 1 is B."""
+    out = {name: [sum(p[st][i] for p in parts) for i in (0, 1)] for st, name in ((0, "A"), (1, "B"))}
+    out["all"] = [out["A"][i] + out["B"][i] for i in (0, 1)]
+    return out
+
+
+def mechanism_data() -> dict:
+    """The same 24 held-out checks per run, with and without the API source in the prompt."""
+    lora = [f"{V04}/route_seed{s}/summary.json" for s in (0, 1, 2)]
+    cart = [f"{V04}/cart_am_seed{s}/summary.json" for s in (0, 1, 2)]
+    lora_runs, cart_runs = [_load(p) for p in lora], [_load(p) for p in cart]
+    compose = _load(COMPOSE)["runs"]
+    # The gate was only scored on the two saved compacted pairs, seeds 0 and 2.
+    gated = [compose[k]["arms"]["routed_gate"]["calls"]["ab100_locked"]["by_stage"] for k in ("am_seed0", "am_seed2")]
+
+    def rows(runs: list[dict], *keys: str) -> dict[str, list[int]]:
+        parts = []
+        for run in runs:
+            for key in keys:
+                run = run[key]
+            parts.append(_stage_checks(run["rows"]))
+        return _pool(parts)
+
+    return {
+        "sources": lora + cart + [COMPOSE],
+        "without_source": {
+            "Frozen model": rows(cart_runs, "frozen_locked"),
+            "Routed LoRA": rows(lora_runs, "nme"),
+            "KV cartridges": rows(cart_runs, "nme"),
+        },
+        "with_source": {
+            "Frozen model": rows(cart_runs, "frozen_locked_api100"),
+            "Routed LoRA": rows(lora_runs, "nme", "locked_api100"),
+            "KV cartridges, ungated": rows(cart_runs, "nme", "locked_api100"),
+            "KV cartridges, gated (2 seeds)": _pool([{int(k): v for k, v in g.items()} for g in gated]),
+        },
+    }
+
+
+def fig5_mechanisms() -> tuple[list[str], dict]:
+    data = mechanism_data()
+    left, right = data["without_source"], data["with_source"]
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.9), sharey=True,
+                             gridspec_kw={"width_ratios": [len(left), len(right)]})
+    for ax, arms, title, subtitle in (
+        (axes[0], left, "(a) No API source in the prompt", "what the update itself recalls"),
+        (axes[1], right, "(b) API source also in the prompt", "whether the update gets in the way of reading"),
+    ):
+        _clean_axis(ax)
+        for x, (name, arm) in enumerate(arms.items()):
+            total = arm["all"][1]
+            a, b = (100.0 * arm[st][0] / total for st in "AB")
+            for st, color, bottom, height in (("A", PURPLE, 0.0, a), ("B", GREEN, a, b)):
+                if not height:
+                    continue
+                ax.bar(x, height, bottom=bottom, width=0.5, color=color, edgecolor="white", linewidth=1.5, zorder=2)
+                ax.text(x, bottom + height / 2, f"{st} {arm[st][0]}/{arm[st][1]}", ha="center", va="center",
+                        fontsize=8.2, color="white", zorder=3)
+            ax.text(x, a + b + 1.8, f"{arm['all'][0]}/{total}", ha="center", va="bottom",
+                    fontsize=10.5, fontweight="bold")
+        ax.set_xticks(range(len(arms)))
+        ax.set_xticklabels([n.replace("KV cartridges, ", "KV cartridges,\n").replace(" (", "\n(") for n in arms],
+                           fontsize=9)
+        ax.set_xlim(-0.55, len(arms) - 0.45)
+        ax.set_ylim(0, 108)
+        ax.set_yticks([0, 20, 40, 60, 80, 100])
+        _titles(ax, title, subtitle)
+    axes[0].set_ylabel("Held-out checks passed (%)")
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (PURPLE, GREEN)]
+    fig.legend(handles, ["Stage A (episode log)", "Stage B (adapter store)"], loc="upper center",
+               bbox_to_anchor=(0.5, 0.035), ncol=2, fontsize=8.8)
+    fig.text(0.5, -0.045,
+             "Qwen2.5-Coder-7B · the same 6 tasks / 24 checks in every run, 3 seeds unless noted · "
+             "the frozen model gives the same answers in all 3.\n"
+             "Ungated, one stage-B task breaks in every seed. The gate switches a cartridge off when its document "
+             "is in the prompt, so gated equals frozen by construction;\nit was scored on seeds 0 and 2 only.",
+             ha="center", va="top", fontsize=8, color=MUTED, linespacing=1.5)
+    fig.tight_layout(rect=(0, 0.03, 1, 1), w_pad=2.4)
+    return _save(fig, "fig5_7b_mechanisms"), data
+
+
+def composition_data() -> dict:
+    """Two cartridges in one prompt on task set 3 (20 tasks, 80 checks); A is the log, B the store."""
+    p0, p1, pre = _load(f"{STANDINS}/phase0.json"), _load(f"{STANDINS}/phase1.json"), _load(PREFIXED)
+    if len({d["tasks_sha256"] for d in (p0, p1, pre)}) != 1:
+        raise ValueError("sections 21 and 22 were not scored on the same tasks")
+    phase0, phase1, pair = p0["arms"], p1["arms"], pre["pair"]
+
+    def row(order: str, build: str, whole: dict | None, seed0: str, seed1: str | None = None) -> dict:
+        return {"order": order, "build": build,
+                "whole_documents": whole["passed"] if whole else None,
+                "compacted_seed0": pair[seed0]["passed"],
+                "compacted_seed1": pair[seed1]["passed"] if seed1 else None}
+
+    arms = [
+        row("log, store", "Each built on its own", phase0["joined"], "s0:saved", "s1:saved"),
+        row("log, store", "Store built behind the log", phase0["behind_a"], "s0:behind_a"),
+        row("log, store", "Only the store built behind prose", phase1["prose"], "s0:saved_a_first"),
+        row("log, store", "Both built behind prose", pair["full:forward"], "s0:forward", "s1:forward"),
+        row("store, log", "Each built on its own", None, "s0:saved_reversed"),
+        row("store, log", "Both built behind prose", pair["full:reversed"], "s0:reversed", "s1:reversed"),
+    ]
+    totals = {a["total"] for a in (*phase0.values(), *phase1.values(), *pair.values())}
+    if len(totals) != 1:
+        raise ValueError(f"arms with different totals: {totals}")
+    return {"sources": [f"{STANDINS}/phase0.json", f"{STANDINS}/phase1.json", PREFIXED],
+            "total_checks": totals.pop(),
+            "works_bar": p1["bars"]["recovers_at_least"],
+            "both_documents_in_prompt": phase0["docs"]["passed"],
+            "no_documents": phase0["frozen"]["passed"],
+            "all_six_standins_whole_documents": {k: v["passed"] for k, v in sorted(phase1.items())},
+            "arms": arms}
+
+
+def fig6_composition() -> tuple[list[str], dict]:
+    data = composition_data()
+    arms, bar, docs = data["arms"], data["works_bar"], data["both_documents_in_prompt"]
+    series = (("whole_documents", "Whole documents", "D", TEAL, 0.24),
+              ("compacted_seed0", "Compacted cartridges, seed 0", "o", BLUE, 0.0),
+              ("compacted_seed1", "Compacted cartridges, seed 1", "^", BLUE, -0.24))
+    # Leave a gap between the two orders for their headings.
+    ys, y = [], 0.0
+    for i, arm in enumerate(arms):
+        if i:
+            y -= 1.0 if arm["order"] == arms[i - 1]["order"] else 1.75
+        ys.append(y)
+    fig, ax = plt.subplots(figsize=(10.6, 6.2))
+    _clean_axis(ax, ygrid=False)
+    for y, arm in zip(ys, arms):
+        scores = [arm[key] for key, *_ in series if arm[key] is not None]
+        if max(scores) < bar:
+            ax.axhspan(y - 0.44, y + 0.44, color="#fef2f2", zorder=0)
+            ax.text(79.3, y, "✕ below the bar\nin every build", ha="right", va="center", fontsize=8.6,
+                    fontweight="bold", color=RED)
+        for key, _label, marker, color, dy in series:
+            if arm[key] is None:
+                continue
+            ax.plot(arm[key], y + dy, marker=marker, ms=8.5, color=color, mec="white", mew=1.2, ls="none", zorder=3)
+            left = docs - 4 < arm[key] <= docs  # keep the number off the reference line
+            ax.text(arm[key] + (-1.1 if left else 1.1), y + dy, str(arm[key]), va="center",
+                    ha="right" if left else "left", fontsize=8.6, zorder=4)
+    top, bottom = ys[0] + 1.05, ys[-1] - 0.55
+    for x, label, ha in ((bar, f"bar for\n“works”: {bar}", "right"), (docs, f"both documents\nin the prompt: {docs}", "left")):
+        ax.plot([x, x], [bottom, top], color=MUTED, lw=1.5, ls=(0, (4, 2.7)), zorder=1)
+        ax.text(x, top + 0.05, label, ha=ha, va="bottom", fontsize=8.4, color=MUTED)
+    for i, heading in ((0, "Order: log, then store (store nearest the prompt)"),
+                       (4, "Order: store, then log (log nearest the prompt)")):
+        ax.text(0.8, ys[i] + 0.62, heading, fontsize=9.4, fontweight="bold", va="center", ha="left",
+                bbox=dict(facecolor="white", edgecolor="none", pad=1.5), zorder=2)
+    ax.set_yticks(ys)
+    ax.set_yticklabels([a["build"] for a in arms], fontsize=9.2)
+    ax.tick_params(axis="y", length=0)
+    ax.set_ylim(bottom, top + 0.65)
+    ax.set_xlim(0, data["total_checks"])
+    ax.set_xlabel(f"Checks passed, of {data['total_checks']}")
+    _titles(ax, "Two separately stored cartridges in one prompt: tasks that need both APIs",
+            "Qwen2.5-Coder-7B · 20 tasks / 80 checks · no weight updates · one greedy answer per task")
+    handles = [plt.Line2D([], [], marker=m, ms=8.5, color=c, mec="white", mew=1.2, ls="none") for _, _, m, c, _ in series]
+    ax.legend(handles, [s[1] for s in series], loc="upper center", bbox_to_anchor=(0.42, -0.1), ncol=3, fontsize=8.8)
+    fig.text(0.5, 0.0,
+             "“Behind prose”: encoded after 1,277 tokens of unrelated text that is then cut off. With no documents the model "
+             f"passes {data['no_documents']}.\nMissing markers were not run. The bar was amended after the reference arms were "
+             "scored and before any prose arm was (§21).",
+             ha="center", va="top", fontsize=8, color=MUTED, linespacing=1.5)
+    fig.tight_layout(rect=(0, 0.02, 1, 1))
+    return _save(fig, "fig6_composition"), data
+
+
 def main() -> None:
     rows = build_suite_rows()
     manifest: dict = {"suite_rows": rows, "figures": {}}
@@ -491,6 +673,8 @@ def main() -> None:
     fig4_paths, fig4_data = fig4_realworld()
     manifest["figures"]["fig4_realworld"] = fig4_paths
     manifest["realworld"] = fig4_data
+    manifest["figures"]["fig5_7b_mechanisms"], manifest["mechanisms_7b"] = fig5_mechanisms()
+    manifest["figures"]["fig6_composition"], manifest["composition_7b"] = fig6_composition()
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps({k: v for k, v in manifest["figures"].items()}, indent=2))
 
