@@ -2297,3 +2297,30 @@ One run, 2.6 minutes, 7.4 GB peak. A first launch ran out of memory before scori
 **What follows for cartridges.** Better joining has 16 checks to win on this set, and nothing here shows that a method wins them. The result is for uncompressed documents. The compacted pairs also scored 24, but whether a compacted B built with A in view reaches 40 is untested. Ten tasks, one order, one greedy answer per task.
 
 Results: `results/repo_api_v06/joint_prefix/summary.json`.
+
+### 19. Does joining fail because B was encoded as the start of a sequence, or because it never saw A?
+
+Section 18 put the whole loss on joining (24/40 joined, 40/40 encoded in one pass) and left two causes together. B encoded alone brings its own start-of-sequence entries, which can draw attention away from the rest of the prefix. And B never attended to A. The answer decides whether cartridges can stay independent of each other. Uncompressed documents, no training. The idea of a shared prefix is taken from adaptive parallel encoding (APE). The plan and its rule were committed before the run.
+
+**Arms** (`scripts/shared_prefix_eval.py`; frozen 7B, task set 2, settings as before; order A then B)
+
+| Arm | Document A | Document B |
+|---|---|---|
+| `joined` | as saved | as saved, encoded alone. Must reproduce section 17's answers, or the script stops |
+| **`shared`** (decides) | as saved | encoded behind a neutral system turn ("You are a helpful assistant.", 11 tokens), which is then cut off |
+| `shared_both` (descriptive) | encoded behind the same turn | as in `shared`; the turn is kept once, in front of A |
+| `stripped` (descriptive) | as saved | as saved, without the 26 tokens that both documents start with |
+
+`shared` holds the same tokens at the same positions as `joined` and section 18's `joint`, and the same entries for A. The three differ only in what B saw while it was encoded: nothing, a neutral turn, or A. `stripped` needs no new encoding, but the prompt then lacks the opening of B's turn, so it changes two things at once and cannot decide.
+
+**Reading, fixed in advance** (`shared_prefix_reading`, with section 18's bounds):
+
+| `shared` | Reading |
+|---|---|
+| 36 or more | the **start of the sequence** did the damage; cartridges can be built apart behind a shared prefix |
+| 28 or less | removing it is not enough: B has to **see A** |
+| 29 to 35 | both play a part |
+
+The descriptive arms cannot replace `shared`. If one of them reaches 36 and `shared` does not, that is reported as a lead that needs its own run.
+
+**Known in advance.** Section 16 dropped B's first entry from the compacted pairs and gained nothing on dev and probation. That cut one entry after the fact. Here B's other entries are computed anew as well. A low `shared` would be specific to a short neutral turn: a longer or document-like shared prefix could do better. Ten tasks, one greedy answer each.

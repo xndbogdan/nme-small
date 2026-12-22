@@ -806,3 +806,16 @@ def joint_reading(joint: Mapping[str, Any], text: Mapping[str, Any]) -> dict[str
     else:
         reading = "both"
     return {"reading": reading, "joint": passed, "joint_text": int(text["passed"])}
+
+
+def shared_prefix_reading(shared: Mapping[str, Any]) -> dict[str, Any]:
+    """Section 19, with section 18's bounds: B encoded behind a neutral turn
+    instead of as the start of a sequence, still without seeing A."""
+    passed = int(shared["passed"])
+    if passed >= JOINING_AT_LEAST:
+        reading = "sequence_start"
+    elif passed <= NOT_JOINING_AT_MOST:
+        reading = "not_seeing_a"
+    else:
+        reading = "both"
+    return {"reading": reading, "shared": passed}

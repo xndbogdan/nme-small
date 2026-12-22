@@ -731,6 +731,40 @@ def test_joint_prefix_is_the_two_documents_read_as_text(env, built) -> None:
     assert torch.equal(got, want) and torch.allclose(got_scores, want_scores, atol=2e-2)
 
 
+def test_shared_prefix_arms_change_only_what_b_saw(env, built) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import joint_prefix_eval as jp
+    import shared_prefix_eval as sp
+
+    bb = _with_slots(env, None)
+    ids_a, ids_b, turn = bb.doc_ids(0), bb.doc_ids(1), sp.shared_ids(bb)
+    a, b = sp.encode_behind(bb, [], ids_a), sp.encode_behind(bb, [], ids_b)
+    inv_freq = kc._find_rotary(bb.model).inv_freq
+    # Nothing cut is the ordinary concatenation.
+    plain, joined = sp.append_rest(a, b, 0, inv_freq), kc.concat_slots([a, b], inv_freq)
+    assert plain.logical_len == joined.logical_len
+    assert all(torch.equal(x, y) for x, y in zip(plain.keys + plain.values, joined.keys + joined.values))
+    # Encoding B behind A and cutting A off gives the joint prefix back.
+    again = sp.append_rest(a, sp.encode_behind(bb, ids_a, ids_b), len(ids_a), inv_freq)
+    diff = jp.compare(again, jp.joint_slot(bb), len(ids_a))
+    assert max(d["max"] for d in diff.values()) < 1e-3
+    arms = sp.build_arms(bb, CartridgeState(name="s", slots=[a, b]))
+    n, cut = len(ids_a), arms["stripped"].meta["cut"]
+    assert ids_a[:cut] == ids_b[:cut] and ids_a[cut] != ids_b[cut] and cut > 1
+    assert arms["shared"].p == arms["shared"].logical_len == n + len(ids_b)
+    assert arms["shared_both"].p == len(turn) + n + len(ids_b)
+    assert arms["stripped"].p == n + len(ids_b) - cut
+    for name in ("shared", "stripped"):
+        assert torch.equal(arms[name].keys[0][:, :n], a.keys[0]) and torch.equal(arms[name].values[-1][:, :n], a.values[-1])
+    assert torch.equal(arms["stripped"].values[2][:, n:], b.values[2][:, cut:])
+    # B's own first entry is no longer computed as the start of a sequence.
+    assert not torch.allclose(arms["shared"].values[-1][:, n], b.values[-1][:, 0], atol=1e-2)
+    with pytest.raises(ValueError, match="uncompressed"):
+        sp.append_rest(a, built["amA"], 1, inv_freq)
+
+
 def test_doc_gate_switches_off_only_the_slot_whose_document_is_shown(env, built) -> None:
     bb = _with_slots(env, built["amA"], built["amB"])
     bb.enable_multi_slot()

@@ -205,3 +205,11 @@ def test_joint_reading_rule():
     for joint, text, want in ((36, 36, "joining"), (35, 36, "both"), (29, 29, "both"), (28, 28, "not_joining"),
                               (40, 35, "invalid"), (24, 29, "invalid"), (40, 36, "joining")):
         assert joint_reading({"passed": joint}, {"passed": text})["reading"] == want
+
+
+def test_shared_prefix_reading_rule():
+    from nme.cross_api import shared_prefix_reading
+
+    for passed, want in ((40, "sequence_start"), (36, "sequence_start"), (35, "both"), (29, "both"),
+                         (28, "not_seeing_a"), (0, "not_seeing_a")):
+        assert shared_prefix_reading({"passed": passed})["reading"] == want
