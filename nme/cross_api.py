@@ -787,3 +787,22 @@ def verdict(arms: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         "best_blind": blind, "gain": gain, "keep": keep,
         "needed": {"gain": blind + GAIN_CHECKS, "keep": KEEP_OF_CEILING * arms["docs"]["passed"]},
     }
+
+
+# Section 18: the joined kv_full pair scored 24 and the documents in the task
+# message 40, a gap of 16.  A quarter of it is 4 checks, one task.
+JOINING_AT_LEAST, NOT_JOINING_AT_MOST, TEXT_TOLERANCE = 36, 28, 4
+
+
+def joint_reading(joint: Mapping[str, Any], text: Mapping[str, Any]) -> dict[str, Any]:
+    """What the jointly encoded prefix says about the loss of the joined one."""
+    passed = int(joint["passed"])
+    if abs(passed - int(text["passed"])) > TEXT_TOLERANCE:
+        reading = "invalid"  # the same tokens as KV and as text should agree
+    elif passed >= JOINING_AT_LEAST:
+        reading = "joining"
+    elif passed <= NOT_JOINING_AT_MOST:
+        reading = "not_joining"
+    else:
+        reading = "both"
+    return {"reading": reading, "joint": passed, "joint_text": int(text["passed"])}

@@ -197,3 +197,11 @@ def test_runner_refuses_without_a_matching_go():
     ):
         with pytest.raises(SystemExit):
             run.check_go(decision, summary, sha, tasks)
+
+
+def test_joint_reading_rule():
+    from nme.cross_api import joint_reading
+
+    for joint, text, want in ((36, 36, "joining"), (35, 36, "both"), (29, 29, "both"), (28, 28, "not_joining"),
+                              (40, 35, "invalid"), (24, 29, "invalid"), (40, 36, "joining")):
+        assert joint_reading({"passed": joint}, {"passed": text})["reading"] == want

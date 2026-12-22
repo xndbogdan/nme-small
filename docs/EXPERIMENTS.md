@@ -16,7 +16,7 @@ new experiments are added here.
 - [Part 5](#part-5-v05-cartridges-next-to-their-document-and-next-to-each-other): v0.5, a gate for prompts that already
   show the document, and two cartridges in one prompt without a router.
 - [Part 6](#part-6-v06-tasks-that-need-both-apis): v0.6, tasks that need both APIs in one function, scored with the saved
-  cartridges.
+  cartridges, and whether joining separately encoded documents is what costs checks.
 
 The prototype, game ladder and infrastructure history (parent introduction to §5.72) is in
 [ARCHIVE.md](ARCHIVE.md).
@@ -2249,3 +2249,30 @@ A possible reason for the first row is that the store's API returns plain dicts 
 **What this does not show.** The two pairs share their stage-B cartridge and 8 of their 10 answers are identical, so they are close to one sample. With the entry points given, stage A's share is mostly three field names. Set 1, which asked for more, stays unanswered.
 
 Results: `results/repo_api_v06/cross_api_set2/`.
+
+### 18. Is the loss due to joining two separately encoded documents?
+
+In section 17 two uncompressed documents joined as KV scored 24/40, and the same documents in the task message 40/40. This follow-up splits that gap of 16 checks. Evaluation only, no training. The plan and its rule were committed before the run.
+
+**Arms** (`scripts/joint_prefix_eval.py`; frozen 7B, task set 2, settings as before)
+
+| Arm | What stands in front of the prompt |
+|---|---|
+| `joined` | the saved `kv_full` pair, encoded apart, B's keys shifted. Must reproduce section 17's answers, or the script stops |
+| `joint` | the same tokens at the same positions, encoded in one pass |
+| `joint_text` | the same tokens as ordinary text |
+
+- **One difference between `joined` and `joint`.** Attention looks back only, so document A's entries are the same in both up to rounding. Only document B's change: in `joint` they were computed with A in view. The script reports how much.
+- **Each document is already a chat turn.** The cartridges were built from a system turn holding the document. The task's own system turn and message follow. In section 17's document arm the documents stand inside the task message instead, under "Repository API you must use".
+- **`joint_text` is there because "a KV prefix" and "a different place in the prompt" are two things.** A prefix encoded in one pass should act like the same text; a test on the 0.5B model checks that. If both score low, storing the knowledge as KV is not the cause, and its place and framing are.
+
+**Reading, fixed in advance** (`joint_reading`; the gap is 16 checks and a task is 4):
+
+| `joint` | Reading |
+|---|---|
+| 36 or more | the loss comes from **joining** separately encoded documents |
+| 28 or less | it does **not** come from joining |
+| 29 to 35 | both play a part |
+| more than 4 checks away from `joint_text` | invalid: the prefix does not do what it should |
+
+**Limits.** Ten tasks, greedy, one order (A then B), so one sample per arm. `joint` is not a usable mechanism, since it needs both documents at build time; it only locates the loss. A joining result would allow better joining to help, without showing that any method does.

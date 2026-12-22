@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -700,6 +701,34 @@ def test_concatenated_slots(env, built) -> None:
     bb.disable_multi_slot()
     with pytest.raises(RuntimeError, match="multi-slot rows"):
         bb._active_slot_rows(1)
+
+
+def test_joint_prefix_is_the_two_documents_read_as_text(env, built) -> None:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import joint_prefix_eval as jp
+
+    bb = _with_slots(env, None)
+    slot, text = jp.joint_slot(bb), jp.joint_text(bb)
+    ids_a, ids_b = bb.doc_ids(0), bb.doc_ids(1)
+    assert slot.p == slot.logical_len == len(ids_a) + len(ids_b)
+    # Encoded apart and concatenated: A's part is the same, B's is not.
+    parts = []
+    for ids in (ids_a, ids_b):
+        k, v = bb._capture_doc_kv(ids)
+        parts.append(CartridgeSlot(keys=k, values=v, beta=None, logical_len=len(ids)))
+    diff = jp.compare(slot, kc.concat_slots(parts, kc._find_rotary(bb.model).inv_freq), len(ids_a))
+    assert diff["A_keys"]["max"] < 1e-3 and diff["A_values"]["max"] < 1e-3
+    assert diff["B_values"]["max"] > 0.05
+    # Generating behind the joint prefix equals generating with the text in front.
+    prompt = env.pairs_a[0][0]
+    with jp.text_in_front(bb, text):
+        assert bb.format_prompt("x").startswith(text)
+    assert not bb.format_prompt("x").startswith(text)
+    want, want_scores, _ = _gen(bb, [text + prompt])
+    got, got_scores, _ = _gen(_with_slots(env, slot), [prompt])
+    assert torch.equal(got, want) and torch.allclose(got_scores, want_scores, atol=2e-2)
 
 
 def test_doc_gate_switches_off_only_the_slot_whose_document_is_shown(env, built) -> None:
