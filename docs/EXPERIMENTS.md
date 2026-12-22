@@ -2276,3 +2276,24 @@ In section 17 two uncompressed documents joined as KV scored 24/40, and the same
 | more than 4 checks away from `joint_text` | invalid: the prefix does not do what it should |
 
 **Limits.** Ten tasks, greedy, one order (A then B), so one sample per arm. `joint` is not a usable mechanism, since it needs both documents at build time; it only locates the loss. A joining result would allow better joining to help, without showing that any method does.
+
+#### Result: the whole loss comes from joining
+
+One run, 2.6 minutes, 7.4 GB peak. A first launch ran out of memory before scoring anything, because the documents were encoded with gradients on; that was fixed and nothing else changed.
+
+| Arm | Checks, of 40 | Tasks solved, of 10 |
+|---|---|---|
+| `joined`: encoded apart, then concatenated | 24 (section 17's answers, character for character) | 6 |
+| **`joint`: encoded in one pass** | **40** | 10 |
+| `joint_text`: the same tokens as text | 40 (the same answers as `joint`) | 10 |
+
+**Reading by the fixed rule: joining.** All 16 lost checks come back.
+- **A KV prefix is not the problem, and neither is its place.** Encoded together, the documents work as KV, as separate system turns in front of the task, exactly as well as inside the task message.
+- **Only document B's entries differ.** A's are bit-identical in both arms. B's differ by 22% in the keys and 36% in the values (relative L2, mean over layers; at most 37% and 65%).
+- **Yet three of the four lost tasks were misreadings of document A** (`episode["verifier_score"]`). A's own entries were intact; what spoiled their use was a B that had been encoded as if A were not there.
+
+**What `joining` covers.** B encoded apart differs from B encoded after A in more than one way: it never attended to A, and it was encoded as the start of a sequence, with a sink entry of its own. This run does not separate these. Section 16 dropped the second sink entry on other tasks and gained nothing on dev and probation, which is weak evidence that this entry alone is not the cause.
+
+**What follows for cartridges.** Better joining has 16 checks to win on this set, and nothing here shows that a method wins them. The result is for uncompressed documents. The compacted pairs also scored 24, but whether a compacted B built with A in view reaches 40 is untested. Ten tasks, one order, one greedy answer per task.
+
+Results: `results/repo_api_v06/joint_prefix/summary.json`.
