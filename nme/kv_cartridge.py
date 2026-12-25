@@ -36,6 +36,11 @@ prompt already contains that slot's own API excerpt verbatim: the model then
 reads the document from the prompt only.  Slots of other documents stay on.
 It never applies under ``fixed_rank_mask``.
 
+A slot's recorded ``doc_sha256`` is checked against its stage's current
+document when the slot is loaded and whenever it is active in a routed row,
+whether or not ``doc_gate`` is on.  A stale slot raises instead of being
+served silently; slots that record no document are left alone.
+
 ``_tune`` builds the one empty slot the training mask turns on (index >=
 ``frozen_rank``) from the stage's doc (``api_excerpt(stage)`` in a leading
 system turn): ``kv_full`` (whole doc), ``kv_trunc`` (first p doc tokens) or
@@ -868,7 +873,7 @@ class KvCartridgeBackbone(HybridLlmBackbone):
             raise TypeError(f"expected a CartridgeState, got {type(state).__name__}")
         if not state.slots:
             raise ValueError("a cartridge state needs at least one slot")
-        for s in state.slots:
+        for i, s in enumerate(state.slots):
             if s is None:
                 continue
             if (s.n_layers, s.n_kv_heads, s.head_dim) != (self.n_layers, self.n_kv_heads, self.head_dim):
@@ -877,6 +882,7 @@ class KvCartridgeBackbone(HybridLlmBackbone):
                     f"{(s.n_layers, s.n_kv_heads, s.head_dim)} does not fit this model "
                     f"{(self.n_layers, self.n_kv_heads, self.head_dim)}"
                 )
+            self._verify_slot_doc(s, i, prefix="cartridge ")
         self.slots = [None if s is None else s.clone(device=self.device) for s in state.slots]
         self._concat_cache = {}
         self._step_counter = int(state.step)
@@ -928,21 +934,39 @@ class KvCartridgeBackbone(HybridLlmBackbone):
             rows.append(_check_binary(mask, rank, "route mask"))
         if self.doc_gate:
             rows = [self._gate_row(str(p), row) for p, row in zip(prompts, rows)]
+        else:
+            # Never serve a slot built from another version of its document.
+            for row in rows:
+                for i in self._on_slots(row):
+                    self._verify_slot_doc(self.slots[i], i, prefix="cartridge ")
         return rows
+
+    def _verify_slot_doc(
+        self, slot: CartridgeSlot, index: int, *, require: bool = False, prefix: str = ""
+    ) -> int | None:
+        """The slot's stage after checking its recorded document hash.
+        Slots without ``stage``/``doc_sha256`` are skipped unless ``require``."""
+        meta = slot.meta
+        if "stage" not in meta or "doc_sha256" not in meta:
+            if require:
+                raise RuntimeError(f"{prefix}slot {index} does not record its document")
+            return None
+        stage = int(meta["stage"])
+        sha = hashlib.sha256(self.doc_text(stage).encode("utf-8")).hexdigest()
+        if sha != meta["doc_sha256"]:
+            raise RuntimeError(
+                f"{prefix}slot {index} was built from another version of stage {stage}'s document"
+            )
+        return stage
 
     def _gate_row(self, prompt: str, row: tuple[float, ...]) -> tuple[float, ...]:
         """``row`` without the slots whose own API excerpt is in ``prompt``."""
         out = list(row)
         for i in self._on_slots(row):
-            meta = self.slots[i].meta
-            if "stage" not in meta or "doc_sha256" not in meta:
-                raise RuntimeError(f"doc gate: slot {i} does not record its document")
-            stage = int(meta["stage"])
-            sha = hashlib.sha256(self.doc_text(stage).encode("utf-8")).hexdigest()
-            if sha != meta["doc_sha256"]:
-                raise RuntimeError(
-                    f"doc gate: slot {i} was built from another version of stage {stage}'s document"
-                )
+            stage = self._verify_slot_doc(
+                self.slots[i], i, require=True, prefix="doc gate: "
+            )
+            assert stage is not None
             if self._excerpt(stage) in prompt:
                 out[i] = 0.0
         return tuple(out)

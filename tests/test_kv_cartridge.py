@@ -816,6 +816,40 @@ def test_doc_gate_switches_off_only_the_slot_whose_document_is_shown(env, built)
         bb.route_masks([show[0]])
 
 
+def test_stale_document_is_refused_without_doc_gate(env, built) -> None:
+    bb = _with_slots(env, built["amA"], built["amB"])
+    bb.enable_multi_slot()
+    bb.rank_mask_fn = lambda p: [1.0, 1.0]
+    prompt = env.pairs_a[0][0]
+    assert bb.doc_gate is False
+    assert bb.route_masks([prompt]) == [(1.0, 1.0)]
+    bb.slots[0].meta["doc_sha256"] = "stale"
+    with pytest.raises(RuntimeError, match="another version"):
+        bb.route_masks([prompt])
+    # A row that does not use the stale slot is left alone.
+    bb.rank_mask_fn = lambda p: [0.0, 1.0]
+    assert bb.route_masks([prompt]) == [(0.0, 1.0)]
+    # Loading a stale slot is refused before it can be activated.
+    stale = CartridgeState(slots=[bb.slots[0], None], name="stale")
+    with pytest.raises(RuntimeError, match="another version"):
+        bb.load_adapter_state(stale, activate_name="stale")
+    # A changed document text invalidates a previously built slot the same way.
+    other = env.fresh(doc_text=lambda stage: DOCS[stage] + "\n# edited\n")
+    with pytest.raises(RuntimeError, match="another version"):
+        other.load_adapter_state(CartridgeState(slots=[built["amA"], None]))
+    # Slots without a recorded document hash are still accepted.
+    legacy = CartridgeState(
+        slots=[CartridgeSlot(
+            keys=bb.slots[1].keys, values=bb.slots[1].values, beta=bb.slots[1].beta,
+            logical_len=bb.slots[1].logical_len, n_frozen=bb.slots[1].n_frozen,
+            meta={"stage": 1},
+        )],
+        name="legacy",
+    )
+    bb.load_adapter_state(legacy, activate_name="legacy")
+    assert bb.slots[0].meta == {"stage": 1}
+
+
 # ---------------------------------------------------------------------------
 # 8. Gradients
 # ---------------------------------------------------------------------------
