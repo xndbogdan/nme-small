@@ -2613,3 +2613,30 @@ Sections 17 to 22 asked whether separately built cartridges can be used together
 - **What this does not show:** whether the good order is a property of these two documents (the log API is the one misread) or of position in general; how it goes with three or more cartridges, other documents, other prefix lengths or another model; and how stable single arms are, since each is one greedy answer per task and the two seeds differ by up to 16 checks in the same arm.
 
 Results: `results/repo_api_v06/prefixed_cartridges/summary.json`.
+
+---
+
+### Note: most of the joining loss is reading episodes as dicts
+
+Added 25 December 2026. This is a post-hoc reading of saved answers, not a new run: no model was called and no answer was changed. It is separate from the numbered sections and changes none of their verdicts.
+
+Most of what joined cartridges lose is one habit in the answer: reading an episode as a dict (`episode["stage"]`, `episode.get("stage")`) instead of an attribute (`episode.stage`). The log already names this error (§17, §18, §21, §22); what is new is how much of the loss it accounts for. Re-scoring the saved answers with a run-time shim that lets `SleepEpisode` accept string-key reads of its fields, applied to every arm including the references:
+
+| Arm | Saved | Dict-style reads accepted |
+|---|---|---|
+| §17, both cartridges, seed 0 / seed 2 | 24/40, 24/40 | 32/40, 32/40 |
+| §17, both whole documents as KV (seed 0) | 24/40 | 32/40 |
+| §17, both cartridges, B then A | 29/40 | 29/40 |
+| §17, both documents in the prompt | 40/40 | 40/40 |
+| §18, joined / one pass | 24/40 / 40/40 | 32/40 / 40/40 |
+| §21, joined | 28/80 | 68/80 |
+| §21, B encoded behind A | 62/80 | 66/80 |
+| §21, both documents in the prompt | 66/80 | 70/80 |
+| §22, pairs with the episode log first, mean of 7 setups | 42.9/80 | 59.4/80 |
+| §22, pairs with the store first, mean of 4 setups | 60/80 | 60/80 |
+
+The §22 A-first setups go from 24–60 to 56–64 of 80; the B-first setups stay at 56–64. The ten one-cartridge arms of §22 are unchanged, as are the 689 saved answers of sections 13, 15 and 16. Every saved score was reproduced first and no answer scored lower.
+
+Limits. The repair was thought of after seeing the errors and is applied to tasks already used. It changes how answers are scored, not what the model knows: one greedy answer per task, and the two seeds share documents and some sleep pairs (up to 16 checks apart in the same §22 arm). Section 21's sentence that the dict-style explanation "is contradicted by its rule" is about whether a dict-heavy stand-in text causes the error, not about what the errors are. Section 22's bars were set for unmodified answers, so its verdict (**boundary, not a recipe**) stands. Confirming the size of the effect would need fresh two-API tasks and a new two-cartridge run; none is proposed.
+
+The re-scoring scripts and their output are in `.claude/hybrid_cls_wip/dict_reads/` (untracked); `shim_out.json` reproduces the re-score with the project's verifier in about two minutes on the CPU.
